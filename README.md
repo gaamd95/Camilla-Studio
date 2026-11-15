@@ -4,7 +4,7 @@ Interfaccia web moderna per [CamillaDSP](https://github.com/HEnquist/camilladsp)
 pensata come un mixer digitale: EQ parametrico con nodi trascinabili direttamente sul
 grafico di risposta, meter, fader, mixer/routing, gestione config e dispositivi.
 
-> Stato: **v0.1.0** - uso quotidiano: ascolto (meter e fader), canali, EQ, matrice, pipeline a blocchi,
+> Stato: **v0.7** - uso quotidiano: ascolto (meter e fader), canali, EQ, matrice, pipeline a blocchi,
 > dispositivi, gestione config e sezione Sistema (CamillaDSP gestito, volume di Windows bidirezionale).
 
 ## Installazione rapida
