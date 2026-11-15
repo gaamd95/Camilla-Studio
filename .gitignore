@@ -6,3 +6,4 @@ studio.yml
 .vite/
 .DS_Store
 Thumbs.db
+.claude/
