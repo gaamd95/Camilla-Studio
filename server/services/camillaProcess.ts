@@ -4,6 +4,7 @@ import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
 import path from "node:path";
 import WebSocket from "ws";
 import { rotateIfLarge } from "./logFiles.ts";
+import { muteInStatefile } from "./statefile.ts";
 import type { CamillaProcessSettings } from "./systemSettings.ts";
 
 /**
@@ -69,6 +70,12 @@ export interface CamillaProcessOptions {
   /** Sostituibili nei test. */
   spawnChild?: (exe: string, args: string[], logFd: number) => ChildProcess;
   probe?: () => Promise<boolean>;
+  /** Statefile di CamillaDSP: prima di ogni avvio vi si scrive il mute del fader di sicurezza. */
+  statefilePath?: string;
+  /** Se restituisce true, prima di ogni avvio si scrive il mute nello statefile (default: sempre). */
+  muteOnStart?: () => boolean;
+  /** Indice del fader da mettere in mute (0 = Main). */
+  muteFaderIndex?: () => number;
   log?: CamillaProcessLogger;
   timings?: Partial<CamillaProcessTimings>;
 }
@@ -136,6 +143,9 @@ export class CamillaProcess {
   private readonly probe: () => Promise<boolean>;
   private readonly log: CamillaProcessLogger;
   private readonly timings: CamillaProcessTimings;
+  private readonly statefilePath: string | undefined;
+  private readonly muteOnStart: () => boolean;
+  private readonly muteFaderIndex: () => number;
 
   /** true: Studio vuole CamillaDSP acceso (e lo riavvia se cade). */
   private desired = false;
@@ -159,6 +169,9 @@ export class CamillaProcess {
     this.timings = { ...DEFAULT_TIMINGS, ...options.timings };
     this.probe = options.probe ?? (() => probeWebSocket(this.camillaUrl, this.timings.probeTimeoutMs));
     this.log = options.log ?? { info: () => {}, warn: () => {} };
+    this.statefilePath = options.statefilePath;
+    this.muteOnStart = options.muteOnStart ?? (() => true);
+    this.muteFaderIndex = options.muteFaderIndex ?? (() => 0);
     this.backoff = this.timings.backoffMinMs;
   }
 
@@ -311,6 +324,11 @@ export class CamillaProcess {
   }
 
   private spawnNow(): void {
+    // Sicurezza: CamillaDSP deve nascere muto, mai a un volume non ancora sincronizzato.
+    // Se lo statefile non si può scrivere si va avanti: ci pensa VolumeSync alla connessione.
+    if (this.statefilePath && this.muteOnStart()) {
+      muteInStatefile(this.statefilePath, this.muteFaderIndex(), (message) => this.log.warn(message));
+    }
     let child: ChildProcess;
     let fd: number | null = null;
     try {

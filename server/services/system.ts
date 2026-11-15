@@ -72,6 +72,10 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
     settings: loaded.settings.camilladsp,
     camillaUrl: upstream,
     logFile: path.join(dataDir, "camilladsp.log"),
+    // Sicurezza: CamillaDSP nasce muto se il volume sync lo richiede (vedi VolumeSync).
+    statefilePath: loaded.settings.statefile_path,
+    muteOnStart: () => volumeSync.wantsStartupMute(),
+    muteFaderIndex: () => volumeSync.faderIndex,
     log,
     ...options.camillaProcess,
   });
@@ -141,12 +145,13 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
       if (!body || typeof body !== "object" || Array.isArray(body)) {
         return reply.code(400).send({ error: "corpo JSON mancante" });
       }
-      const { enabled, db_min, db_max } = body as Record<string, unknown>;
+      const { enabled, db_min, db_max, mute_until_synced } = body as Record<string, unknown>;
       try {
         volumeSync.configure({
           enabled: enabled as boolean | undefined,
           db_min: db_min as number | undefined,
           db_max: db_max as number | undefined,
+          mute_until_synced: mute_until_synced as boolean | undefined,
         });
       } catch (err) {
         if (err instanceof VolumeSyncError) return reply.code(400).send({ error: err.message });
@@ -155,6 +160,17 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
       return snapshot();
     },
   );
+
+  // "Togli mute": decisione manuale quando il volume di Windows non è stato letto.
+  app.post("/api/system/volume-sync/unmute", { preHandler: sameOriginOnly }, async (_request, reply) => {
+    try {
+      volumeSync.unmute();
+    } catch (err) {
+      if (err instanceof VolumeSyncError) return reply.code(409).send({ error: err.message });
+      throw err;
+    }
+    return snapshot();
+  });
 
   for (const action of ["start", "stop", "restart"] as const) {
     app.post(`/api/system/camilladsp/${action}`, { preHandler: sameOriginOnly }, async (_request, reply) => {

@@ -31,6 +31,14 @@ const PROCESS_LABEL: Record<CamillaProcessState, string> = {
   stopped: "Fermo",
 };
 
+const SAFETY_LABEL: Record<SystemStatus["volume_sync"]["safety"], string> = {
+  off: "nessun mute automatico",
+  "muted-waiting": "in mute: attendo il volume di Windows",
+  synced: "volume sincronizzato",
+  timeout: "in mute: volume di Windows non letto",
+  manual: "mute tolto a mano",
+};
+
 /** Stato di /api/system riletto di continuo finché la vista è aperta. */
 function useSystemStatus() {
   const [status, setStatus] = useState<SystemStatus | null>(null);
@@ -182,6 +190,53 @@ function VolumePanel({ status, onStatus }: PanelProps) {
               </span>
             )}
           </div>
+
+          <div className="sys-row">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={sync.mute_until_synced}
+              className="sys-switch"
+              disabled={busy}
+              onClick={() => run(() => systemApi.setVolumeSync({ mute_until_synced: !sync.mute_until_synced }))}
+            >
+              <span className="sys-switch-track">
+                <span className="sys-switch-thumb" />
+              </span>
+              <span>Mute all'avvio fino alla sincronizzazione</span>
+            </button>
+            {sync.enabled && sync.safety !== "off" && (
+              <span
+                className="sys-badge"
+                data-tone={sync.safety === "synced" ? "ok" : sync.safety === "manual" ? "off" : "warn"}
+              >
+                <span className="led" />
+                {SAFETY_LABEL[sync.safety]}
+              </span>
+            )}
+            {sync.enabled && (sync.safety === "muted-waiting" || sync.safety === "timeout") && (
+              <button
+                type="button"
+                className="ghost-button"
+                disabled={busy || !sync.camilla_connected}
+                onClick={() => run(() => systemApi.unmute())}
+              >
+                Togli mute
+              </button>
+            )}
+          </div>
+          {sync.enabled && sync.safety === "timeout" && (
+            <p className="sys-error">
+              In mute: volume di Windows non letto. Il suono resta spento finché non arriva la lettura o
+              togli il mute a mano.
+            </p>
+          )}
+          {!sync.enabled && (
+            <p className="panel-note">
+              Con la sincronizzazione spenta non c'è nessun mute automatico: CamillaDSP parte con il volume
+              che aveva. La protezione funziona solo con la sincronizzazione accesa.
+            </p>
+          )}
 
           <div className="sys-readout" data-muted={windows?.muted ?? false} data-live={sync.enabled}>
             <div className="sys-readout-values">

@@ -6,6 +6,9 @@ export interface VolumeSyncStatus {
   db_min: number;
   db_max: number;
   target: string;
+  mute_until_synced: boolean;
+  /** off = nessun mute automatico; timeout/muted-waiting = il suono è in mute di sicurezza. */
+  safety: "off" | "muted-waiting" | "synced" | "timeout" | "manual";
   reader: "stopped" | "running" | "restarting";
   windows: { scalar: number; percent: number; muted: boolean; device: string | null } | null;
   db: number | null;
@@ -76,8 +79,14 @@ async function request<T>(url: string, body?: unknown): Promise<T> {
 export const systemApi = {
   /** watch: tiene accesa la lettura del volume di Windows anche a sincronizzazione spenta. */
   status: (watch = false) => request<SystemStatus>(watch ? "/api/system?watch=1" : "/api/system"),
-  setVolumeSync: (patch: { enabled?: boolean; db_min?: number; db_max?: number }) =>
-    request<SystemStatus>("/api/system/volume-sync", patch),
+  setVolumeSync: (patch: {
+    enabled?: boolean;
+    db_min?: number;
+    db_max?: number;
+    mute_until_synced?: boolean;
+  }) => request<SystemStatus>("/api/system/volume-sync", patch),
+  /** Toglie a mano il mute di sicurezza (volume di Windows non sincronizzato). */
+  unmute: () => request<SystemStatus>("/api/system/volume-sync/unmute", {}),
   camilla: (action: "start" | "stop" | "restart") =>
     request<SystemStatus>(`/api/system/camilladsp/${action}`, {}),
   log: (id: string, lines = 400) =>

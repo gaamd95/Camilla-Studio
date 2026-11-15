@@ -28,7 +28,13 @@ class FakeReader extends EventEmitter {
 describe("studio.yml: volume_sync e camilladsp", () => {
   it("senza le chiavi valgono i predefiniti (tutto spento)", () => {
     const settings = parseSettings("port: 5010\n");
-    expect(settings.volume_sync).toEqual({ enabled: false, db_min: -60, db_max: 0, target: "main" });
+    expect(settings.volume_sync).toEqual({
+      enabled: false,
+      db_min: -60,
+      db_max: 0,
+      target: "main",
+      mute_until_synced: true,
+    });
     expect(settings.camilladsp.manage).toBe(false);
     expect(settings.camilladsp.exe).toBe("C:/camilladsp/camilladsp.exe");
     expect(settings.camilladsp.args).toEqual([
@@ -52,7 +58,15 @@ describe("studio.yml: volume_sync e camilladsp", () => {
         '  args: ["-p", 1234, "D:/dsp/config.yml"]',
       ].join("\n"),
     );
-    expect(settings.volume_sync).toEqual({ enabled: true, db_min: -50, db_max: 5, target: "aux1" });
+    expect(settings.volume_sync).toEqual({
+      enabled: true,
+      db_min: -50,
+      db_max: 5,
+      target: "aux1",
+      mute_until_synced: true,
+    });
+    expect(parseSettings("volume_sync: { mute_until_synced: false }").volume_sync.mute_until_synced).toBe(false);
+    expect(() => parseSettings("volume_sync: { mute_until_synced: 1 }")).toThrow(/true o false/);
     expect(settings.camilladsp).toEqual({
       manage: true,
       exe: "D:/dsp/camilladsp.exe",
@@ -93,7 +107,11 @@ describe("/api/system", () => {
     app = Fastify({ logger: false });
     registerSystem(app, {
       loaded: {
-        settings: { ...DEFAULT_SETTINGS, camilla_port: camilla.port },
+        settings: {
+          ...DEFAULT_SETTINGS,
+          statefile_path: path.join(rootDir, "statefile.yml"),
+          camilla_port: camilla.port,
+        },
         source: "defaults",
         file: null,
       },
@@ -167,8 +185,10 @@ describe("/api/system", () => {
     expect(on.json().volume_sync).toMatchObject({ enabled: true, db_min: -40, db_max: 0 });
     await waitFor(() => readers.length === 1);
     readers[0].stdout.write('{"scalar":0.5,"muted":true,"device":"d"}\n');
-    await waitFor(() => camilla.received.length === 2);
-    expect(camilla.received).toEqual([{ SetVolume: -20 }, { SetMute: true }]);
+    await waitFor(() => camilla.received.length === 3);
+    // mute_until_synced è attivo di default: mute, volume, poi il mute di Windows
+    expect(camilla.received).toEqual([{ SetMute: true }, { SetVolume: -20 }, { SetMute: true }]);
+    expect(on.json().volume_sync).toMatchObject({ mute_until_synced: true });
     expect(JSON.parse(readFileSync(path.join(rootDir, "data", "state.json"), "utf8"))).toEqual({
       volume_sync: { enabled: true, db_min: -40, db_max: 0 },
     });
@@ -182,10 +202,33 @@ describe("/api/system", () => {
     expect(off.json().volume_sync.enabled).toBe(false);
   });
 
+  it("togli mute: 409 senza mute di sicurezza, poi SetMute false e stato manual", async () => {
+    await start({
+      volumeSync: {
+        spawnReader: () => {
+          const reader = new FakeReader();
+          readers.push(reader);
+          return reader as unknown as ChildProcess;
+        },
+        timings: { readingTimeoutMs: 100 },
+      },
+    });
+    const unmute = () => app.inject({ method: "POST", url: "/api/system/volume-sync/unmute", payload: {} });
+    expect((await unmute()).statusCode).toBe(409); // sync spento
+    await app.inject({ method: "POST", url: "/api/system/volume-sync", payload: { enabled: true } });
+    await waitFor(() => camilla.received.length === 1);
+    await waitFor(async () => (await app.inject({ url: "/api/system" })).json().volume_sync.safety === "timeout");
+    const response = await unmute();
+    expect(response.statusCode).toBe(200);
+    expect(response.json().volume_sync.safety).toBe("manual");
+    await waitFor(() => camilla.received.length === 2);
+    expect(camilla.received).toEqual([{ SetMute: true }, { SetMute: false }]);
+  });
+
   it("rifiuta le azioni chieste da pagine di altri siti", async () => {
     await start();
     const evil = { origin: "https://evil.example", host: "localhost:5010" };
-    for (const url of ["/api/system/volume-sync", "/api/system/shutdown", "/api/system/camilladsp/start"]) {
+    for (const url of ["/api/system/volume-sync", "/api/system/volume-sync/unmute","/api/system/shutdown", "/api/system/camilladsp/start"]) {
       const response = await app.inject({ method: "POST", url, headers: evil, payload: { enabled: true } });
       expect(response.statusCode).toBe(403);
     }
@@ -255,6 +298,7 @@ describe("/api/system", () => {
           loaded: {
             settings: {
               ...DEFAULT_SETTINGS,
+              statefile_path: path.join(rootDir, "statefile.yml"),
               camilla_port: port,
               camilladsp: { manage: true, exe: process.execPath, args: [dummy, String(port)] },
             },
@@ -294,6 +338,7 @@ describe("/api/system", () => {
         loaded: {
           settings: {
             ...DEFAULT_SETTINGS,
+            statefile_path: path.join(rootDir, "statefile.yml"),
             camilla_port: port,
             camilladsp: { manage: true, exe: process.execPath, args: [dummy, String(port)] },
           },
