@@ -8,6 +8,7 @@ import type { IconName } from "./components/Icon.tsx";
 import { StatusBar } from "./components/StatusBar.tsx";
 import { saveToActive, useBaselineSync, useUnsaved } from "./state/configFiles.ts";
 import { ConfigView } from "./views/ConfigView.tsx";
+import { DevicesView } from "./views/DevicesView.tsx";
 import { EqView } from "./views/EqView.tsx";
 import { MetersView } from "./views/MetersView.tsx";
 import { MixerView } from "./views/MixerView.tsx";
@@ -29,15 +30,7 @@ const MAIN_VIEWS: ViewDef[] = [
   { id: "eq", label: "EQ", icon: "eq" },
   { id: "mixer", label: "Matrice", icon: "mixer" },
   { id: "pipeline", label: "Pipeline", icon: "pipeline" },
-  {
-    id: "devices",
-    label: "Dispositivi",
-    icon: "devices",
-    soon: {
-      milestone: "M6",
-      text: "Dispositivi di ingresso e uscita, frequenza di campionamento, resampler e tutte le altre impostazioni di CamillaDSP.",
-    },
-  },
+  { id: "devices", label: "Dispositivi", icon: "devices" },
   { id: "configs", label: "Config", icon: "configs" },
   { id: "system", label: "Sistema", icon: "system" },
 ];
@@ -115,6 +108,8 @@ export function App() {
           <MixerView />
         ) : view.id === "pipeline" ? (
           <PipelineGraphView />
+        ) : view.id === "devices" ? (
+          <DevicesView />
         ) : view.id === "system" ? (
           <SystemView />
         ) : (
