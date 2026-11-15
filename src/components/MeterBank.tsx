@@ -28,6 +28,8 @@ interface ChannelState {
 export interface MeterBankProps {
   side: "capture" | "playback";
   labels: string[];
+  /** Canale da leggere per ogni meter (default: 0, 1, 2, ...). */
+  indices?: number[];
 }
 
 /**
@@ -35,9 +37,10 @@ export interface MeterBankProps {
  * picco, led di clip). Il disegno avviene in requestAnimationFrame scrivendo
  * direttamente negli stili, senza passare da React.
  */
-export function MeterBank({ side, labels }: MeterBankProps) {
+export function MeterBank({ side, labels, indices }: MeterBankProps) {
   const refs = useRef<ChannelRefs[]>([]);
   const count = labels.length;
+  const indexKey = indices?.join(",") ?? "";
 
   useEffect(() => {
     const states: ChannelState[] = Array.from({ length: count }, () => ({
@@ -64,8 +67,9 @@ export function MeterBank({ side, labels }: MeterBankProps) {
         const el = refs.current[i];
         const st = states[i];
         if (!el) continue;
-        const rms = rmsIn?.[i] ?? -Infinity;
-        const peak = peakIn?.[i] ?? -Infinity;
+        const src = indices?.[i] ?? i;
+        const rms = rmsIn?.[src] ?? -Infinity;
+        const peak = peakIn?.[src] ?? -Infinity;
 
         st.rms = Math.max(rms, st.rms - release, METER_MIN_DB - 1);
         st.peak = Math.max(peak, st.peak - release, METER_MIN_DB - 1);
@@ -87,7 +91,8 @@ export function MeterBank({ side, labels }: MeterBankProps) {
     };
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [side, count]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [side, count, indexKey]);
 
   return (
     <div className="meter-bank">

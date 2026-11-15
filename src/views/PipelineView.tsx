@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
-import { NumberField } from "../components/NumberField.tsx";
+import { DelayEditor } from "../components/DelayEditor.tsx";
+import { GainEditor } from "../components/GainEditor.tsx";
 import { channelCounts } from "../eq/chain.ts";
-import type { FilterParameters } from "../eq/nodes.ts";
 import {
   addFilterStep,
   addFilterToStep,
@@ -16,11 +16,7 @@ import {
 } from "../pipeline/edit.ts";
 import {
   applyStructural,
-  beginGesture,
   clearError,
-  commitParameters,
-  endGesture,
-  previewParameters,
   redo,
   undo,
   useEq,
@@ -29,10 +25,8 @@ import { useChannelLabels } from "../state/labels.ts";
 import { useStudio } from "../state/store.ts";
 import type {
   CamillaConfig,
-  DelayParameters,
   Filter,
   FilterStep,
-  GainParameters,
   PipelineStep,
 } from "../types/camilla.ts";
 import "./pipeline.css";
@@ -46,107 +40,7 @@ const TYPE_ICON: Record<string, { glyph: string; title: string }> = {
 };
 const typeIcon = (type: string | undefined) => TYPE_ICON[type ?? ""] ?? { glyph: "•", title: type ?? "filtro mancante" };
 
-/** Gain e Delay non hanno il campo `type` dei Biquad: i parametri passano così come sono. */
-const asParams = (p: object) => p as unknown as FilterParameters;
-
 const STRUCTURE_WARNING = "Riordinare o aggiungere step ricostruisce la pipeline: possibile breve click nell'audio.";
-
-// ---------------------------------------------------------------------------
-// Editor di Gain e Delay
-// ---------------------------------------------------------------------------
-
-function GainEditor({ name, parameters }: { name: string; parameters: GainParameters }) {
-  const scale = parameters.scale ?? "dB";
-  const send = (patch: Partial<GainParameters>) => commitParameters(name, asParams({ ...parameters, ...patch }));
-  const slide = (value: number) => {
-    beginGesture();
-    previewParameters(name, asParams({ ...parameters, gain: value }));
-  };
-  return (
-    <div className="pl-editor">
-      <label className="eq-field pl-slider">
-        <span>Guadagno {scale === "dB" ? "(dB)" : "(lineare)"}</span>
-        {scale === "dB" ? (
-          <input
-            type="range"
-            min={-60}
-            max={20}
-            step={0.1}
-            value={Math.min(20, Math.max(-60, parameters.gain))}
-            onChange={(e) => slide(Number(e.currentTarget.value))}
-            onPointerUp={endGesture}
-            onKeyUp={endGesture}
-            onBlur={endGesture}
-          />
-        ) : null}
-      </label>
-      <NumberField
-        label="Valore"
-        value={parameters.gain}
-        step={scale === "dB" ? 0.1 : 0.01}
-        unit={scale === "dB" ? "dB" : ""}
-        onCommit={(gain) => send({ gain })}
-      />
-      <label className="pl-check">
-        <input
-          type="checkbox"
-          checked={parameters.inverted === true}
-          onChange={(e) => send({ inverted: e.currentTarget.checked })}
-        />
-        Inverti fase
-      </label>
-      <label className="pl-check">
-        <input
-          type="checkbox"
-          checked={parameters.mute === true}
-          onChange={(e) => send({ mute: e.currentTarget.checked })}
-        />
-        Mute
-      </label>
-      <label className="eq-field">
-        <span>Scala</span>
-        <select
-          className="eq-input"
-          value={scale}
-          onChange={(e) => send({ scale: e.currentTarget.value as "dB" | "linear" })}
-        >
-          <option value="dB">dB</option>
-          <option value="linear">lineare</option>
-        </select>
-      </label>
-    </div>
-  );
-}
-
-function DelayEditor({ name, parameters }: { name: string; parameters: DelayParameters }) {
-  const send = (patch: Partial<DelayParameters>) => commitParameters(name, asParams({ ...parameters, ...patch }));
-  return (
-    <div className="pl-editor">
-      <NumberField label="Ritardo" value={parameters.delay} min={0} step={0.01} onCommit={(delay) => send({ delay })} />
-      <label className="eq-field">
-        <span>Unità</span>
-        <select
-          className="eq-input"
-          value={parameters.unit ?? "ms"}
-          onChange={(e) => send({ unit: e.currentTarget.value as DelayParameters["unit"] })}
-        >
-          <option value="ms">ms</option>
-          <option value="mm">mm</option>
-          <option value="samples">campioni</option>
-          <option value="us">µs</option>
-        </select>
-      </label>
-      <label className="pl-check">
-        <input
-          type="checkbox"
-          checked={parameters.subsample === true}
-          onChange={(e) => send({ subsample: e.currentTarget.checked })}
-        />
-        Subsample
-      </label>
-    </div>
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Finestra di dialogo nella pagina

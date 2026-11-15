@@ -87,7 +87,7 @@ export function setFilterKind(
 }
 
 /** Aggiunge un nome in coda allo step di Studio per quei canali, creandolo se manca. */
-function appendToStudioStep(config: CamillaConfig, channels: number[], name: string): PipelineStep[] {
+export function appendToStudioStep(config: CamillaConfig, channels: number[], name: string): PipelineStep[] {
   const pipeline = [...(config.pipeline ?? [])];
   const index = studioStepIndex(config, channels);
   if (index >= 0) {
