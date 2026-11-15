@@ -372,3 +372,21 @@
     transition: none;
   }
 }
+
+/* Accesso da altri dispositivi: "Applica" acceso quando ci sono modifiche da applicare */
+.remote-apply[data-dirty="true"]:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #15181d;
+  font-weight: 700;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  animation: remote-apply-pulse 1.6s ease-in-out infinite;
+}
+.remote-apply[data-dirty="true"]:not(:disabled):hover { filter: brightness(1.08); }
+@keyframes remote-apply-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px var(--accent-soft); }
+  50% { box-shadow: 0 0 0 6px var(--accent-soft); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .remote-apply[data-dirty="true"]:not(:disabled) { animation: none; }
+}

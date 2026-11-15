@@ -111,7 +111,7 @@ export function RemotePanel() {
       </fieldset>
 
       <div className="sys-actions">
-        <button type="button" className="ghost-button cfg-primary" disabled={readOnly || busy || !dirty} onClick={() => void apply()}>
+        <button type="button" className="ghost-button cfg-primary remote-apply" data-dirty={dirty} disabled={readOnly || busy || !dirty} onClick={() => void apply()}>
           Applica
         </button>
         {saved && <span className="panel-note">Applicato: Studio ascolta sul nuovo indirizzo, CamillaDSP non è stato toccato.</span>}
