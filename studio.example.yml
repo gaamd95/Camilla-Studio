@@ -28,6 +28,8 @@ volume_sync:
   # Sicurezza: con la sincronizzazione accesa, il fader resta in mute finche' il volume di
   # Windows non e' stato letto e inviato (e CamillaDSP gestito da Studio nasce gia' muto).
   mute_until_synced: true
+  # Bidirezionale: muovere il fader (es. Main in Studio) cambia anche volume e mute di Windows.
+  bidirectional: true
 
 # Gestione del processo CamillaDSP.
 # manage: true = e' Studio ad avviare camilladsp.exe (nascosto, senza finestre) e a

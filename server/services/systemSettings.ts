@@ -19,6 +19,8 @@ export interface VolumeSyncSettings {
   target: VolumeTarget;
   /** Con il sync acceso, il fader resta muto finché il volume di Windows non è stato inviato. */
   mute_until_synced: boolean;
+  /** Anche il verso opposto: muovere il fader di Studio cambia il volume/mute di Windows. */
+  bidirectional: boolean;
 }
 
 export interface CamillaProcessSettings {
@@ -34,6 +36,7 @@ export const DEFAULT_VOLUME_SYNC: VolumeSyncSettings = {
   db_max: 0,
   target: "main",
   mute_until_synced: true,
+  bidirectional: true,
 };
 
 export const DEFAULT_CAMILLA_PROCESS: CamillaProcessSettings = {
@@ -87,6 +90,10 @@ export function parseVolumeSync(value: unknown, fail: Fail): VolumeSyncSettings 
       fail(`"volume_sync.mute_until_synced" deve essere true o false`);
     }
     result.mute_until_synced = input.mute_until_synced as boolean;
+  }
+  if (input.bidirectional !== undefined && input.bidirectional !== null) {
+    if (typeof input.bidirectional !== "boolean") fail(`"volume_sync.bidirectional" deve essere true o false`);
+    result.bidirectional = input.bidirectional as boolean;
   }
   if (input.db_min !== undefined && input.db_min !== null) result.db_min = input.db_min as number;
   if (input.db_max !== undefined && input.db_max !== null) result.db_max = input.db_max as number;

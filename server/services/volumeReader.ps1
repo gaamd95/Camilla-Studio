@@ -5,7 +5,8 @@
 #   {"scalar":null,"muted":null,"device":null,"error":"no_device"}
 # Ripete l'ultimo stato ogni 5 secondi (segnale di vita). Termina quando stdin si chiude,
 # cioe' quando il processo Node che lo ha avviato non c'e' piu'.
-# Non modifica mai il volume: usa solo i metodi Get* di IAudioEndpointVolume.
+# Il volume si modifica solo su comando esplicito dal server (sincronizzazione bidirezionale),
+# con righe JSON su stdin: {"set":0.42} (scalare 0..1) e {"mute":true}. Senza comandi e' sola lettura.
 param(
   [int]$IntervalMs = 150,
   [int]$HeartbeatMs = 5000,
@@ -40,8 +41,8 @@ namespace CamillaStudio
         [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
     }
 
-    // L'ordine dei metodi deve ricalcare la vtable COM: quelli Set* sono dichiarati
-    // solo per mantenere le posizioni e non vengono mai chiamati.
+    // L'ordine dei metodi deve ricalcare la vtable COM. Si usano solo SetMasterVolumeLevelScalar
+    // e SetMute (su comando); gli altri Set* servono solo a mantenere le posizioni.
     [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     internal interface IAudioEndpointVolume
     {
@@ -132,13 +133,58 @@ namespace CamillaStudio
             return Json(name) + ":";
         }
 
+        // Comandi dal server (una riga JSON ciascuno): {"set":0.42} e {"mute":true}.
+        // Il thread di stdin li accoda; li esegue solo il ciclo principale (stesso thread COM).
+        static readonly System.Collections.Concurrent.ConcurrentQueue<string> commands =
+            new System.Collections.Concurrent.ConcurrentQueue<string>();
+
+        static string Raw(string line, string key)
+        {
+            int at = line.IndexOf(Json(key));
+            if (at < 0) return null;
+            int colon = line.IndexOf(':', at);
+            if (colon < 0) return null;
+            int end = colon + 1;
+            while (end < line.Length && line[end] != ',' && line[end] != '}') end++;
+            return line.Substring(colon + 1, end - colon - 1).Trim();
+        }
+
+        static void Apply(string line)
+        {
+            if (!have0()) return;
+            Guid context = Guid.Empty;
+            string text = Raw(line, "set");
+            double value;
+            if (text != null && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+                && !double.IsNaN(value))
+            {
+                endpoint.SetMasterVolumeLevelScalar((float)Math.Min(1.0, Math.Max(0.0, value)), ref context);
+            }
+            text = Raw(line, "mute");
+            if (text == "true" || text == "false") endpoint.SetMute(text == "true", ref context);
+        }
+
+        static bool have0() { return endpoint != null; }
+
+        static void Drain()
+        {
+            string line;
+            while (commands.TryDequeue(out line))
+            {
+                try { Apply(line); } catch { Drop(); }
+            }
+        }
+
         static void WatchStdin()
         {
             try
             {
-                var input = Console.OpenStandardInput();
-                var buffer = new byte[256];
-                while (input.Read(buffer, 0, buffer.Length) > 0) { }
+                var input = new System.IO.StreamReader(Console.OpenStandardInput(), System.Text.Encoding.UTF8);
+                string line;
+                while ((line = input.ReadLine()) != null)
+                {
+                    if (line.Length > 0 && line.Length < 512) commands.Enqueue(line);
+                }
             }
             catch { }
             Environment.Exit(0);
@@ -207,7 +253,12 @@ namespace CamillaStudio
                     lastWrite = now;
                 }
                 if (exitAfterSeconds > 0 && (now - started).TotalSeconds >= exitAfterSeconds) return;
-                Thread.Sleep(intervalMs);
+                // Dormire a pezzi da 10 ms: i comandi dal server partono subito.
+                for (int slept = 0; slept < intervalMs; slept += 10)
+                {
+                    Drain();
+                    Thread.Sleep(Math.Min(10, intervalMs - slept));
+                }
             }
         }
     }

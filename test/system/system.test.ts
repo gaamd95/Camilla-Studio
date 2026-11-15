@@ -34,6 +34,7 @@ describe("studio.yml: volume_sync e camilladsp", () => {
       db_max: 0,
       target: "main",
       mute_until_synced: true,
+      bidirectional: true,
     });
     expect(settings.camilladsp.manage).toBe(false);
     expect(settings.camilladsp.exe).toBe("C:/camilladsp/camilladsp.exe");
@@ -64,6 +65,7 @@ describe("studio.yml: volume_sync e camilladsp", () => {
       db_max: 5,
       target: "aux1",
       mute_until_synced: true,
+      bidirectional: true,
     });
     expect(parseSettings("volume_sync: { mute_until_synced: false }").volume_sync.mute_until_synced).toBe(false);
     expect(() => parseSettings("volume_sync: { mute_until_synced: 1 }")).toThrow(/true o false/);

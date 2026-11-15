@@ -32,6 +32,24 @@ export function muteCommand(target: VolumeTarget, muted: boolean): object {
   return index === 0 ? { SetMute: muted } : { SetFaderMute: [index, muted] };
 }
 
+/**
+ * Verso opposto: dB del fader di CamillaDSP -> scalare di Windows, lineare sullo stesso range.
+ * Mai sotto 0,01: lo 0 vale "silenzio/mute" nella mappa diretta.
+ */
+export function dbToScalar(db: number, dbMin: number, dbMax: number): number {
+  const scalar = (db - dbMin) / (dbMax - dbMin);
+  if (!Number.isFinite(scalar)) return 0.01;
+  return Math.round(Math.min(1, Math.max(0.01, scalar)) * 10000) / 10000;
+}
+
+/** Tolleranze anti-rimbalzo del verso opposto. */
+const FADER_TOLERANCE_DB = 0.05;
+const ECHO_TOLERANCE = 0.005;
+/** Intervallo di lettura del fader e minimo tra due comandi a Windows (max ~10/s). */
+const FADER_POLL_MS = 200;
+const REVERSE_MIN_MS = 100;
+const STALE_READING_MS = 1000;
+
 export interface VolumeReading {
   scalar: number | null;
   muted: boolean | null;
@@ -85,6 +103,7 @@ export interface VolumeSyncStatus {
   db_max: number;
   target: VolumeTarget;
   mute_until_synced: boolean;
+  bidirectional: boolean;
   safety: SafetyState;
   /** Il suono può essere rimasto in mute per la sicurezza: "Togli mute" è possibile anche a sync spenta. */
   muted_by_safety: boolean;
@@ -171,6 +190,7 @@ export class VolumeSync {
   private dbMax: number;
   private readonly target: VolumeTarget;
   private muteUntilSynced: boolean;
+  private bidirectional: boolean;
 
   /** Sequenza di sicurezza della connessione corrente: waiting → volume-sent → off (finita). */
   private phase: "off" | "waiting" | "volume-sent" = "off";
@@ -204,6 +224,22 @@ export class VolumeSync {
   private lastSent: VolumeSyncStatus["last_sent"] = null;
   private error: string | null = null;
 
+  // verso opposto (fader -> Windows)
+  private pollTimer: NodeJS.Timeout | null = null;
+  private pollPending: Record<string, number[]> = {};
+  private pollSentAt = 0;
+  /** Cresce a ogni nostro invio al fader: le risposte di lettura partite prima sono vecchie. */
+  private pushGen = 0;
+  private pendingScalar: number | null = null;
+  private pendingMute: boolean | null = null;
+  private reverseTimer: NodeJS.Timeout | null = null;
+  /** Ultimi valori impostati su Windows da noi: le letture che li ripetono non tornano al fader. */
+  private reverseScalar: number | null = null;
+  private reverseMuted: boolean | null = null;
+  private prevScalar: number | null = null;
+  private prevMuted: boolean | null = null;
+  private staleUntil = 0;
+
   constructor(options: VolumeSyncOptions) {
     this.available = (options.platform ?? process.platform) === "win32";
     this.camillaUrl = options.camillaUrl;
@@ -224,6 +260,7 @@ export class VolumeSync {
     }
     this.target = options.settings.target;
     this.muteUntilSynced = saved.mute_until_synced ?? options.settings.mute_until_synced;
+    this.bidirectional = saved.bidirectional ?? options.settings.bidirectional;
   }
 
   /** true se all'avvio di CamillaDSP il fader di sicurezza va messo in mute (statefile). */
@@ -248,6 +285,7 @@ export class VolumeSync {
     this.clearSafetyTimer();
     this.socket.send(JSON.stringify(muteCommand(this.target, false)));
     this.sentMuted = false;
+    this.pushGen++;
     this.safety = "manual";
     this.mutedBySafety = false;
     this.phase = "waiting";
@@ -334,12 +372,16 @@ export class VolumeSync {
     db_min?: number;
     db_max?: number;
     mute_until_synced?: boolean;
+    bidirectional?: boolean;
   }): void {
     if (patch.enabled !== undefined && typeof patch.enabled !== "boolean") {
       throw new VolumeSyncError(`"enabled" deve essere true o false`);
     }
     if (patch.mute_until_synced !== undefined && typeof patch.mute_until_synced !== "boolean") {
       throw new VolumeSyncError(`"mute_until_synced" deve essere true o false`);
+    }
+    if (patch.bidirectional !== undefined && typeof patch.bidirectional !== "boolean") {
+      throw new VolumeSyncError(`"bidirectional" deve essere true o false`);
     }
     if (patch.enabled && !this.available) {
       throw new VolumeSyncError("La sincronizzazione del volume è disponibile solo su Windows");
@@ -353,12 +395,18 @@ export class VolumeSync {
     this.dbMax = dbMax;
     if (patch.enabled !== undefined) this.enabled = patch.enabled;
     if (patch.mute_until_synced !== undefined) this.muteUntilSynced = patch.mute_until_synced;
+    if (patch.bidirectional !== undefined) this.bidirectional = patch.bidirectional;
+    // con un range nuovo i valori già impostati su Windows non valgono più come "eco"
+    this.reverseScalar = null;
+    this.reverseMuted = null;
+    this.clearReversePending();
     this.state?.update({
       volume_sync: {
         enabled: this.enabled,
         db_min: this.dbMin,
         db_max: this.dbMax,
         ...(patch.mute_until_synced !== undefined ? { mute_until_synced: this.muteUntilSynced } : {}),
+        ...(patch.bidirectional !== undefined ? { bidirectional: this.bidirectional } : {}),
       },
     });
     this.apply();
@@ -375,6 +423,7 @@ export class VolumeSync {
       db_max: this.dbMax,
       target: this.target,
       mute_until_synced: this.muteUntilSynced,
+      bidirectional: this.bidirectional,
       safety: this.currentSafety(),
       muted_by_safety: this.mutedBySafety,
       reader: this.reader ? "running" : this.readerTimer ? "restarting" : "stopped",
@@ -549,6 +598,7 @@ export class VolumeSync {
   private onReading(reading: VolumeReading): void {
     this.armSilenceTimer();
     this.reading = reading;
+    this.trackEcho(reading);
     if (this.error?.startsWith("Il lettore") || this.error?.startsWith("Avvio del lettore")) {
       this.error = null;
     }
@@ -568,6 +618,10 @@ export class VolumeSync {
       this.sentDb = null;
       this.sentMuted = null;
       this.log.info("Sincronizzazione volume: collegato a CamillaDSP");
+      this.pollPending = {};
+      this.pollSentAt = 0;
+      this.pollTimer = setInterval(() => this.pollFader(), FADER_POLL_MS);
+      this.pollTimer.unref?.();
       this.beginSafety(socket);
       this.push();
     });
@@ -603,12 +657,14 @@ export class VolumeSync {
     this.sentDb = null;
     this.sentMuted = null;
     this.resetSafety();
+    this.clearReversePending();
     if (!socket) return;
     if (socket.readyState === WebSocket.CONNECTING) socket.terminate();
     else socket.close();
   }
 
   private resetSafety(): void {
+    this.stopPolling();
     this.clearSafetyTimer();
     this.phase = "off";
     this.safety = "off";
@@ -628,6 +684,7 @@ export class VolumeSync {
     const muted = reading?.muted ?? false;
     socket.send(JSON.stringify(muteCommand(this.target, muted)));
     this.sentMuted = muted;
+    this.pushGen++;
     this.lastSent = { db: this.sentDb, muted, at: Date.now() };
     this.push(); // eventuale volume cambiato nel frattempo
   }
@@ -642,6 +699,10 @@ export class VolumeSync {
     if (!reply || typeof reply !== "object") return;
     for (const [command, body] of Object.entries(reply as Record<string, unknown>)) {
       const result = (body as { result?: unknown } | null)?.result;
+      if (command === "GetVolume" || command === "GetMute" || command === "GetFaders") {
+        this.onFaderReply(command, body as { result?: unknown; value?: unknown } | null);
+        continue;
+      }
       const awaited = this.phase === "volume-sent" && command === Object.keys(volumeCommand(this.target, 0))[0];
       if (result === "Ok") {
         if (this.error?.startsWith("CamillaDSP ha rifiutato")) this.error = null;
@@ -658,6 +719,132 @@ export class VolumeSync {
         }
       }
     }
+  }
+
+  // ---- verso opposto: fader di CamillaDSP -> Windows ----
+
+  private stopPolling(): void {
+    if (this.pollTimer) clearInterval(this.pollTimer);
+    this.pollTimer = null;
+    this.pollPending = {};
+  }
+
+  private clearReversePending(): void {
+    if (this.reverseTimer) clearTimeout(this.reverseTimer);
+    this.reverseTimer = null;
+    this.pendingScalar = null;
+    this.pendingMute = null;
+  }
+
+  /** Solo a sequenza di sicurezza finita (o assente): mai in attesa, timeout o mute tolto a mano. */
+  private reverseActive(): boolean {
+    return (
+      this.bidirectional &&
+      this.enabled &&
+      this.socketOpen &&
+      this.phase === "off" &&
+      (this.safety === "synced" || this.safety === "off") &&
+      this.sentDb !== null
+    );
+  }
+
+  private pollFader(): void {
+    const socket = this.socket;
+    if (!socket || !this.socketOpen || !this.reverseActive()) return;
+    const waiting = Object.values(this.pollPending).some((queue) => queue.length > 0);
+    if (waiting) {
+      if (Date.now() - this.pollSentAt < 2000) return;
+      this.pollPending = {}; // risposta mai arrivata: si riparte
+    }
+    const commands = this.faderIndex === 0 ? ["GetVolume", "GetMute"] : ["GetFaders"];
+    this.pollSentAt = Date.now();
+    for (const command of commands) {
+      (this.pollPending[command] ??= []).push(this.pushGen);
+      socket.send(JSON.stringify(command));
+    }
+  }
+
+  private onFaderReply(command: string, body: { result?: unknown; value?: unknown } | null): void {
+    const gen = this.pollPending[command]?.shift();
+    if (gen === undefined || gen !== this.pushGen || !this.reverseActive()) return; // vecchia o fuori fase
+    if (body?.result !== "Ok") return;
+    const value = body.value;
+    if (command === "GetVolume") {
+      if (typeof value === "number") this.faderVolume(value);
+    } else if (command === "GetMute") {
+      if (typeof value === "boolean") this.faderMute(value);
+    } else if (Array.isArray(value)) {
+      const fader = value[this.faderIndex] as { volume?: unknown; mute?: unknown } | undefined;
+      if (typeof fader?.volume === "number") this.faderVolume(fader.volume);
+      if (typeof fader?.mute === "boolean") this.faderMute(fader.mute);
+    }
+  }
+
+  private faderVolume(db: number): void {
+    if (this.sentDb === null || Math.abs(db - this.sentDb) <= FADER_TOLERANCE_DB) return; // il nostro invio
+    this.sentDb = db; // cambiato da altri: da qui in poi è il valore noto
+    this.pendingScalar = dbToScalar(db, this.dbMin, this.dbMax);
+    this.flushReverse();
+  }
+
+  private faderMute(muted: boolean): void {
+    if (this.sentMuted === null || muted === this.sentMuted) return;
+    this.sentMuted = muted;
+    this.pendingMute = muted;
+    this.flushReverse();
+  }
+
+  /** Al massimo ~10 comandi al secondo a Windows; vince l'ultimo valore. */
+  private flushReverse(): void {
+    if (this.reverseTimer) return; // partirà alla scadenza con l'ultimo valore
+    this.sendReverse();
+    this.reverseTimer = setTimeout(() => {
+      this.reverseTimer = null;
+      if (this.pendingScalar !== null || this.pendingMute !== null) this.flushReverse();
+    }, REVERSE_MIN_MS);
+    this.reverseTimer.unref?.();
+  }
+
+  private sendReverse(): void {
+    const scalar = this.pendingScalar;
+    const mute = this.pendingMute;
+    this.pendingScalar = null;
+    this.pendingMute = null;
+    const stdin = this.reader?.stdin;
+    if ((scalar === null && mute === null) || !stdin) return;
+    this.prevScalar = this.reading?.scalar ?? null;
+    this.prevMuted = this.reading?.muted ?? null;
+    this.staleUntil = Date.now() + STALE_READING_MS;
+    try {
+      if (scalar !== null) {
+        stdin.write(JSON.stringify({ set: scalar }) + "\n");
+        this.reverseScalar = scalar;
+      }
+      if (mute !== null) {
+        stdin.write(JSON.stringify({ mute }) + "\n");
+        this.reverseMuted = mute;
+      }
+    } catch {
+      // lettore già chiuso: verrà riavviato
+    }
+  }
+
+  /** Letture di Windows (vecchie o nuove) che ripetono ciò che abbiamo appena impostato: nessun rimbalzo. */
+  private echoScalar(scalar: number): boolean {
+    if (this.reverseScalar === null) return false;
+    if (Math.abs(scalar - this.reverseScalar) <= ECHO_TOLERANCE) return true;
+    return Date.now() < this.staleUntil && this.prevScalar !== null && Math.abs(scalar - this.prevScalar) <= ECHO_TOLERANCE;
+  }
+  private echoMute(muted: boolean): boolean {
+    if (this.reverseMuted === null) return false;
+    return muted === this.reverseMuted || (Date.now() < this.staleUntil && this.prevMuted === muted);
+  }
+
+  /** Una lettura che si discosta davvero dai valori impostati da noi è un cambio fatto in Windows. */
+  private trackEcho(reading: VolumeReading): void {
+    if (reading.scalar === null) return;
+    if (this.reverseScalar !== null && !this.echoScalar(reading.scalar)) this.reverseScalar = null;
+    if (this.reverseMuted !== null && !this.echoMute(reading.muted ?? false)) this.reverseMuted = null;
   }
 
   /** Invia volume e mute a CamillaDSP, ma solo i valori cambiati rispetto all'ultimo invio. */
@@ -690,16 +877,19 @@ export class VolumeSync {
       return;
     }
     let sent = false;
-    if (db !== this.sentDb) {
+    if (db !== this.sentDb && !this.echoScalar(reading.scalar)) {
       socket.send(JSON.stringify(volumeCommand(this.target, db)));
       this.sentDb = db;
       sent = true;
+      this.reverseScalar = null;
     }
-    if (muted !== this.sentMuted) {
+    if (muted !== this.sentMuted && !this.echoMute(muted)) {
       socket.send(JSON.stringify(muteCommand(this.target, muted)));
       this.sentMuted = muted;
       sent = true;
+      this.reverseMuted = null;
     }
+    if (sent) this.pushGen++;
     if (sent) this.lastSent = { db: this.sentDb, muted: this.sentMuted, at: Date.now() };
   }
 }

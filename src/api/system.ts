@@ -7,6 +7,7 @@ export interface VolumeSyncStatus {
   db_max: number;
   target: string;
   mute_until_synced: boolean;
+  bidirectional: boolean;
   /** off = nessun mute automatico; timeout/muted-waiting = il suono è in mute di sicurezza. */
   safety: "off" | "muted-waiting" | "synced" | "timeout" | "manual";
   /** Il suono può essere rimasto in mute di sicurezza: "Togli mute" funziona anche a sync spenta. */
@@ -94,6 +95,7 @@ export const systemApi = {
     db_min?: number;
     db_max?: number;
     mute_until_synced?: boolean;
+    bidirectional?: boolean;
   }) => request<SystemStatus>("/api/system/volume-sync", patch),
   /** Toglie a mano il mute di sicurezza (volume di Windows non sincronizzato). */
   unmute: () => request<SystemStatus>("/api/system/volume-sync/unmute", {}),

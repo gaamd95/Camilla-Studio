@@ -11,6 +11,7 @@ export interface StudioState {
     db_min?: number;
     db_max?: number;
     mute_until_synced?: boolean;
+    bidirectional?: boolean;
   };
 }
 

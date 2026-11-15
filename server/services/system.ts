@@ -158,13 +158,14 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
       if (!body || typeof body !== "object" || Array.isArray(body)) {
         return reply.code(400).send({ error: "corpo JSON mancante" });
       }
-      const { enabled, db_min, db_max, mute_until_synced } = body as Record<string, unknown>;
+      const { enabled, db_min, db_max, mute_until_synced, bidirectional } = body as Record<string, unknown>;
       try {
         volumeSync.configure({
           enabled: enabled as boolean | undefined,
           db_min: db_min as number | undefined,
           db_max: db_max as number | undefined,
           mute_until_synced: mute_until_synced as boolean | undefined,
+          bidirectional: bidirectional as boolean | undefined,
         });
       } catch (err) {
         if (err instanceof VolumeSyncError) return reply.code(400).send({ error: err.message });

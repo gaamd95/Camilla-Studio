@@ -225,6 +225,21 @@ function VolumePanel({ status, onStatus }: PanelProps) {
               </button>
             )}
           </div>
+          <div className="sys-row">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={sync.bidirectional}
+              className="sys-switch"
+              disabled={busy}
+              onClick={() => run(() => systemApi.setVolumeSync({ bidirectional: !sync.bidirectional }))}
+            >
+              <span className="sys-switch-track">
+                <span className="sys-switch-thumb" />
+              </span>
+              <span>Bidirezionale: muovere il fader Main in Studio cambia anche il volume di Windows</span>
+            </button>
+          </div>
           {!sync.enabled && sync.muted_by_safety && (
             <p className="sys-error">
               La sincronizzazione è spenta ma il suono potrebbe essere rimasto in mute di sicurezza.{" "}
