@@ -1,22 +1,11 @@
-import { useMemo } from "react";
 import { FaderStrip } from "../components/FaderStrip.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { MeterBank } from "../components/MeterBank.tsx";
 import { WRITES_ENABLED } from "../flags.ts";
-import { channelLabel } from "../lib/meterMath.ts";
+import { useChannelLabels } from "../state/labels.ts";
 import { camilla } from "../state/session.ts";
 import { useStudio } from "../state/store.ts";
 import { FADER_NAMES } from "../types/camilla.ts";
-
-function useChannelLabels(side: "capture" | "playback", prefix: string): string[] {
-  const count = useStudio((s) => s.config?.devices[side].channels ?? 0);
-  const fromWs = useStudio((s) => s.labels?.[side]);
-  const fromConfig = useStudio((s) => s.config?.devices[side].labels);
-  return useMemo(() => {
-    const labels = fromWs ?? fromConfig ?? null;
-    return Array.from({ length: count }, (_, i) => channelLabel(labels, i, prefix));
-  }, [count, fromWs, fromConfig, prefix]);
-}
 
 const swallow = () => {
   // l'errore è già visibile: il valore riletto torna quello di prima
@@ -27,8 +16,8 @@ export function MetersView() {
   const hasConfig = useStudio((s) => s.config !== null);
   const faders = useStudio((s) => s.faders);
   const clipped = useStudio((s) => s.clippedSamples);
-  const capture = useChannelLabels("capture", "In");
-  const playback = useChannelLabels("playback", "Out");
+  const capture = useChannelLabels("capture");
+  const playback = useChannelLabels("playback");
 
   if (!hasConfig) {
     return (

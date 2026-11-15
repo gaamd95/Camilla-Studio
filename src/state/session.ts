@@ -1,5 +1,5 @@
-import { CamillaWs } from "../api/camillaWs.ts";
-import { WRITES_ENABLED } from "../flags.ts";
+import { camilla } from "./client.ts";
+import { adoptRemoteConfig } from "./eq.ts";
 import { clearLiveValues, levels, useStudio } from "./store.ts";
 import type { PublicSettings } from "./store.ts";
 
@@ -7,9 +7,7 @@ const LEVELS_INTERVAL_MS = 40; // 25 Hz
 const FADERS_INTERVAL_MS = 200;
 const STATUS_INTERVAL_MS = 500;
 
-const wsUrl = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
-
-export const camilla = new CamillaWs({ url: wsUrl, allowWrites: WRITES_ENABLED });
+export { camilla };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const isOpen = () => camilla.connectionStatus === "open";
@@ -82,7 +80,10 @@ export async function refreshConfig() {
       camilla.getConfig(),
       camilla.getConfigFilePath(),
     ]);
-    useStudio.setState({ version, labels, config, configPath });
+    useStudio.setState({ version, labels, configPath });
+    // la config passa dall'editor: così non scavalca una modifica in corso
+    // e un cambiamento fatto da fuori viene segnalato
+    adoptRemoteConfig(config, false);
   } catch {
     // si riproverà alla prossima connessione
   }
