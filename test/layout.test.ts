@@ -65,20 +65,12 @@ describe("layout della Pipeline", () => {
     expect(existsSync(path.join(root, "data", "layout"))).toBe(false);
   });
 
-  it("ricorda il lucchetto e lo conserva se la richiesta non lo cita", async () => {
+  it("ignora il vecchio campo locked: il blocco è globale", async () => {
     const nodes = { a: { x: 1, y: 2 } };
     let res = await app.inject({ method: "PUT", url: "/api/layout/l.yml", headers: host, payload: { nodes, locked: true } });
     expect(res.statusCode).toBe(200);
     res = await app.inject({ method: "GET", url: "/api/layout/l.yml" });
-    expect(res.json()).toEqual({ nodes, locked: true });
-    res = await app.inject({ method: "PUT", url: "/api/layout/l.yml", headers: host, payload: { nodes: { a: { x: 3, y: 4 } } } });
-    res = await app.inject({ method: "GET", url: "/api/layout/l.yml" });
-    expect(res.json()).toEqual({ nodes: { a: { x: 3, y: 4 } }, locked: true });
-    res = await app.inject({ method: "PUT", url: "/api/layout/l.yml", headers: host, payload: { nodes, locked: false } });
-    res = await app.inject({ method: "GET", url: "/api/layout/l.yml" });
     expect(res.json()).toEqual({ nodes });
-    res = await app.inject({ method: "PUT", url: "/api/layout/l.yml", headers: host, payload: { nodes, locked: "si" } });
-    expect(res.statusCode).toBe(400);
   });
 
   it("parseLayout controlla i numeri", () => {

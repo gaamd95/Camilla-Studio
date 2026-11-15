@@ -10,6 +10,7 @@ import { planUpdate, sameConfig, setFilterParameters } from "../eq/edit.ts";
 import type { FilterParameters } from "../eq/nodes.ts";
 import type { CamillaConfig, ConvParameters } from "../types/camilla.ts";
 import { camilla } from "./client.ts";
+import { LOCKED_TEXT, isEditLocked } from "./lock.ts";
 import { useStudio } from "./store.ts";
 
 /**
@@ -141,13 +142,22 @@ function validate(config: CamillaConfig, name: string, parameters: FilterParamet
 // ---------------------------------------------------------------------------
 
 /** Inizio di un trascinamento: da qui a `endGesture` la cronologia riceve una voce sola. */
+/** Blocco modifiche globale: nessuna modifica alla config, solo l'avviso. */
+function editBlocked(): boolean {
+  if (!isEditLocked()) return false;
+  if (useEq.getState().error !== LOCKED_TEXT) useEq.setState({ error: LOCKED_TEXT });
+  return true;
+}
+
 export function beginGesture(): void {
+  if (editBlocked()) return;
   const config = currentConfig();
   if (!gesture && config) gesture = { before: config };
 }
 
 /** Nuovi parametri durante un trascinamento: aggiorna il grafico e li manda (coalescenti). */
 export function previewParameters(name: string, parameters: FilterParameters): boolean {
+  if (editBlocked()) return false;
   const config = currentConfig();
   if (!config?.filters?.[name]) return false;
   const problem = validate(config, name, parameters);
@@ -207,6 +217,7 @@ function transition(target: CamillaConfig): void {
 
 /** Aggiunta, eliminazione, bypass, cambio Biquad↔Combo: un solo invio. */
 export function applyStructural(next: CamillaConfig): void {
+  if (editBlocked()) return;
   const current = currentConfig();
   if (!current || gesture || next === current) return;
   pushHistory(current);
@@ -215,6 +226,7 @@ export function applyStructural(next: CamillaConfig): void {
 }
 
 export function undo(): void {
+  if (editBlocked()) return;
   const { past, future } = useEq.getState();
   const current = currentConfig();
   if (gesture || !current || past.length === 0) return;
@@ -224,6 +236,7 @@ export function undo(): void {
 }
 
 export function redo(): void {
+  if (editBlocked()) return;
   const { past, future } = useEq.getState();
   const current = currentConfig();
   if (gesture || !current || future.length === 0) return;

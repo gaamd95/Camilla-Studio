@@ -67,7 +67,7 @@ avvii lui CamillaDSP e sincronizzi il volume di Windows al posto di `volume_sync
 - **Tasto destro**: impostazioni del blocco.
 - **Tieni premuto** e trascina: sposta il blocco.
 - **+ Blocco**: aggiunge un blocco; i **cavi** collegano i blocchi tra loro; sono possibili blocchi **multicanale**.
-- **Lucchetto**: blocca le modifiche.
+- **Lucchetto** (barra in alto, globale): blocca le modifiche; qui resta solo lo Snap.
 - **Snap**: allinea i blocchi alla griglia. **Vista elenco**: la stessa catena come elenco.
 
 ### EQ
@@ -133,8 +133,23 @@ npm.cmd run build
 start-studio.bat
 ```
 Si apre da solo http://localhost:5010 (la porta si cambia in `studio.yml`).
-Per usarlo da telefono o tablet nella stessa rete, metti `bind_address: "0.0.0.0"` in `studio.yml`
-e apri `http://<indirizzo-del-pc>:5010`.
+Per usarlo da telefono o tablet nella stessa rete vai in **Sistema > Accesso da altri dispositivi** e scegli
+una modalità: «Solo questo PC» (predefinita), «Tutti i dispositivi della rete» oppure «Solo indirizzi IP
+consentiti» (elenco di IP o reti, per esempio `192.168.1.50` o `192.168.1.0/24`). Puoi aggiungere un PIN
+(4-12 cifre) che i dispositivi remoti inseriscono una volta; questo PC non lo richiede mai. Il pannello mostra
+gli indirizzi da aprire (`http://<ip-del-pc>:5010`). La scelta è salvata in `data/state.json`, ha la
+precedenza su `bind_address` di `studio.yml` e si applica subito: Studio chiude e riapre solo il listener
+HTTP sulla stessa porta, senza riavviare CamillaDSP né il volume sync. Le impostazioni si cambiano solo dal PC.
+Se il telefono non si collega, consenti Node.js nel Firewall di Windows (reti private): «Consenti app tramite
+Windows Defender Firewall» > «Modifica impostazioni» > «Consenti un'altra app…» > `node.exe` > spunta
+«Privata». Studio non modifica il firewall.
+
+**Blocco modifiche**: il lucchetto nella barra in alto (valido per tutte le pagine e dispositivi, salvato in
+`data/state.json`) impedisce ogni modifica a config, file e processo CamillaDSP, sia dall'interfaccia sia sul
+server (comandi rifiutati, route REST con 423). Restano consentiti ascolto, volume e mute.
+
+**Pagina iniziale**: in Sistema > Preferenze di questa interfaccia si sceglie la pagina che si apre all'avvio
+(per browser, predefinita Canali).
 
 ## Aggiornare
 ```bat

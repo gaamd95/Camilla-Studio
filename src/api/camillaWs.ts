@@ -40,8 +40,10 @@ export class CamillaDisconnectedError extends Error {
 
 /** Comando di scrittura rifiutato perché le scritture sono disattivate. */
 export class CamillaWriteBlockedError extends Error {
-  constructor(command: string) {
-    super(`${command}: scrittura non consentita`);
+  readonly locked: boolean;
+  constructor(command: string, locked = false) {
+    super(locked ? "Modifiche bloccate" : `${command}: scrittura non consentita`);
+    this.locked = locked;
     this.name = "CamillaWriteBlockedError";
   }
 }
@@ -59,6 +61,20 @@ export function isReadOnlyCommand(name: string): boolean {
   // contatore per-connessione: sono letture.
   return /^(Get|Read|Validate)[A-Z]/.test(name);
 }
+
+/** Scritture che restano consentite a lucchetto chiuso (stessa lista di server/services/editLock.ts). */
+export const LOCK_ALLOWED_WRITES: ReadonlySet<string> = new Set([
+  "SetVolume",
+  "SetMute",
+  "AdjustVolume",
+  "ToggleMute",
+  "SetFaderVolume",
+  "SetFaderMute",
+  "SetFaderExternalVolume",
+  "AdjustFaderVolume",
+  "ToggleFaderMute",
+  "ResetClippedSamples",
+]);
 
 /** Minimo indispensabile di WebSocket, per poter iniettare un finto socket nei test. */
 export interface WebSocketLike {
@@ -80,6 +96,8 @@ export interface CamillaWsOptions {
    * (null = qualsiasi comando).
    */
   allowedWrites?: ReadonlySet<string> | null;
+  /** Blocco modifiche globale: se restituisce true passano solo letture e volume/mute. */
+  isLocked?: () => boolean;
   requestTimeoutMs?: number;
   reconnectMinMs?: number;
   reconnectMaxMs?: number;
@@ -109,6 +127,7 @@ export class CamillaWs {
     this.options = {
       allowWrites: false,
       allowedWrites: null,
+      isLocked: () => false,
       requestTimeoutMs: 5000,
       reconnectMinMs: 500,
       reconnectMaxMs: 5000,
@@ -155,6 +174,9 @@ export class CamillaWs {
   request<T = unknown>(command: CamillaCommand): Promise<T> {
     const name = commandName(command);
     if (!isReadOnlyCommand(name)) {
+      if (this.options.isLocked() && !LOCK_ALLOWED_WRITES.has(name)) {
+        return Promise.reject(new CamillaWriteBlockedError(name, true));
+      }
       const allowed = this.options.allowedWrites;
       if (!this.options.allowWrites || (allowed && !allowed.has(name))) {
         return Promise.reject(new CamillaWriteBlockedError(name));

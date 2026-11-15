@@ -100,14 +100,13 @@ export const layoutApi = {
     );
     return body.nodes;
   },
-  /** Posizioni e lucchetto (false se non c'è). */
-  getState: async (config: string): Promise<{ nodes: Record<string, { x: number; y: number }> | null; locked: boolean }> => {
-    const body = await call<{ nodes: Record<string, { x: number; y: number }> | null; locked?: boolean }>(
+  getState: async (config: string): Promise<{ nodes: Record<string, { x: number; y: number }> | null }> => {
+    const body = await call<{ nodes: Record<string, { x: number; y: number }> | null }>(
       "GET",
       `/api/layout/${encodeURIComponent(config)}`,
     );
-    return { nodes: body.nodes, locked: body.locked === true };
+    return { nodes: body.nodes };
   },
-  save: (config: string, nodes: Record<string, { x: number; y: number }>, locked?: boolean) =>
-    call<{ ok: boolean }>("PUT", `/api/layout/${encodeURIComponent(config)}`, locked === undefined ? { nodes } : { nodes, locked }),
+  save: (config: string, nodes: Record<string, { x: number; y: number }>) =>
+    call<{ ok: boolean }>("PUT", `/api/layout/${encodeURIComponent(config)}`, { nodes }),
 };

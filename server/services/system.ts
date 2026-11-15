@@ -6,6 +6,8 @@ import type { LoadedSettings } from "../settings.ts";
 import { isLanExposed, isSameOrigin } from "../wsProxy.ts";
 import { CamillaProcess, CamillaProcessError } from "./camillaProcess.ts";
 import type { CamillaProcessOptions } from "./camillaProcess.ts";
+import { EditLock } from "./editLock.ts";
+import { RemoteAccess } from "./remoteAccess.ts";
 import { tailFile } from "./logFiles.ts";
 import { StateStore } from "./stateStore.ts";
 import { VolumeSync, VolumeSyncError } from "./volumeSync.ts";
@@ -17,6 +19,10 @@ export interface SystemOptions {
   version: string;
   /** Chiude il processo di Studio (lo fornisce index.ts). Senza, "Spegni Studio" non è disponibile. */
   requestExit?: () => void;
+  /** Stato condiviso (data/state.json), accesso remoto e blocco modifiche creati da buildApp. */
+  state?: StateStore;
+  access?: RemoteAccess;
+  editLock?: EditLock;
   /** Solo per i test. */
   platform?: NodeJS.Platform;
   volumeSync?: Partial<VolumeSyncOptions>;
@@ -67,7 +73,8 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
     warn: (message: string) => app.log.warn(message),
   };
 
-  const state = new StateStore(dataDir, log.warn);
+  const state = options.state ?? new StateStore(dataDir, log.warn);
+  const bindAddress = () => options.access?.bindAddress ?? loaded.settings.bind_address;
   const volumeSync = new VolumeSync({
     camillaUrl: upstream,
     settings: loaded.settings.volume_sync,
@@ -123,9 +130,10 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
         version: options.version,
         uptime_s: Math.round((Date.now() - startedAt) / 1000),
         can_shutdown: options.requestExit !== undefined,
-        bind_address: loaded.settings.bind_address,
-        // senza autenticazione: chi è in rete può pilotare CamillaDSP
-        lan_exposed: isLanExposed(loaded.settings.bind_address),
+        bind_address: bindAddress(),
+        // chi è in rete (e supera il PIN, se c'è) può pilotare CamillaDSP
+        lan_exposed: isLanExposed(bindAddress()),
+        edit_locked: options.editLock?.locked ?? false,
       },
       volume_sync: volumeSync.status(),
       camilladsp: await camillaProcess.status(),

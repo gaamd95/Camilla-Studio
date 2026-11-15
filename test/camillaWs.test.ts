@@ -40,7 +40,7 @@ class FakeSocket implements WebSocketLike {
   }
 }
 
-function setup(options: { allowWrites?: boolean } = {}) {
+function setup(options: { allowWrites?: boolean; isLocked?: () => boolean } = {}) {
   const sockets: FakeSocket[] = [];
   const client = new CamillaWs({
     url: "ws://test/ws",
@@ -226,6 +226,21 @@ describe("blocco delle scritture", () => {
     await expect(client.setFaderVolume(0, -20)).rejects.toBeInstanceOf(CamillaWriteBlockedError);
     await expect(client.request("Stop")).rejects.toBeInstanceOf(CamillaWriteBlockedError);
     expect(socket.sent).toEqual([]);
+  });
+
+  it("con il lucchetto globale passano solo letture e volume/mute", async () => {
+    const { client, socket } = setup({ allowWrites: true, isLocked: () => true });
+    await expect(client.request({ SetConfigJson: "{}" })).rejects.toMatchObject({ locked: true, message: "Modifiche bloccate" });
+    await expect(client.request("Reload")).rejects.toBeInstanceOf(CamillaWriteBlockedError);
+    expect(socket.sent).toEqual([]);
+    const done = client.setFaderVolume(0, -10);
+    expect(socket.sent).toEqual(['{"SetFaderVolume":[0,-10]}']);
+    socket.reply("SetFaderVolume", undefined);
+    await expect(done).resolves.toBeNull();
+    const read = client.getVersion();
+    expect(socket.sent).toHaveLength(2);
+    socket.reply("GetVersion", "4.1.3");
+    await expect(read).resolves.toBe("4.1.3");
   });
 
   it("con allowWrites invia il comando con i suoi argomenti", async () => {

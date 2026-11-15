@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
+import { useEditLock } from "../state/lock.ts";
 import { layoutApi } from "../api/configs.ts";
 import { BlockPalette, Glyph } from "../components/BlockPalette.tsx";
 import { FilterForm } from "../components/FilterForm.tsx";
@@ -544,7 +545,7 @@ function loadSnap(): boolean {
   }
 }
 
-const LOCKED_TEXT = "Pipeline bloccata: sblocca il lucchetto per cambiare blocchi, cavi e valori.";
+const LOCKED_TEXT = "Modifiche bloccate";
 const WHEEL_DEBOUNCE_MS = 400;
 
 function distanceToCable(a: Point, b: Point, p: Point): number {
@@ -581,7 +582,7 @@ export function PipelineGraphView() {
   const [palette, setPalette] = useState<{ sx: number; sy: number; at: Point } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [panel, setPanel] = useState<string | null>(null);
-  const [locked, setLocked] = useState(false);
+  const locked = useEditLock((l) => l.locked);
   const [snap, setSnap] = useState(loadSnap);
   const [guides, setGuides] = useState<{ x: number[]; y: number[] } | null>(null);
   const [pulse, setPulse] = useState(0);
@@ -633,12 +634,9 @@ export function PipelineGraphView() {
     savedLayout.current = null;
     if (!layoutName) return;
     let alive = true;
-    setLocked(false);
     layoutApi.getState(layoutName).then(
-      ({ nodes: saved, locked: wasLocked }) => {
-        if (!alive) return;
-        setLocked(wasLocked);
-        if (!saved) return;
+      ({ nodes: saved }) => {
+        if (!alive || !saved) return;
         savedLayout.current = saved;
         const c = useStudio.getState().config;
         setGraph((g) => {
@@ -657,13 +655,7 @@ export function PipelineGraphView() {
   const scheduleSave = (next: Layout) => {
     if (!layoutName) return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => void layoutApi.save(layoutName, next, lockedRef.current).catch(() => undefined), 600);
-  };
-  const toggleLock = () => {
-    const next = !locked;
-    setLocked(next);
-    lockedRef.current = next;
-    if (layoutName) void layoutApi.save(layoutName, positionsRef.current, next).catch(() => undefined);
+    saveTimer.current = setTimeout(() => void layoutApi.save(layoutName, next).catch(() => undefined), 600);
   };
   const toggleSnap = () => {
     const next = !snap;
@@ -1151,6 +1143,11 @@ export function PipelineGraphView() {
     const node = nodeById.get(id);
     setSelection({ type: "node", id });
     if (!node) return;
+    // bloccato: il clic seleziona soltanto (niente EQ, niente modifica sul posto)
+    if (lockedRef.current) {
+      refuseIfLocked();
+      return;
+    }
     if (node.kind === "mixer" && cell) {
       const mixer = config.mixers?.[node.mixer ?? ""];
       const c = mixer ? patchCells(mixer)[cell.dest]?.[cell.channel] : undefined;
@@ -1304,15 +1301,6 @@ export function PipelineGraphView() {
         </button>
         <button type="button" className="ghost-button" disabled={locked} onClick={rearrange}>
           Disposizione automatica
-        </button>
-        <button
-          type="button"
-          className="ghost-button"
-          aria-pressed={locked}
-          onClick={toggleLock}
-          title="Blocca: niente modifiche a blocchi, cavi e valori"
-        >
-          {locked ? "Bloccata" : "Blocca"}
         </button>
         <button
           type="button"

@@ -5,8 +5,10 @@ import { ConnectionBadge } from "./components/ConnectionBadge.tsx";
 import { DialogHost } from "./components/DialogHost.tsx";
 import { Icon } from "./components/Icon.tsx";
 import type { IconName } from "./components/Icon.tsx";
+import { EditLockToggle, LockGate } from "./components/EditLockToggle.tsx";
+import { UNLOCK_HINT, useEditLock, useEditLockSync } from "./state/lock.ts";
 import { StatusBar } from "./components/StatusBar.tsx";
-import { saveToActive, useBaselineSync, useUnsaved } from "./state/configFiles.ts";
+import { discardWithConfirm, saveToActive, useBaselineSync, useUnsaved } from "./state/configFiles.ts";
 import { ConfigView } from "./views/ConfigView.tsx";
 import { DevicesView } from "./views/DevicesView.tsx";
 import { EqView } from "./views/EqView.tsx";
@@ -42,6 +44,8 @@ export function App() {
   const view = VIEWS.find((v) => v.id === viewId) ?? VIEWS[0];
   const unsaved = useUnsaved();
   useBaselineSync();
+  useEditLockSync();
+  const locked = useEditLock((s) => s.locked);
 
   const navItem = (v: ViewDef) => (
     <button
@@ -84,8 +88,17 @@ export function App() {
               <button type="button" onClick={() => void saveToActive()}>
                 Salva
               </button>
+              <button
+                type="button"
+                disabled={locked}
+                title={locked ? UNLOCK_HINT : "Torna alla config salvata"}
+                onClick={() => void discardWithConfirm()}
+              >
+                Scarta
+              </button>
             </span>
           )}
+          <EditLockToggle />
           <ConnectionBadge />
         </div>
       </header>
@@ -99,17 +112,27 @@ export function App() {
             text={view.soon.text}
           />
         ) : view.id === "channels" ? (
-          <ChannelsView />
+          <LockGate>
+            <ChannelsView />
+          </LockGate>
         ) : view.id === "eq" ? (
-          <EqView />
+          <LockGate>
+            <EqView />
+          </LockGate>
         ) : view.id === "configs" ? (
-          <ConfigView />
+          <LockGate>
+            <ConfigView />
+          </LockGate>
         ) : view.id === "mixer" ? (
-          <MixerView />
+          <LockGate>
+            <MixerView />
+          </LockGate>
         ) : view.id === "pipeline" ? (
           <PipelineGraphView />
         ) : view.id === "devices" ? (
-          <DevicesView />
+          <LockGate>
+            <DevicesView />
+          </LockGate>
         ) : view.id === "system" ? (
           <SystemView />
         ) : (

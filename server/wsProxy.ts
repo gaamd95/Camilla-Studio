@@ -1,6 +1,7 @@
 import os from "node:os";
 import type { FastifyInstance } from "fastify";
 import WebSocket from "ws";
+import { commandOfMessage, isCommandAllowedWhenLocked, lockedReply } from "./services/editLock.ts";
 import type { RawData } from "ws";
 
 /** Messaggi del browser tenuti in coda mentre la connessione a CamillaDSP si apre. */
@@ -20,10 +21,24 @@ export interface ProxyLogger {
  * inoltra i messaggi senza toccarli, in entrambe le direzioni.
  * Se uno dei due lati cade si chiude anche l'altro: a riconnettersi è il browser.
  */
-export function bridge(client: WebSocket, upstreamUrl: string, log: ProxyLogger): void {
+export function bridge(
+  client: WebSocket,
+  upstreamUrl: string,
+  log: ProxyLogger,
+  isLocked: () => boolean = () => false,
+): void {
   const upstream = new WebSocket(upstreamUrl, { perMessageDeflate: false, handshakeTimeout: 5000 });
   const queue: Array<{ data: RawData; isBinary: boolean }> = [];
   let closed = false;
+  // Le risposte di CamillaDSP non hanno id: il browser le abbina per ordine. I comandi rifiutati per il
+  // blocco modifiche ricevono la loro risposta locale, ma sempre nella posizione giusta della coda.
+  const slots: Array<{ forwarded: boolean; reply: { data: RawData | string; isBinary: boolean } | null }> = [];
+  const flush = () => {
+    while (slots.length > 0 && slots[0].reply) {
+      const { data, isBinary } = slots.shift()!.reply!;
+      if (client.readyState === WebSocket.OPEN) client.send(data, { binary: isBinary });
+    }
+  };
 
   const closeBoth = (code: number, reason: string) => {
     if (closed) return;
@@ -41,7 +56,14 @@ export function bridge(client: WebSocket, upstreamUrl: string, log: ProxyLogger)
     queue.length = 0;
   });
   upstream.on("message", (data, isBinary) => {
-    if (client.readyState === WebSocket.OPEN) client.send(data, { binary: isBinary });
+    const slot = slots.find((s) => s.forwarded && !s.reply);
+    if (!slot) {
+      // non sollecitato: si inoltra così com'è
+      if (client.readyState === WebSocket.OPEN) client.send(data, { binary: isBinary });
+      return;
+    }
+    slot.reply = { data, isBinary };
+    flush();
   });
   upstream.on("close", () => closeBoth(CLOSE_UPSTREAM_CLOSED, "CamillaDSP ha chiuso la connessione"));
   upstream.on("error", (err) => {
@@ -52,6 +74,15 @@ export function bridge(client: WebSocket, upstreamUrl: string, log: ProxyLogger)
 
   client.on("message", (data, isBinary) => {
     if (closed) return;
+    if (isLocked()) {
+      const command = isBinary ? null : commandOfMessage(data.toString());
+      if (command === null || !isCommandAllowedWhenLocked(command)) {
+        slots.push({ forwarded: false, reply: { data: lockedReply(command), isBinary: false } });
+        flush();
+        return;
+      }
+    }
+    slots.push({ forwarded: true, reply: null });
     if (upstream.readyState === WebSocket.OPEN) {
       upstream.send(data, { binary: isBinary });
     } else if (queue.length < MAX_QUEUED_MESSAGES) {
@@ -129,6 +160,7 @@ export function registerWsProxy(
   app: FastifyInstance,
   upstreamUrl: string,
   hostAllowed: (host: string | undefined) => boolean = () => true,
+  isLocked: () => boolean = () => false,
 ): void {
   app.get(
     "/ws",
@@ -143,7 +175,7 @@ export function registerWsProxy(
       },
     },
     (socket, request) => {
-      bridge(socket, upstreamUrl, request.log);
+      bridge(socket, upstreamUrl, request.log, isLocked);
     },
   );
 }

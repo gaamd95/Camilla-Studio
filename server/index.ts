@@ -30,21 +30,22 @@ async function main() {
   process.on("SIGTERM", shutdown);
 
   try {
-    await app.listen({ host: settings.bind_address, port: settings.port });
+    await app.listen({ host: app.bindAddress(), port: settings.port });
   } catch (err) {
     // porta occupata (o altro errore): i servizi non sono mai partiti, CamillaDSP resta intatto
     lock.release();
     throw err;
   }
-  if (isLanExposed(settings.bind_address)) {
+  const bind = app.bindAddress();
+  if (isLanExposed(bind)) {
     console.warn(
-      `[attenzione] Studio è in ascolto su ${settings.bind_address}: chiunque sulla rete locale può ` +
-        "pilotare CamillaDSP e leggere/scrivere le config (nessuna autenticazione). " +
-        "Usa bind_address: 127.0.0.1 in studio.yml se non ti serve l'accesso da altri dispositivi.",
+      `[attenzione] Studio è in ascolto su ${bind}: i dispositivi della rete locale possono ` +
+        "pilotare CamillaDSP e leggere/scrivere le config. Limita l'accesso (o imposta un PIN) " +
+        "nella pagina Sistema > Accesso remoto; \"Solo questo PC\" lo disattiva.",
     );
   }
   await app.startServices();
-  const shownHost = settings.bind_address === "0.0.0.0" ? "localhost" : settings.bind_address;
+  const shownHost = bind === "0.0.0.0" ? "localhost" : bind;
   console.log(
     `Camilla Studio: http://${shownHost}:${settings.port}  (CamillaDSP: ${camillaUrl(settings)})`,
   );

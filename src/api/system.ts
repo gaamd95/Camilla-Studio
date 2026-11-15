@@ -46,6 +46,7 @@ export interface SystemStatus {
     bind_address: string;
     /** Studio ascolta oltre il PC locale e non ha autenticazione. */
     lan_exposed: boolean;
+    edit_locked?: boolean;
   };
   volume_sync: VolumeSyncStatus;
   camilladsp: CamillaProcessStatus;
@@ -107,4 +108,27 @@ export const systemApi = {
     request<{ ok: boolean; camilladsp_stopped: boolean }>("/api/system/shutdown", {
       stop_camilladsp: stopCamilla,
     }),
+};
+
+export type RemoteMode = "local" | "lan" | "allowlist";
+
+export interface RemoteAccessStatus {
+  mode: RemoteMode;
+  allowed_ips: string[];
+  pin_set: boolean;
+  bind_address: string;
+  port: number;
+  exposed: boolean;
+  lan_urls: string[];
+  client_ip: string;
+  client_is_local: boolean;
+}
+
+export const remoteApi = {
+  get: () => request<RemoteAccessStatus>("/api/system/remote-access"),
+  /** pin: undefined = invariato, null = toglie il PIN. */
+  set: (body: { mode: RemoteMode; allowed_ips: string[]; pin?: string | null }) =>
+    request<RemoteAccessStatus>("/api/system/remote-access", body),
+  authStatus: () => request<{ pin_required: boolean; authenticated: boolean }>("/api/auth/status"),
+  login: (pin: string) => request<{ ok: boolean }>("/api/auth/login", { pin }),
 };

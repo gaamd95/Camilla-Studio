@@ -6,6 +6,15 @@ import path from "node:path";
  * dall'interfaccia, che hanno la precedenza su studio.yml senza riscriverlo.
  */
 export interface StudioState {
+  /** Blocco modifiche globale (lucchetto nella barra in alto). */
+  edit_lock?: boolean;
+  /** Accesso da altri dispositivi: ha la precedenza su bind_address di studio.yml. */
+  remote_access?: {
+    mode: "local" | "lan" | "allowlist";
+    allowed_ips: string[];
+    /** PIN per i client non locali, come `salt:hash` (scrypt, esadecimale). */
+    pin?: string;
+  };
   volume_sync?: {
     enabled?: boolean;
     db_min?: number;
@@ -41,7 +50,7 @@ export class StateStore {
     this.state = {
       ...this.state,
       ...patch,
-      volume_sync: { ...this.state.volume_sync, ...patch.volume_sync },
+      ...(patch.volume_sync ? { volume_sync: { ...this.state.volume_sync, ...patch.volume_sync } } : {}),
     };
     mkdirSync(path.dirname(this.file), { recursive: true });
     const temp = `${this.file}.tmp`;

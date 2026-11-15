@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { readStartView } from "./startView.ts";
 
 export type ViewId = "meters" | "channels" | "eq" | "mixer" | "pipeline" | "configs" | "devices" | "system";
 
@@ -10,7 +11,7 @@ export interface UiState {
   eqSelected: string | null;
 }
 
-export const useUi = create<UiState>(() => ({ view: "channels", eqChannel: 0, eqSelected: null }));
+export const useUi = create<UiState>(() => ({ view: readStartView(), eqChannel: 0, eqSelected: null }));
 
 export const setView = (view: ViewId): void => useUi.setState({ view });
 export const setEqChannel = (eqChannel: number): void => useUi.setState({ eqChannel, eqSelected: null });

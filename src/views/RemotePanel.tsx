@@ -1,0 +1,171 @@
+import { useEffect, useState } from "react";
+import { remoteApi } from "../api/system.ts";
+import type { RemoteAccessStatus, RemoteMode } from "../api/system.ts";
+
+const MODES: Array<{ id: RemoteMode; label: string; hint: string }> = [
+  { id: "local", label: "Solo questo PC", hint: "Ascolta solo su 127.0.0.1: nessun altro dispositivo può collegarsi." },
+  { id: "lan", label: "Tutti i dispositivi della rete", hint: "Ascolta su 0.0.0.0: chiunque sia sulla tua rete locale può collegarsi (meglio con un PIN)." },
+  { id: "allowlist", label: "Solo indirizzi IP consentiti", hint: "Ascolta su 0.0.0.0 ma risponde solo agli indirizzi dell'elenco." },
+];
+
+/** Accesso da altri dispositivi: modalità, elenco IP, PIN, indirizzi da aprire dal telefono. */
+export function RemotePanel() {
+  const [remote, setRemote] = useState<RemoteAccessStatus | null>(null);
+  const [mode, setMode] = useState<RemoteMode>("local");
+  const [ips, setIps] = useState<string[]>([]);
+  const [newIp, setNewIp] = useState("");
+  const [pin, setPin] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  const adopt = (r: RemoteAccessStatus) => {
+    setRemote(r);
+    setMode(r.mode);
+    setIps(r.allowed_ips);
+  };
+  useEffect(() => {
+    remoteApi.get().then(adopt, (e: Error) => setError(e.message));
+  }, []);
+
+  if (!remote) return error ? <p className="sys-error sys-panel-wide">{error}</p> : null;
+  const readOnly = !remote.client_is_local;
+  const dirty = mode !== remote.mode || JSON.stringify(ips) !== JSON.stringify(remote.allowed_ips);
+
+  const addIp = () => {
+    const value = newIp.trim();
+    if (!value) return;
+    if (!ips.includes(value)) setIps([...ips, value]);
+    setNewIp("");
+  };
+  const apply = async (patch: { pin?: string | null } = {}) => {
+    setBusy(true);
+    setError(null);
+    setSaved(false);
+    try {
+      adopt(await remoteApi.set({ mode, allowed_ips: newIp.trim() ? [...ips, newIp.trim()] : ips, ...patch }));
+      setNewIp("");
+      setPin("");
+      setSaved(true);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="panel sys-panel sys-panel-wide">
+      <header className="panel-head">
+        <h2>Accesso da altri dispositivi</h2>
+        <span className="panel-sub">
+          in ascolto su <code>{remote.bind_address}:{remote.port}</code>
+        </span>
+      </header>
+
+      {readOnly && (
+        <p className="panel-note">Queste impostazioni si cambiano solo dal PC su cui gira Studio.</p>
+      )}
+
+      <fieldset className="sys-radios" disabled={readOnly || busy}>
+        {MODES.map((m) => (
+          <label key={m.id} className="sys-check">
+            <input type="radio" name="remote-mode" checked={mode === m.id} onChange={() => setMode(m.id)} />
+            <span>
+              <b>{m.label}</b>
+              <br />
+              <small>{m.hint}</small>
+            </span>
+          </label>
+        ))}
+
+        {mode === "allowlist" && (
+          <div className="remote-ips">
+            <h3 className="sys-subhead">Indirizzi consentiti</h3>
+            <p className="panel-note">Indirizzi IP o reti, per esempio 192.168.1.50 oppure 192.168.1.0/24. Questo PC è sempre ammesso.</p>
+            <ul className="remote-list">
+              {ips.map((ip) => (
+                <li key={ip}>
+                  <code>{ip}</code>
+                  <button type="button" className="ghost-button" onClick={() => setIps(ips.filter((x) => x !== ip))}>
+                    Togli
+                  </button>
+                </li>
+              ))}
+              {ips.length === 0 && <li className="panel-note">Nessun indirizzo: aggiungine almeno uno.</li>}
+            </ul>
+            <div className="sys-row">
+              <input
+                className="eq-input"
+                value={newIp}
+                placeholder="192.168.1.0/24"
+                onChange={(e) => setNewIp(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && addIp()}
+              />
+              <button type="button" className="ghost-button" onClick={addIp}>
+                Aggiungi
+              </button>
+            </div>
+          </div>
+        )}
+      </fieldset>
+
+      <div className="sys-actions">
+        <button type="button" className="ghost-button cfg-primary" disabled={readOnly || busy || !dirty} onClick={() => void apply()}>
+          Applica
+        </button>
+        {saved && <span className="panel-note">Applicato: Studio ascolta sul nuovo indirizzo, CamillaDSP non è stato toccato.</span>}
+      </div>
+      {error && <p className="sys-error">{error}</p>}
+
+      <h3 className="sys-subhead">PIN per i dispositivi remoti</h3>
+      <p className="panel-note">
+        {remote.pin_set ? "Un PIN è impostato: i dispositivi remoti lo inseriscono una volta." : "Nessun PIN."} Questo PC non lo
+        richiede mai.
+      </p>
+      <div className="sys-row">
+        <input
+          className="eq-input"
+          type="password"
+          inputMode="numeric"
+          autoComplete="new-password"
+          placeholder="4-12 cifre"
+          value={pin}
+          disabled={readOnly || busy}
+          onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 12))}
+        />
+        <button type="button" className="ghost-button" disabled={readOnly || busy || pin.length < 4} onClick={() => void apply({ pin })}>
+          {remote.pin_set ? "Cambia PIN" : "Imposta PIN"}
+        </button>
+        {remote.pin_set && (
+          <button type="button" className="ghost-button" disabled={readOnly || busy} onClick={() => void apply({ pin: null })}>
+            Togli PIN
+          </button>
+        )}
+      </div>
+
+      {remote.mode !== "local" && (
+        <>
+          <h3 className="sys-subhead">Indirizzi da aprire da telefono o tablet</h3>
+          {remote.lan_urls.length > 0 ? (
+            <ul className="remote-list">
+              {remote.lan_urls.map((u) => (
+                <li key={u}>
+                  <code>{u}</code>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="panel-note">Nessuna rete locale trovata su questo PC.</p>
+          )}
+          <p className="panel-note">
+            Se il telefono non si collega, consenti Node.js nel Firewall di Windows (reti private): apri «Consenti
+            app tramite Windows Defender Firewall» → «Modifica impostazioni» → «Consenti un'altra app…», scegli{" "}
+            <code>node.exe</code> (la cartella di Node.js, per esempio <code>C:\Program Files\nodejs</code>), poi spunta
+            «Privata» e conferma. Studio non modifica il firewall da solo.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}

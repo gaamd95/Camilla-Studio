@@ -9,6 +9,8 @@ import { switchPrompt } from "./switchPrompt.ts";
 import { askChoice, askConfirm, askText, showMessage } from "./dialogs.ts";
 import { clearLabelDraft, replaceWorkingConfig, useEq } from "./eq.ts";
 import type { LabelSide } from "./eq.ts";
+import { discardDraft } from "./devicesDraft.ts";
+import { LOCKED_TEXT, isEditLocked } from "./lock.ts";
 import { useStudio } from "./store.ts";
 
 /**
@@ -138,6 +140,13 @@ export function setMetaDraft(patch: Partial<Meta>): void {
 // Errori
 // ---------------------------------------------------------------------------
 
+/** Blocco modifiche globale: le operazioni sui file non partono e si mostra l'avviso. */
+function fileLocked(): boolean {
+  if (!isEditLocked()) return false;
+  set({ error: LOCKED_TEXT });
+  return true;
+}
+
 export function describeError(error: unknown): string {
   const value = (error as { value?: unknown } | null)?.value;
   if (value !== null && typeof value === "object") {
@@ -255,6 +264,7 @@ export function workingForSave(): CamillaConfig | null {
 }
 
 async function writeConfig(name: string, overwrite: boolean): Promise<boolean> {
+  if (fileLocked()) return false;
   const config = workingForSave();
   if (!config) {
     await showMessage("Salvataggio non possibile", "Nessuna configurazione letta da CamillaDSP: controlla la connessione.");
@@ -304,6 +314,7 @@ async function writeConfig(name: string, overwrite: boolean): Promise<boolean> {
 
 /** "Salva": sulla config attiva, con conferma. Senza config attiva in cartella diventa "Salva con nome". */
 export async function saveToActive(): Promise<void> {
+  if (fileLocked()) return;
   const configPath = useStudio.getState().configPath;
   const name = activeConfigName(configPath);
   if (!name) return saveAs();
@@ -327,6 +338,7 @@ export function withYml(name: string): string {
 }
 
 export async function saveAs(): Promise<void> {
+  if (fileLocked()) return;
   const typed = await askText({
     title: "Salva con nome",
     body: "Nome del nuovo file di config (nella cartella delle config).",
@@ -344,6 +356,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Cambio config dalla barra di stato: conferma (con scelta di salvare prima se serve), poi carica. */
 export async function switchConfig(name: string, unsaved: boolean): Promise<void> {
+  if (fileLocked()) return;
   const text = switchPrompt(name, unsaved);
   if (!unsaved) {
     if (await askConfirm({ ...text, confirmLabel: "Carica", danger: true })) await applyLoad(name);
@@ -364,6 +377,7 @@ export async function switchConfig(name: string, unsaved: boolean): Promise<void
 }
 
 export async function loadIntoCamilla(name: string, unsaved: boolean): Promise<void> {
+  if (fileLocked()) return;
   if (!useConfigFiles.getState().configDir) return;
   const ok = await askConfirm({
     title: `Caricare "${name}" in CamillaDSP?`,
@@ -408,6 +422,7 @@ async function applyLoad(name: string): Promise<void> {
 // ---------------------------------------------------------------------------
 
 export async function duplicate(name: string): Promise<void> {
+  if (fileLocked()) return;
   const to = await askText({
     title: "Duplica",
     input: { label: "Nome della copia", value: name.replace(/\.ya?ml$/i, "") + " copia.yml" },
@@ -417,6 +432,7 @@ export async function duplicate(name: string): Promise<void> {
 }
 
 export async function rename(name: string): Promise<void> {
+  if (fileLocked()) return;
   const to = await askText({
     title: "Rinomina",
     input: { label: "Nuovo nome", value: name },
@@ -428,6 +444,7 @@ export async function rename(name: string): Promise<void> {
 }
 
 export async function remove(name: string): Promise<void> {
+  if (fileLocked()) return;
   const ok = await askConfirm({
     title: `Eliminare "${name}"?`,
     body: "Il file viene tolto dalla cartella delle config; ne resta una copia nei backup, da cui si può ripristinare.",
@@ -438,6 +455,7 @@ export async function remove(name: string): Promise<void> {
 }
 
 export async function restore(backup: BackupInfo): Promise<void> {
+  if (fileLocked()) return;
   const ok = await askConfirm({
     title: "Ripristinare il backup?",
     body: `"${backup.name}" torna come era il ${new Date(backup.at).toLocaleString("it-IT")}. La versione attuale del file viene prima salvata nei backup.`,
@@ -453,6 +471,7 @@ export async function restore(backup: BackupInfo): Promise<void> {
 }
 
 export async function uploadCoeff(file: File): Promise<void> {
+  if (fileLocked()) return;
   await runAction(async () => {
     try {
       await configsApi.uploadCoeff(file, false);
@@ -470,6 +489,7 @@ export async function uploadCoeff(file: File): Promise<void> {
 }
 
 export async function removeCoeff(name: string): Promise<void> {
+  if (fileLocked()) return;
   const used = Object.values(useStudio.getState().config?.filters ?? {}).some(
     (f) =>
       f.type === "Conv" &&
@@ -484,4 +504,48 @@ export async function removeCoeff(name: string): Promise<void> {
     danger: true,
   });
   if (ok) await runAction(() => configsApi.removeCoeff(name));
+}
+
+// ---------------------------------------------------------------------------
+// Scarta le modifiche
+// ---------------------------------------------------------------------------
+
+export interface DiscardDeps {
+  request: (command: string | Record<string, unknown>) => Promise<unknown>;
+}
+
+/**
+ * Riporta CamillaDSP alla config salvata: reinvia la baseline (SetConfigJson) oppure, se manca,
+ * chiede Reload del file. Poi azzera bozze e cronologia e rilegge la config viva.
+ * Restituisce un messaggio d'errore, oppure null se è andato tutto bene.
+ */
+export async function discardChanges(deps: DiscardDeps = { request: (c) => camilla.request(c) }): Promise<string | null> {
+  if (isEditLocked()) return LOCKED_TEXT;
+  const { baseline } = useConfigFiles.getState();
+  try {
+    if (baseline) await deps.request({ SetConfigJson: JSON.stringify(baseline) });
+    else await deps.request("Reload");
+    const live = JSON.parse((await deps.request("GetConfigJson")) as string) as CamillaConfig;
+    set({ metaDraft: null, error: null });
+    discardDraft();
+    replaceWorkingConfig(live); // azzera anche cronologia e bozza delle etichette
+    return null;
+  } catch (err) {
+    return describeError(err);
+  }
+}
+
+/** Pulsante "Scarta": conferma in pagina, poi ripristina. */
+export async function discardWithConfirm(): Promise<void> {
+  if (fileLocked()) return;
+  const name = useConfigFiles.getState().baselineName ?? "config attiva";
+  const ok = await askConfirm({
+    title: "Scartare le modifiche?",
+    body: `Scartare le modifiche e tornare alla config salvata (${name})? L'audio può avere un breve stacco.`,
+    confirmLabel: "Scarta",
+    danger: true,
+  });
+  if (!ok) return;
+  const error = await discardChanges();
+  if (error) set({ error });
 }

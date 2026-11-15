@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { systemApi } from "../api/system.ts";
 import type { CamillaProcessState, LogTail, SystemStatus } from "../api/system.ts";
+import { useEditLock } from "../state/lock.ts";
+import { RemotePanel } from "./RemotePanel.tsx";
+import { PrefsPanel } from "./PrefsPanel.tsx";
 import "./system.css";
 
 const POLL_MS = 500;
@@ -317,6 +320,7 @@ function VolumePanel({ status, onStatus }: PanelProps) {
 }
 
 function ProcessPanel({ status, onStatus }: PanelProps) {
+  const locked = useEditLock((s) => s.locked);
   const proc = status.camilladsp;
   const { busy, error, run } = useAction(onStatus);
   const confirmThen = (question: string, action: "stop" | "restart") => {
@@ -366,7 +370,7 @@ function ProcessPanel({ status, onStatus }: PanelProps) {
             <button
               type="button"
               className="ghost-button"
-              disabled={busy || proc.state === "managed" || proc.state === "attached"}
+              disabled={locked || busy || proc.state === "managed" || proc.state === "attached"}
               onClick={() => run(() => systemApi.camilla("start"))}
             >
               Avvia
@@ -374,7 +378,7 @@ function ProcessPanel({ status, onStatus }: PanelProps) {
             <button
               type="button"
               className="ghost-button"
-              disabled={busy || proc.state !== "managed"}
+              disabled={locked || busy || proc.state !== "managed"}
               onClick={() => confirmThen("Riavviare CamillaDSP? L'audio si interrompe per qualche secondo.", "restart")}
             >
               Riavvia
@@ -382,7 +386,7 @@ function ProcessPanel({ status, onStatus }: PanelProps) {
             <button
               type="button"
               className="ghost-button sys-danger"
-              disabled={busy || (proc.state !== "managed" && proc.state !== "waiting")}
+              disabled={locked || busy || (proc.state !== "managed" && proc.state !== "waiting")}
               onClick={() => confirmThen("Fermare CamillaDSP? L'audio si interrompe.", "stop")}
             >
               Ferma
@@ -521,9 +525,9 @@ function PowerPanel({ status, onShutdown }: { status: SystemStatus; onShutdown: 
             <span className="led" />
             Accessibile in rete
           </span>{" "}
-          Studio ascolta su <code>{studio.bind_address}</code> e non ha autenticazione: chiunque sulla rete
-          locale può pilotare CamillaDSP e leggere o modificare le config. Usa{" "}
-          <code>bind_address: 127.0.0.1</code> in <code>studio.yml</code> se non ti serve.
+          Studio ascolta su <code>{studio.bind_address}</code>: i dispositivi della rete locale ammessi possono
+          pilotare CamillaDSP e leggere o modificare le config. Limita l'accesso (o scegli «Solo questo PC»)
+          nel pannello «Accesso da altri dispositivi».
         </p>
       )}
 
@@ -619,6 +623,8 @@ export function SystemView() {
       {offline && <p className="sys-error sys-panel-wide">Server di Studio non raggiungibile: i dati qui sotto non sono aggiornati.</p>}
       <VolumePanel status={status} onStatus={setStatus} />
       <ProcessPanel status={status} onStatus={setStatus} />
+      <RemotePanel />
+      <PrefsPanel />
       <LogsPanel status={status} />
       <PowerPanel
         status={status}

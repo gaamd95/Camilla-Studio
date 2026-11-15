@@ -108,6 +108,7 @@ function Update-Status {
   $text = "Camilla Studio - $camText, $syncText"
   if ($safety -eq 'timeout') { $text = 'Camilla Studio - IN MUTE: volume di Windows non letto' }
   elseif ($safety -eq 'muted-waiting') { $text = 'Camilla Studio - in mute, attendo il volume di Windows' }
+  if ($s.studio.edit_locked) { $text = $text -replace '^Camilla Studio', 'Camilla Studio [BLOCCATO]' }
   $itemUnmute.Visible = ($safety -eq 'timeout')
   if ($text.Length -gt 63) { $text = $text.Substring(0, 63) }
   $notify.Text = $text

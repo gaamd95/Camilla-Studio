@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { activeConfigName, refreshLists, switchConfig, useConfigFiles, useUnsaved } from "../state/configFiles.ts";
+import { UNLOCK_HINT, useEditLock } from "../state/lock.ts";
 import { useStudio } from "../state/store.ts";
 import type { StopReason } from "../types/camilla.ts";
 
@@ -39,6 +40,7 @@ function ConfigSwitcher({ path }: { path: string | null }) {
   const ref = useRef<HTMLDivElement>(null);
   const configs = useConfigFiles((c) => c.configs);
   const busy = useConfigFiles((c) => c.busy);
+  const locked = useEditLock((l) => l.locked);
   const unsaved = useUnsaved();
   const active = activeConfigName(path);
 
@@ -60,7 +62,7 @@ function ConfigSwitcher({ path }: { path: string | null }) {
   return (
     <div className="status-item cfg-switch" ref={ref} title={path ?? undefined}>
       <span className="status-label">Config</span>
-      <button type="button" className="cfg-switch-btn" aria-haspopup="listbox" aria-expanded={open} disabled={busy} onClick={() => setOpen(!open)}>
+      <button type="button" className="cfg-switch-btn" aria-haspopup="listbox" aria-expanded={open} disabled={busy || locked} title={locked ? UNLOCK_HINT : undefined} onClick={() => setOpen(!open)}>
         <span className="status-value">{active ?? DASH}</span>
         <span aria-hidden="true">▴</span>
       </button>
