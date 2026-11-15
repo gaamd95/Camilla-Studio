@@ -751,8 +751,10 @@ function StartupTab({ status }: { status: SystemStatus }) {
           <h2>Icona nella barra di sistema</h2>
         </header>
         <p className="panel-note">
-          Studio non mette un'icona nella barra di sistema: partendo nascosto non ha finestre. Per aprirlo usa il
-          browser all'indirizzo di Studio, per chiuderlo «Spegni Studio» nella scheda «Stato».
+          Quando Studio parte nascosto (avvio automatico o <code>start-studio-hidden.vbs</code>) compare un'icona
+          vicino all'orologio, nella freccina delle app in background. Clic: apre Studio nel browser. Tasto destro:
+          sincronizza volume (on/off), riavvia CamillaDSP, esci (lasciando acceso CamillaDSP) o esci e ferma
+          CamillaDSP. L'icona è grigia quando CamillaDSP è fermo o il suono è in mute di sicurezza.
         </p>
       </section>
     </>
