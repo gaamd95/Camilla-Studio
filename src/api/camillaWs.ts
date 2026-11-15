@@ -41,7 +41,7 @@ export class CamillaDisconnectedError extends Error {
 /** Comando di scrittura rifiutato perché le scritture sono disattivate. */
 export class CamillaWriteBlockedError extends Error {
   constructor(command: string) {
-    super(`${command}: scritture disattivate`);
+    super(`${command}: scrittura non consentita`);
     this.name = "CamillaWriteBlockedError";
   }
 }
@@ -75,6 +75,11 @@ export interface CamillaWsOptions {
   url: string;
   /** Se false (predefinito) vengono inviati solo i comandi di lettura. */
   allowWrites?: boolean;
+  /**
+   * Con allowWrites attivo, limita le scritture ai comandi elencati
+   * (null = qualsiasi comando).
+   */
+  allowedWrites?: ReadonlySet<string> | null;
   requestTimeoutMs?: number;
   reconnectMinMs?: number;
   reconnectMaxMs?: number;
@@ -103,6 +108,7 @@ export class CamillaWs {
   constructor(options: CamillaWsOptions) {
     this.options = {
       allowWrites: false,
+      allowedWrites: null,
       requestTimeoutMs: 5000,
       reconnectMinMs: 500,
       reconnectMaxMs: 5000,
@@ -148,8 +154,11 @@ export class CamillaWs {
   /** Invia un comando e restituisce il `value` della risposta. */
   request<T = unknown>(command: CamillaCommand): Promise<T> {
     const name = commandName(command);
-    if (!this.options.allowWrites && !isReadOnlyCommand(name)) {
-      return Promise.reject(new CamillaWriteBlockedError(name));
+    if (!isReadOnlyCommand(name)) {
+      const allowed = this.options.allowedWrites;
+      if (!this.options.allowWrites || (allowed && !allowed.has(name))) {
+        return Promise.reject(new CamillaWriteBlockedError(name));
+      }
     }
     const socket = this.socket;
     if (!socket || this.status !== "open" || socket.readyState !== WS_OPEN) {
@@ -189,7 +198,7 @@ export class CamillaWs {
   getConfigFilePath = () => this.request<string | null>("GetConfigFilePath");
   getConfig = async () => JSON.parse(await this.request<string>("GetConfigJson")) as CamillaConfig;
 
-  // ---- Scritture (rifiutate finché allowWrites è false) ----
+  // ---- Scritture (rifiutate se allowWrites è false o il comando non è tra quelli consentiti) ----
 
   setFaderVolume = (fader: number, volume: number) =>
     this.request<null>({ SetFaderVolume: [fader, volume] });
