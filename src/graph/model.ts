@@ -86,11 +86,22 @@ export const BLOCK_ROW = 22;
 export const BLOCK_PAD = 34;
 export const IO_W = 96;
 export const IO_H = 40;
-export const MIXER_W = 150;
+/** Nodo Mixer: intestazione (titolo + colonne), corsia delle porte d'ingresso, celle, meter delle uscite. */
 export const MIXER_ROW = 26;
-export const MIXER_PAD = 30;
+export const MIXER_PAD = 44;
+export const MIXER_GUTTER = 40;
+export const MIXER_CELL_W = 50;
+export const MIXER_METER_W = 46;
 export const COL_GAP = 70;
 export const LANE_H = 88;
+export const GRID = 20;
+
+const ceilGrid = (v: number) => Math.ceil(v / GRID) * GRID;
+
+/** Larghezza del nodo Mixer: dipende dal numero di ingressi (le colonne della tabella). */
+export const mixerWidth = (inputs: number): number => MIXER_GUTTER + Math.max(1, inputs) * MIXER_CELL_W + MIXER_METER_W;
+/** Centro verticale di una riga (uscita) o di una porta d'ingresso del mixer, dall'alto del nodo. */
+export const mixerRowY = (index: number): number => MIXER_PAD + (index + 0.5) * MIXER_ROW;
 
 export function nodeSize(node: GraphNode, config: CamillaConfig): { w: number; h: number } {
   if (node.kind === "block") {
@@ -99,7 +110,7 @@ export function nodeSize(node: GraphNode, config: CamillaConfig): { w: number; h
   }
   if (node.kind === "mixer") {
     const { inputs, outputs } = portCounts(node, config);
-    return { w: MIXER_W, h: MIXER_PAD + Math.max(inputs, outputs, 1) * MIXER_ROW + 8 };
+    return { w: mixerWidth(inputs), h: MIXER_PAD + Math.max(inputs, outputs, 1) * MIXER_ROW + 8 };
   }
   return { w: IO_W, h: IO_H };
 }
@@ -114,7 +125,7 @@ export function portPoint(
 ): Point {
   const { w, h } = nodeSize(node, config);
   const x = side === "in" ? at.x : at.x + w;
-  if (node.kind === "mixer") return { x, y: at.y + MIXER_PAD + (port + 0.5) * MIXER_ROW };
+  if (node.kind === "mixer") return { x, y: at.y + mixerRowY(port) };
   if (node.kind === "block" && blockPorts(node) > 1) return { x, y: at.y + BLOCK_PAD + (port + 0.5) * BLOCK_ROW };
   return { x, y: at.y + h / 2 };
 }
@@ -181,8 +192,8 @@ export function autoLayout(graph: Graph, config: CamillaConfig): Layout {
   const colX = new Map<number, number>();
   let x = 0;
   for (const d of [...columns.keys()].sort((a, b) => a - b)) {
-    colX.set(d, x);
-    x += (widthOf.get(d) ?? 0) + COL_GAP;
+    colX.set(d, ceilGrid(x));
+    x = ceilGrid(x) + (widthOf.get(d) ?? 0) + COL_GAP;
   }
   let bottom = 0;
   for (const [d, nodes] of columns) {
@@ -193,7 +204,7 @@ export function autoLayout(graph: Graph, config: CamillaConfig): Layout {
     let y = 0;
     for (const n of nodes) {
       const size = nodeSize(n, config);
-      const top = Math.max(y, (lane.get(n.id) ?? 0) * LANE_H);
+      const top = ceilGrid(Math.max(y, (lane.get(n.id) ?? 0) * LANE_H));
       layout[n.id] = { x: colX.get(d) ?? 0, y: top };
       y = top + size.h + 16;
       bottom = Math.max(bottom, y);
@@ -203,16 +214,16 @@ export function autoLayout(graph: Graph, config: CamillaConfig): Layout {
   // blocchi liberi: una fila sotto il resto
   let fx = 0;
   const free = graph.nodes.filter((n) => !connected.has(n.id) && n.kind !== "input" && n.kind !== "output");
-  const rowTop = active.length ? bottom + 40 : 0;
+  const rowTop = active.length ? ceilGrid(bottom + 40) : 0;
   free.forEach((n) => {
     layout[n.id] = { x: fx, y: rowTop };
-    fx += nodeSize(n, config).w + 24;
+    fx = ceilGrid(fx + nodeSize(n, config).w + 24);
   });
   // ingressi/uscite scollegati (grafo vuoto): colonne ai lati
   const lonely = graph.nodes.filter((n) => !connected.has(n.id) && (n.kind === "input" || n.kind === "output"));
-  const outX = (x || 0) + 40;
+  const outX = ceilGrid((x || 0) + 40);
   for (const n of lonely) {
-    layout[n.id] = n.kind === "input" ? { x: 0, y: (n.channel ?? 0) * 56 } : { x: outX + 400, y: (n.channel ?? 0) * 56 };
+    layout[n.id] = n.kind === "input" ? { x: 0, y: ceilGrid((n.channel ?? 0) * 56) } : { x: outX + 400, y: ceilGrid((n.channel ?? 0) * 56) };
   }
   return layout;
 }
@@ -245,4 +256,96 @@ export function graphBounds(graph: Graph, config: CamillaConfig, layout: Layout)
   }
   if (!Number.isFinite(minX)) return { x: 0, y: 0, w: 400, h: 300 };
   return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+}
+
+// ---------------------------------------------------------------------------
+// Snap: griglia e guide di allineamento
+// ---------------------------------------------------------------------------
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface SnapResult {
+  x: number;
+  y: number;
+  /** Coordinate x delle guide verticali (allineamento orizzontale) e y delle guide orizzontali. */
+  guides: { x: number[]; y: number[] };
+}
+
+/** Migliore spostamento (entro la soglia) che allinea sinistra/centro/destra del blocco a quelli degli altri. */
+function alignAxis(start: number, size: number, others: ReadonlyArray<[number, number]>, threshold: number): { delta: number; at: number[] } | null {
+  let best: number | null = null;
+  const mine = [start, start + size / 2, start + size];
+  for (const [o, os] of others) {
+    for (const t of [o, o + os / 2, o + os]) {
+      for (const m of mine) {
+        const d = t - m;
+        if (Math.abs(d) <= threshold && (best === null || Math.abs(d) < Math.abs(best))) best = d;
+      }
+    }
+  }
+  if (best === null) return null;
+  const moved = [start + best, start + best + size / 2, start + best + size];
+  const at: number[] = [];
+  for (const [o, os] of others) {
+    for (const t of [o, o + os / 2, o + os]) {
+      if (moved.some((m) => Math.abs(m - t) < 0.01) && !at.includes(t)) at.push(t);
+    }
+  }
+  return { delta: best, at };
+}
+
+/**
+ * Posizione agganciata di un blocco trascinato: prima gli allineamenti con gli
+ * altri blocchi (bordi e centri, entro `threshold` px), altrimenti la griglia.
+ * Ogni asse è indipendente.
+ */
+export function snapPosition(rect: Rect, others: readonly Rect[], grid = GRID, threshold = 6): SnapResult {
+  const ax = alignAxis(rect.x, rect.w, others.map((o) => [o.x, o.w] as [number, number]), threshold);
+  const ay = alignAxis(rect.y, rect.h, others.map((o) => [o.y, o.h] as [number, number]), threshold);
+  return {
+    x: ax ? rect.x + ax.delta : Math.round(rect.x / grid) * grid,
+    y: ay ? rect.y + ay.delta : Math.round(rect.y / grid) * grid,
+    guides: { x: ax?.at ?? [], y: ay?.at ?? [] },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Da una porta al canale del dispositivo (per i meter)
+// ---------------------------------------------------------------------------
+
+/**
+ * Segue i cavi da una porta fino a un ingresso o a un'uscita del dispositivo,
+ * attraversando i blocchi corsia per corsia (mai i mixer). Restituisce il lato
+ * e il canale da cui leggere il livello, o null se non è determinabile.
+ */
+export function tracePortChannel(
+  graph: Graph,
+  nodeId: string,
+  side: "in" | "out",
+  port: number,
+): { side: "capture" | "playback"; channel: number } | null {
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  let id = nodeId;
+  let p = port;
+  let dir = side;
+  for (let hop = 0; hop < 24; hop++) {
+    const cable =
+      dir === "in"
+        ? graph.cables.find((c) => c.to.node === id && c.to.port === p)
+        : graph.cables.find((c) => c.from.node === id && c.from.port === p);
+    if (!cable) return null;
+    const next = byId.get(dir === "in" ? cable.from.node : cable.to.node);
+    if (!next) return null;
+    if (next.kind === "input") return { side: "capture", channel: next.channel ?? 0 };
+    if (next.kind === "output") return { side: "playback", channel: next.channel ?? 0 };
+    if (next.kind !== "block") return null;
+    id = next.id;
+    p = dir === "in" ? cable.from.port : cable.to.port;
+  }
+  return null;
 }

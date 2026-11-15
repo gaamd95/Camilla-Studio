@@ -491,3 +491,81 @@ export function typeLabel(type: string, parameters: Params = {}): string {
   if (type === "Conv") return `FIR · ${CONV_LABELS[sub] ?? sub}`;
   return TYPE_LABELS[type] ?? type;
 }
+
+// ---------------------------------------------------------------------------
+// Valore principale (modificabile direttamente sul blocco della Pipeline)
+// ---------------------------------------------------------------------------
+
+export interface PrimaryDef {
+  /** Chiave del parametro. */
+  key: string;
+  /** Unità mostrata accanto al valore ("dB", "ms", ...). */
+  unit: string;
+  /** Passo della rotella e passo fine (Maiusc). */
+  step: number;
+  fine: number;
+  /** Solo indicato, non modificabile dal blocco (il fader del Volume). */
+  readonly?: boolean;
+  min?: number;
+}
+
+const DELAY_STEPS: Record<string, { unit: string; step: number; fine: number }> = {
+  ms: { unit: "ms", step: 0.01, fine: 0.001 },
+  us: { unit: "µs", step: 1, fine: 0.1 },
+  mm: { unit: "mm", step: 0.1, fine: 0.01 },
+  samples: { unit: "campioni", step: 1, fine: 1 },
+};
+
+/** Valore principale di un filtro, o null se il tipo ne ha più di uno equivalente. */
+export function primaryDef(type: string, parameters: Params = {}): PrimaryDef | null {
+  switch (type) {
+    case "Delay": {
+      const d = DELAY_STEPS[String(parameters.unit ?? "ms")] ?? DELAY_STEPS.ms;
+      return { key: "delay", min: 0, ...d };
+    }
+    case "Gain":
+      return parameters.scale === "linear"
+        ? { key: "gain", unit: "", step: 0.01, fine: 0.001 }
+        : { key: "gain", unit: "dB", step: 0.5, fine: 0.1 };
+    case "Volume":
+      return { key: "fader", unit: "", step: 0, fine: 0, readonly: true };
+    case "Limiter":
+      return { key: "clip_limit", unit: "dB", step: 0.5, fine: 0.1 };
+    case "Loudness":
+      return { key: "reference_level", unit: "dB", step: 1, fine: 0.5 };
+    default:
+      return null;
+  }
+}
+
+const roundTo = (v: number, step: number) => {
+  const digits = Math.max(0, Math.min(6, Math.ceil(-Math.log10(step || 1)) + 1));
+  return Number(v.toFixed(digits));
+};
+
+/** Parametri con il valore principale sostituito (il numero è limitato al minimo del tipo). */
+export function withPrimary(def: PrimaryDef, parameters: Params, value: number): Params {
+  const v = def.min !== undefined ? Math.max(def.min, value) : value;
+  return { ...parameters, [def.key]: roundTo(v, def.fine || def.step) };
+}
+
+/** Valore principale numerico attuale (null se non è un numero). */
+export function primaryNumber(def: PrimaryDef, parameters: Params): number | null {
+  const v = parameters[def.key];
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
+/** Valore dopo uno scatto della rotella (dir = +1 / -1). */
+export function stepPrimary(def: PrimaryDef, base: number, dir: 1 | -1, fine: boolean): number {
+  const s = fine ? def.fine : def.step;
+  const next = def.min !== undefined ? Math.max(def.min, base + dir * s) : base + dir * s;
+  return roundTo(next, def.fine || def.step);
+}
+
+/** Testo digitato (accetta la virgola) in numero, o null. */
+export function parsePrimary(text: string): number | null {
+  const t = text.trim().replace(",", ".").replace("−", "-");
+  if (t === "") return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
