@@ -1,0 +1,68 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import fastifyStatic from "@fastify/static";
+import fastifyWebsocket from "@fastify/websocket";
+import Fastify from "fastify";
+import type { FastifyInstance } from "fastify";
+import { camillaUrl, publicSettings } from "./settings.ts";
+import type { LoadedSettings } from "./settings.ts";
+import { registerWsProxy } from "./wsProxy.ts";
+
+export interface AppOptions {
+  loaded: LoadedSettings;
+  /** Radice del progetto (dove stanno package.json e dist/). */
+  rootDir: string;
+  logger?: boolean;
+}
+
+function readVersion(rootDir: string): string {
+  try {
+    return JSON.parse(readFileSync(path.join(rootDir, "package.json"), "utf8")).version ?? "0.0.0";
+  } catch {
+    return "0.0.0";
+  }
+}
+
+export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
+  const { loaded, rootDir } = options;
+  const app = Fastify({
+    logger: options.logger === false ? false : { level: "info" },
+  });
+  const version = readVersion(rootDir);
+  const startedAt = Date.now();
+
+  await app.register(fastifyWebsocket, { options: { maxPayload: 16 * 1024 * 1024 } });
+  registerWsProxy(app, camillaUrl(loaded.settings));
+
+  app.get("/api/health", async () => ({
+    status: "ok",
+    name: "camilla-studio",
+    version,
+    uptime_s: Math.round((Date.now() - startedAt) / 1000),
+  }));
+
+  app.get("/api/settings", async () => publicSettings(loaded));
+
+  const distDir = path.join(rootDir, "dist");
+  const hasBuild = existsSync(path.join(distDir, "index.html"));
+  if (hasBuild) {
+    await app.register(fastifyStatic, { root: distDir });
+  } else {
+    app.log.warn("dist/ non trovata: esegui `npm.cmd run build` per generare l'interfaccia.");
+  }
+
+  app.setNotFoundHandler((request, reply) => {
+    const url = request.raw.url ?? "/";
+    const isApi = url === "/api" || url.startsWith("/api/") || url.startsWith("/ws");
+    if (isApi || request.method !== "GET") {
+      return reply.code(404).send({ error: "non trovato" });
+    }
+    if (hasBuild) return reply.sendFile("index.html");
+    return reply
+      .code(503)
+      .type("text/plain; charset=utf-8")
+      .send("Interfaccia non ancora compilata. Esegui: npm.cmd run build");
+  });
+
+  return app;
+}
