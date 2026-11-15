@@ -4,8 +4,8 @@ Interfaccia web moderna per [CamillaDSP](https://github.com/HEnquist/camilladsp)
 pensata come un mixer digitale: EQ parametrico con nodi trascinabili direttamente sul
 grafico di risposta, meter, fader, mixer/routing, gestione config e dispositivi.
 
-> Stato: in sviluppo — **v0.1 (M1)**: meter, fader (in sola lettura) e barra di stato.
-> EQ grafico, mixer, pipeline, gestione delle config e dispositivi arrivano con le prossime tappe.
+> Stato: **v0.1.0** - uso quotidiano: ascolto (meter e fader), canali, EQ, matrice, pipeline a blocchi,
+> dispositivi, gestione config e sezione Sistema (CamillaDSP gestito, volume di Windows bidirezionale).
 
 ## Installazione rapida
 Su Windows, da una copia fresca del repository (serve solo Node.js 22.18+, l'installer
@@ -46,6 +46,72 @@ avvii lui CamillaDSP e sincronizzi il volume di Windows al posto di `volume_sync
 - La cartella di CamillaDSP (`C:\camilladsp`) e le sue copie `_backup_*` non vengono mai
   toccate dall'installer: cancellale a mano solo se non ti servono piu'.
 - Node.js, se l'hai installato con winget: `winget uninstall OpenJS.NodeJS.LTS`.
+
+## Guida all'uso
+
+### Barra laterale
+| Voce | A cosa serve |
+|---|---|
+| Ascolto | Meter e fader in tempo reale |
+| Canali | Ingressi e uscite: nomi, guadagno, mute, fase |
+| EQ | Equalizzatore parametrico sul grafico di risposta |
+| Matrice | Routing ingressi/uscite: vista **Tabella** (incroci) o **Cavi** (collegamenti trascinabili) |
+| Pipeline | La catena di elaborazione a blocchi |
+| Dispositivi | Schede audio, frequenza di campionamento, buffer |
+| Config | Salvataggio, backup e cambio di configurazione |
+| Sistema | Volume di Windows, CamillaDSP gestito, log, spegnimento |
+
+### Pipeline
+- **Clic sinistro** su un blocco: se contiene un EQ si apre la finestra EQ; i filtri con un solo valore
+  (guadagno, ritardo...) si modificano direttamente, anche con la rotella.
+- **Tasto destro**: impostazioni del blocco.
+- **Tieni premuto** e trascina: sposta il blocco.
+- **+ Blocco**: aggiunge un blocco; i **cavi** collegano i blocchi tra loro; sono possibili blocchi **multicanale**.
+- **Lucchetto**: blocca le modifiche.
+- **Snap**: allinea i blocchi alla griglia. **Vista elenco**: la stessa catena come elenco.
+
+### EQ
+- Ogni **nodo** e' un filtro: trascinalo sul grafico per frequenza e guadagno.
+- **Rotella** sul nodo: cambia il Q. **Shift** + rotella o trascinamento: regolazione fine.
+- **Doppio clic** sul grafico: aggiunge un nodo; doppio clic su un nodo: ne apre le impostazioni.
+- **Main** agisce su tutte le uscite; le singole **uscite** hanno il proprio EQ.
+
+### Config
+- **Salva** scrive la configurazione attiva; prima di sovrascrivere si crea un **backup** (in `data/backups`).
+- Il **menu config** nella barra di stato permette di cambiare configurazione e di ripristinare un backup.
+
+### Dispositivi
+Le modifiche sono una **bozza**: nulla cambia finche' non premi **Applica** (CamillaDSP viene ricaricato).
+
+### Sistema
+- **Volume di Windows**: il volume master della scheda predefinita pilota il fader scelto in `studio.yml`
+  (`target`). La scala e' lineare: 0% = silenzio, subito sopra lo 0% = `db_min`, 100% = `db_max`
+  (default -60 / 0 dB; limiti da -80 a +10).
+- **Bidirezionale** (acceso di default): muovere il fader Main in Studio cambia anche il volume e il mute
+  di Windows (mai sotto l'1%, perche' 0 vale silenzio). Si spegne dall'interruttore o con
+  `volume_sync.bidirectional: false` in `studio.yml`.
+- **Mute all'avvio**: finche' il volume di Windows non e' stato letto e inviato, il suono resta muto.
+  Se resta muto (volume non letto, timeout) usa **Togli mute** nella vista Sistema.
+- **CamillaDSP gestito**: Studio avvia camilladsp.exe nascosto e lo riavvia se cade; da qui puoi
+  avviarlo, fermarlo, riavviarlo e leggere i log.
+- **Spegni Studio**: chiude il server (e, a scelta, anche CamillaDSP).
+
+### Icona nell'area di notifica
+Vicino all'orologio: doppio clic apre Studio; il menu permette di sincronizzare il volume, riavviare
+CamillaDSP o uscire. Scompare quando Studio viene spento.
+
+### Avvio automatico
+`powershell -ExecutionPolicy Bypass -File scripts\install-autostart.ps1` (opzione `-OpenBrowser`);
+si toglie con `scripts\uninstall-autostart.ps1`.
+
+### Risoluzione dei problemi
+| Problema | Cosa fare |
+|---|---|
+| Dopo un aggiornamento l'interfaccia sembra vecchia | Ricarica con **Ctrl+F5** |
+| "Porta occupata" / non parte | Studio e' ad istanza unica: e' gia' in esecuzione (icona nell'area di notifica); usa "Spegni Studio" o cambia `port` in `studio.yml` |
+| CamillaDSP orfano (processo rimasto dopo la chiusura) | Termina `camilladsp.exe` da Gestione attivita' e riavvia Studio |
+| Suono muto all'avvio | Vista Sistema: controlla il volume letto, poi **Togli mute** |
+| Qualcosa non va | Guarda i log in `data/` (`studio.log`, `camilladsp.log`) o dalla vista Sistema |
 
 ## Requisiti
 - CamillaDSP 4.x avviato con websocket attivo (es. `camilladsp.exe -p 1234 -a 127.0.0.1 ...`)
