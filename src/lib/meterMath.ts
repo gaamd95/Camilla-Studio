@@ -1,5 +1,5 @@
 /** Fondo scala dei meter, in dB. */
-export const METER_MIN_DB = -60;
+export const METER_MIN_DB = -80;
 export const METER_MAX_DB = 0;
 
 /** Sotto questa soglia il livello si mostra come "-∞". */
