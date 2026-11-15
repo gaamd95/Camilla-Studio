@@ -1,0 +1,374 @@
+/* Vista "Sistema": usa i colori e i pannelli definiti in styles.css. */
+
+.system-view {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  max-width: 1100px;
+}
+
+.sys-panel-wide {
+  grid-column: 1 / -1;
+}
+
+.sys-panel .panel-head {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.sys-panel .panel-sub {
+  white-space: normal;
+}
+
+.sys-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin: 0;
+}
+
+/* ---------- Interruttore ---------- */
+
+.sys-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px 4px 4px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sys-switch:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.sys-switch-track {
+  position: relative;
+  flex: none;
+  width: 42px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid var(--panel-edge);
+  background: var(--well);
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.sys-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  transition: transform 0.15s, background 0.15s;
+}
+
+.sys-switch[aria-checked="true"] .sys-switch-track {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.sys-switch[aria-checked="true"] .sys-switch-thumb {
+  transform: translateX(18px);
+  background: var(--accent);
+}
+
+/* ---------- Etichette di stato ---------- */
+
+.sys-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 10px 3px 8px;
+  border: 1px solid var(--panel-edge);
+  border-radius: 999px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.sys-badge[data-tone="ok"] {
+  color: var(--text);
+}
+
+.sys-badge[data-tone="ok"] .led {
+  background: var(--green);
+  box-shadow: 0 0 6px var(--green);
+}
+
+.sys-badge[data-tone="warn"] .led {
+  background: var(--yellow);
+}
+
+.sys-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 77, 79, 0.16);
+  color: var(--red);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ---------- Lettura del volume ---------- */
+
+.sys-readout {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--well);
+}
+
+.sys-readout-values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+}
+
+.sys-readout-big {
+  font-family: var(--mono);
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  color: var(--text);
+}
+
+.sys-readout[data-live="false"] .sys-readout-big {
+  color: var(--text-dim);
+}
+
+.sys-readout[data-muted="true"] .sys-readout-big {
+  color: var(--text-faint);
+  text-decoration: line-through;
+}
+
+.sys-readout-arrow {
+  font-size: 18px;
+  color: var(--text-faint);
+}
+
+.sys-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.sys-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.2s ease-out;
+}
+
+.sys-readout[data-live="false"] .sys-bar i,
+.sys-readout[data-muted="true"] .sys-bar i {
+  background: var(--text-faint);
+}
+
+.sys-readout-caption {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+/* ---------- Campi ---------- */
+
+.sys-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+
+.sys-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.sys-field-label {
+  color: var(--text-dim);
+  font-weight: 600;
+}
+
+.sys-field-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-faint);
+}
+
+.sys-field-input input {
+  width: 84px;
+  padding: 6px 8px;
+  border: 1px solid var(--panel-edge);
+  border-radius: 6px;
+  background: var(--well);
+  color: var(--text);
+  font: inherit;
+  font-family: var(--mono);
+  font-size: 14px;
+}
+
+.sys-field-input input:disabled {
+  opacity: 0.6;
+}
+
+.sys-field-hint {
+  color: var(--text-faint);
+}
+
+.sys-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.sys-check[data-disabled="true"] {
+  color: var(--text-faint);
+  cursor: not-allowed;
+}
+
+.sys-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+
+/* ---------- Dati e azioni ---------- */
+
+.sys-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px 16px;
+  margin: 0;
+}
+
+.sys-facts dt {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.sys-facts dd {
+  margin: 2px 0 0;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.sys-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sys-actions .ghost-button {
+  padding: 6px 14px;
+  font-size: 13px;
+}
+
+.sys-actions .ghost-button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.sys-danger:not(:disabled) {
+  color: var(--red);
+  border-color: rgba(255, 77, 79, 0.45);
+}
+
+.sys-danger:hover:not(:disabled) {
+  color: var(--red);
+  border-color: var(--red);
+  background: rgba(255, 77, 79, 0.1);
+}
+
+.sys-error {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 77, 79, 0.4);
+  border-radius: 6px;
+  background: rgba(255, 77, 79, 0.08);
+  color: #ff9c9d;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.sys-command {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 12.5px;
+}
+
+.sys-command code {
+  display: inline-block;
+  padding: 6px 8px;
+  line-height: 1.5;
+}
+
+.sys-log {
+  max-height: 340px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--well);
+  color: var(--text-dim);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sys-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 32px;
+}
+
+.sys-columns > div {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sys-subhead {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+@media (max-width: 820px) {
+  .system-view,
+  .sys-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sys-switch-track,
+  .sys-switch-thumb,
+  .sys-bar i {
+    transition: none;
+  }
+}

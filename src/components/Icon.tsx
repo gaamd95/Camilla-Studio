@@ -1,4 +1,4 @@
-export type IconName = "meters" | "eq" | "mixer" | "pipeline" | "configs" | "devices" | "lock";
+export type IconName = "meters" | "eq" | "mixer" | "pipeline" | "configs" | "devices" | "system" | "lock";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   meters: (
@@ -40,6 +40,12 @@ const PATHS: Record<IconName, React.ReactNode> = {
       <rect x="5" y="3" width="14" height="18" rx="2" />
       <circle cx="12" cy="14.5" r="3" />
       <circle cx="12" cy="7.5" r="1.2" />
+    </>
+  ),
+  system: (
+    <>
+      <rect x="3" y="4" width="18" height="12" rx="2" />
+      <path d="M8 20h8M12 16v4M7 9l2 1.5L7 12M11.5 12H14" />
     </>
   ),
   lock: (

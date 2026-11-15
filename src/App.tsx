@@ -6,8 +6,9 @@ import { StatusBar } from "./components/StatusBar.tsx";
 import { EqView } from "./views/EqView.tsx";
 import { MetersView } from "./views/MetersView.tsx";
 import { PlaceholderView } from "./views/PlaceholderView.tsx";
+import { SystemView } from "./views/SystemView.tsx";
 
-type ViewId = "meters" | "eq" | "mixer" | "pipeline" | "configs" | "devices";
+type ViewId = "meters" | "eq" | "mixer" | "pipeline" | "configs" | "devices" | "system";
 
 interface ViewDef {
   id: ViewId;
@@ -56,6 +57,7 @@ const VIEWS: ViewDef[] = [
       text: "Dispositivi di ingresso e uscita, frequenza di campionamento, resampler e tutte le altre impostazioni di CamillaDSP.",
     },
   },
+  { id: "system", label: "Sistema", icon: "system" },
 ];
 
 export function App() {
@@ -107,6 +109,8 @@ export function App() {
           />
         ) : view.id === "eq" ? (
           <EqView />
+        ) : view.id === "system" ? (
+          <SystemView />
         ) : (
           <MetersView />
         )}

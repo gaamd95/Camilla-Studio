@@ -1,0 +1,89 @@
+/** Client REST della sezione "Sistema" (/api/system). I tipi ricalcano server/services. */
+
+export interface VolumeSyncStatus {
+  available: boolean;
+  enabled: boolean;
+  db_min: number;
+  db_max: number;
+  target: string;
+  reader: "stopped" | "running" | "restarting";
+  windows: { scalar: number; percent: number; muted: boolean; device: string | null } | null;
+  db: number | null;
+  camilla_connected: boolean;
+  last_sent: { db: number | null; muted: boolean | null; at: number } | null;
+  error: string | null;
+}
+
+export type CamillaProcessState = "managed" | "attached" | "waiting" | "stopped";
+
+export interface CamillaProcessStatus {
+  manage: boolean;
+  state: CamillaProcessState;
+  pid: number | null;
+  started_at: number | null;
+  uptime_s: number | null;
+  restarts: number;
+  last_exit: { code: number | null; signal: string | null; at: number } | null;
+  retry_at: number | null;
+  exe: string;
+  args: string[];
+  error: string | null;
+}
+
+export interface SystemStatus {
+  platform: string;
+  studio: { pid: number; version: string; uptime_s: number; can_shutdown: boolean };
+  volume_sync: VolumeSyncStatus;
+  camilladsp: CamillaProcessStatus;
+  logs: Array<{ id: string; label: string; exists: boolean }>;
+  autostart: {
+    supported: boolean;
+    installed: boolean;
+    install_script: string;
+    uninstall_script: string;
+    launcher: string;
+  };
+}
+
+export interface LogTail {
+  id: string;
+  label: string;
+  exists: boolean;
+  size: number;
+  truncated: boolean;
+  text: string;
+}
+
+async function request<T>(url: string, body?: unknown): Promise<T> {
+  const response = await fetch(url, {
+    method: body === undefined ? "GET" : "POST",
+    headers: body === undefined ? undefined : { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  let data: unknown = null;
+  try {
+    data = await response.json();
+  } catch {
+    // risposta senza JSON
+  }
+  if (!response.ok) {
+    const message = (data as { error?: string } | null)?.error;
+    throw new Error(message ?? `Richiesta non riuscita (${response.status})`);
+  }
+  return data as T;
+}
+
+export const systemApi = {
+  /** watch: tiene accesa la lettura del volume di Windows anche a sincronizzazione spenta. */
+  status: (watch = false) => request<SystemStatus>(watch ? "/api/system?watch=1" : "/api/system"),
+  setVolumeSync: (patch: { enabled?: boolean; db_min?: number; db_max?: number }) =>
+    request<SystemStatus>("/api/system/volume-sync", patch),
+  camilla: (action: "start" | "stop" | "restart") =>
+    request<SystemStatus>(`/api/system/camilladsp/${action}`, {}),
+  log: (id: string, lines = 400) =>
+    request<LogTail>(`/api/system/logs/${encodeURIComponent(id)}?lines=${lines}`),
+  shutdown: (stopCamilla: boolean) =>
+    request<{ ok: boolean; camilladsp_stopped: boolean }>("/api/system/shutdown", {
+      stop_camilladsp: stopCamilla,
+    }),
+};

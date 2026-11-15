@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import fastifyStatic from "@fastify/static";
 import fastifyWebsocket from "@fastify/websocket";
-import Fastify from "fastify";
+import Fastify, { LogController } from "fastify";
 import type { FastifyInstance } from "fastify";
 import { registerFirRoute } from "./firRoute.ts";
 import { camillaUrl, publicSettings } from "./settings.ts";
@@ -31,6 +31,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const { loaded, rootDir } = options;
   const app = Fastify({
     logger: options.logger === false ? false : { level: "info" },
+    // niente riga di log per ogni richiesta: la vista Sistema interroga lo stato di continuo
+    logController: new LogController({ disableRequestLogging: true }),
   });
   const version = readVersion(rootDir);
   const startedAt = Date.now();
