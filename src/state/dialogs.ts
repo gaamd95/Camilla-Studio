@@ -7,6 +7,8 @@ export interface DialogOptions {
   /** Senza annulla: solo un avviso. */
   infoOnly?: boolean;
   danger?: boolean;
+  /** Seconda azione (accanto a Annulla e alla conferma): il risultato è "alt". */
+  altLabel?: string;
   /** Se presente, il dialogo chiede un testo. */
   input?: { label: string; value: string; placeholder?: string };
 }
@@ -33,6 +35,12 @@ export function closeDialog(ok: boolean, value = ""): void {
 
 export async function askConfirm(options: Omit<DialogOptions, "input">): Promise<boolean> {
   return (await open(options)).ok;
+}
+
+/** Conferma con tre esiti: azione principale, azione alternativa o annulla (null). */
+export async function askChoice(options: Omit<DialogOptions, "input"> & { altLabel: string }): Promise<"ok" | "alt" | null> {
+  const r = await open(options);
+  return r.ok ? (r.value === "alt" ? "alt" : "ok") : null;
 }
 
 /** Chiede un testo; null se annullato. */

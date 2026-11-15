@@ -415,6 +415,8 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
           ✕
         </button>
       </header>
+      {ctx.locked && <p className="gr-note">Pipeline bloccata: parametri in sola lettura.</p>}
+      <fieldset className="gr-fieldset" disabled={ctx.locked}>
       <NameField value={name} onCommit={rename} />
       <div className="gr-ports-row">
         <span className="gr-label">Numero di canali</span>
@@ -433,6 +435,7 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
         <p className="gr-note gr-shared-note">Questo filtro è usato anche da altri {sharedWith} blocchi: una modifica vale per tutti.</p>
       )}
       {def && <FilterForm name={name} kind={def.kind} type={def.type} parameters={def.parameters} />}
+      </fieldset>
       <div className="gr-channels">
         <span className="gr-label">Canali sulle porte</span>
         {channels.length > 0 ? (
@@ -452,6 +455,7 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
           Apri nell'EQ
         </button>
       )}
+      <fieldset className="gr-fieldset" disabled={ctx.locked}>
       <div className="gr-actions">
         <button
           type="button"
@@ -480,6 +484,7 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
           </button>
         )}
       </div>
+      </fieldset>
     </aside>
   );
 }
@@ -494,7 +499,7 @@ function MixCableEditor({ sel, at, config, locked, onClose }: { sel: Extract<Sel
   if (!source) return null;
   const db = gainDb(source);
   return (
-    <div className="gr-cable-editor" data-ui style={{ left: at.x, top: at.y + 14 }}>
+    <fieldset className="gr-cable-editor gr-fieldset" disabled={locked} data-ui style={{ left: at.x, top: at.y + 14 }}>
       <NumberField
         label="Guadagno"
         unit="dB"
@@ -521,7 +526,7 @@ function MixCableEditor({ sel, at, config, locked, onClose }: { sel: Extract<Sel
       >
         Scollega
       </button>
-    </div>
+    </fieldset>
   );
 }
 
@@ -539,7 +544,7 @@ function loadSnap(): boolean {
   }
 }
 
-const LOCKED_TEXT = "Pipeline bloccata: sblocca il lucchetto per cambiare blocchi e collegamenti.";
+const LOCKED_TEXT = "Pipeline bloccata: sblocca il lucchetto per cambiare blocchi, cavi e valori.";
 const WHEEL_DEBOUNCE_MS = 400;
 
 function distanceToCable(a: Point, b: Point, p: Point): number {
@@ -819,6 +824,13 @@ export function PipelineGraphView() {
         const node = graph.nodes.find((n) => n.id === nodeEl.dataset.node);
         const dir: 1 | -1 = e.deltaY < 0 ? 1 : -1;
         const cellEl = (e.target as Element).closest<HTMLElement>("[data-mxcell]");
+        if (lockedRef.current) {
+          const hasValue = node && ((node.kind === "mixer" && cellEl) || (primaryOfNode(config, node) && !primaryOfNode(config, node)!.def.readonly));
+          if (hasValue) {
+            refuseIfLocked();
+            return;
+          }
+        }
         if (node?.kind === "mixer" && cellEl) {
           const [dest, channel] = cellEl.dataset.mxcell!.split("|").map(Number);
           const cell = patchCells(config.mixers![node.mixer!])[dest]?.[channel];
@@ -1144,6 +1156,7 @@ export function PipelineGraphView() {
       const c = mixer ? patchCells(mixer)[cell.dest]?.[cell.channel] : undefined;
       if (!mixer || !c) return;
       if (c.connected) {
+        if (refuseIfLocked()) return;
         const db = Number.isFinite(c.db) ? c.db : PATCH_MIN_DB;
         setEdit({ key: `m:${node.mixer}|${cell.dest}|${cell.channel}`, initial: String(Math.round(db * 10) / 10).replace(".", ",") });
       } else if (!refuseIfLocked()) {
@@ -1163,6 +1176,7 @@ export function PipelineGraphView() {
     const prim = primaryOfNode(config, node);
     if (prim && !prim.def.readonly) {
       const v = primaryNumber(prim.def, prim.params);
+      if (v !== null && refuseIfLocked()) return;
       if (v !== null) setEdit({ key: `p:${node.id}`, initial: String(v).replace(".", ",") });
     }
   };
@@ -1296,7 +1310,7 @@ export function PipelineGraphView() {
           className="ghost-button"
           aria-pressed={locked}
           onClick={toggleLock}
-          title="Blocca spostamenti, collegamenti e blocchi: restano modificabili i valori"
+          title="Blocca: niente modifiche a blocchi, cavi e valori"
         >
           {locked ? "Bloccata" : "Blocca"}
         </button>
@@ -1318,7 +1332,7 @@ export function PipelineGraphView() {
           <input className="eq-input" value={meta.description ?? ""} onChange={(e) => setMetaDraft({ description: e.target.value })} />
         </label>
         <span className="gr-spacer" />
-        <span className="gr-hint">Clic: modifica · Tasto destro: impostazioni · Tieni premuto: sposta</span>
+        <span className="gr-hint">{locked ? "Pipeline bloccata: solo lettura" : "Clic: modifica · Tasto destro: impostazioni · Tieni premuto: sposta"}</span>
         <button type="button" className="ghost-button" aria-pressed="false" onClick={() => setList(true)}>
           Vista elenco
         </button>
@@ -1621,6 +1635,8 @@ export function PipelineGraphView() {
                 channel={eqOverlay.channel}
                 onChannelChange={(channel) => setEqOverlay({ channel, filter: null })}
                 initialSelected={eqOverlay.filter}
+                readOnly={locked}
+                onRefuse={refuseIfLocked}
                 onEscape={() => setEqOverlay(null)}
               />
             </div>

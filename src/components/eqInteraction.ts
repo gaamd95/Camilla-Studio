@@ -23,6 +23,10 @@ export interface EqInteractionHandlers {
   onSelect: (name: string | null) => void;
   onAdd: (freq: number, gain: number) => void;
   onMenu: (name: string, clientX: number, clientY: number) => void;
+  /** Sola lettura: niente trascinamento, rotella, aggiunta o menu. */
+  readOnly?: boolean;
+  /** Chiamata quando un'azione di modifica viene rifiutata per la sola lettura. */
+  onRefuse?: () => void;
 }
 
 const HIT_RADIUS_MOUSE = 14;
@@ -174,7 +178,8 @@ export function useEqInteraction(handlers: EqInteractionHandlers): (api: GraphAp
           const { scale } = scene;
           const inside =
             x >= scale.left && x <= scale.left + scale.width && y >= scale.top && y <= scale.top + scale.height;
-          if (inside) handlersRef.current.onAdd(freqOfX(scale, x), dbOfY(scale, y));
+          if (inside && handlersRef.current.readOnly) handlersRef.current.onRefuse?.();
+          else if (inside) handlersRef.current.onAdd(freqOfX(scale, x), dbOfY(scale, y));
         } else {
           lastEmptyDown = { time: now, x, y };
         }
@@ -185,6 +190,7 @@ export function useEqInteraction(handlers: EqInteractionHandlers): (api: GraphAp
       event.preventDefault();
       canvas.setPointerCapture(event.pointerId);
       handlersRef.current.onSelect(view.node.name);
+      if (handlersRef.current.readOnly) return;
       drag = {
         pointerId: event.pointerId,
         name: view.node.name,
@@ -300,6 +306,10 @@ export function useEqInteraction(handlers: EqInteractionHandlers): (api: GraphAp
       // la rotella agisce solo sopra un nodo: altrove la pagina scorre normalmente
       if (!view || !view.node.widthKind) return;
       event.preventDefault();
+      if (handlersRef.current.readOnly) {
+        handlersRef.current.onRefuse?.();
+        return;
+      }
       const delta = event.deltaY !== 0 ? event.deltaY : event.deltaX;
       if (delta === 0) return;
       const state = current(view.node.name);
@@ -327,6 +337,7 @@ export function useEqInteraction(handlers: EqInteractionHandlers): (api: GraphAp
       const view = hit(x, y, false);
       if (!view) return;
       handlersRef.current.onSelect(view.node.name);
+      if (handlersRef.current.readOnly) return;
       handlersRef.current.onMenu(view.node.name, event.clientX, event.clientY);
     };
 

@@ -1324,3 +1324,24 @@ select.select {
   padding: 0 26px 0 8px;
   line-height: normal;
 }
+
+/* Cambio config dalla barra di stato */
+.cfg-switch { position: relative; }
+.cfg-switch-btn {
+  display: inline-flex; align-items: baseline; gap: 5px; padding: 0 4px; margin: 0 -4px;
+  background: none; border: 0; border-radius: 4px; color: var(--text); cursor: pointer; font: inherit;
+}
+.cfg-switch-btn:hover:not(:disabled) { background: var(--bg-hover, rgba(255, 255, 255, 0.08)); }
+.cfg-switch-menu {
+  position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 50; margin: 0; padding: 4px; list-style: none;
+  min-width: 180px; max-height: 50vh; overflow: auto; background: var(--bg-raised); border: 1px solid var(--line);
+  border-radius: 8px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
+}
+.cfg-switch-menu button {
+  display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 8px; background: none; border: 0;
+  border-radius: 5px; color: var(--text); font: inherit; font-family: var(--mono); text-align: left; cursor: pointer; white-space: nowrap;
+}
+.cfg-switch-menu button:hover:not(:disabled) { background: var(--bg-hover, rgba(255, 255, 255, 0.08)); }
+.cfg-switch-menu button:disabled { opacity: 0.45; cursor: default; }
+.cfg-switch-check { width: 1em; color: var(--accent, currentColor); }
+.cfg-switch-empty { padding: 5px 8px; color: var(--text-faint); }

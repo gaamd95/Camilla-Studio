@@ -452,3 +452,9 @@
 }
 .gr-eq-head { display: flex; align-items: center; gap: 8px; }
 .gr-eq-spacer { flex: 1; }
+
+.gr-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: contents; }
+.gr-cable-editor.gr-fieldset { display: block; }
+.gr-fieldset:disabled input, .gr-fieldset:disabled select { opacity: 0.6; }
+.eq-readonly-fs { border: 0; padding: 0; margin: 0; min-width: 0; }
+.eq-readonly-fs:disabled input, .eq-readonly-fs:disabled select { opacity: 0.6; }

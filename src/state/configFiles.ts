@@ -5,7 +5,8 @@ import type { BackupInfo, CoeffInfo, ConfigInfo } from "../api/configs.ts";
 import { canonical } from "../eq/edit.ts";
 import type { CamillaConfig } from "../types/camilla.ts";
 import { camilla } from "./client.ts";
-import { askConfirm, askText, showMessage } from "./dialogs.ts";
+import { switchPrompt } from "./switchPrompt.ts";
+import { askChoice, askConfirm, askText, showMessage } from "./dialogs.ts";
 import { clearLabelDraft, replaceWorkingConfig, useEq } from "./eq.ts";
 import type { LabelSide } from "./eq.ts";
 import { useStudio } from "./store.ts";
@@ -316,12 +317,24 @@ export async function saveAs(): Promise<void> {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Cambio config dalla barra di stato: conferma (con scelta di salvare prima se serve), poi carica. */
+export async function switchConfig(name: string, unsaved: boolean): Promise<void> {
+  const text = switchPrompt(name, unsaved);
+  if (!unsaved) {
+    if (await askConfirm({ ...text, confirmLabel: "Carica", danger: true })) await applyLoad(name);
+    return;
+  }
+  const choice = await askChoice({ ...text, confirmLabel: "Salva prima", altLabel: "Carica senza salvare" });
+  if (choice === null) return;
+  if (choice === "ok") {
+    const active = activeConfigName(useStudio.getState().configPath);
+    if (!active || !(await writeConfig(active, true))) return;
+  }
+  await applyLoad(name);
+}
+
 export async function loadIntoCamilla(name: string, unsaved: boolean): Promise<void> {
-  const { configDir } = useConfigFiles.getState();
-  const previous = useStudio.getState().configPath;
-  if (!configDir) return;
-  const sep = previous?.includes("\\") ? "\\" : "/";
-  const fullPath = configDir.replace(/[\\/]+/g, sep).replace(/[\\/]+$/, "") + sep + name;
+  if (!useConfigFiles.getState().configDir) return;
   const ok = await askConfirm({
     title: `Caricare "${name}" in CamillaDSP?`,
     body:
@@ -330,7 +343,15 @@ export async function loadIntoCamilla(name: string, unsaved: boolean): Promise<v
     confirmLabel: "Carica",
     danger: true,
   });
-  if (!ok) return;
+  if (ok) await applyLoad(name);
+}
+
+async function applyLoad(name: string): Promise<void> {
+  const { configDir } = useConfigFiles.getState();
+  const previous = useStudio.getState().configPath;
+  if (!configDir) return;
+  const sep = previous?.includes("\\") ? "\\" : "/";
+  const fullPath = configDir.replace(/[\\/]+/g, sep).replace(/[\\/]+$/, "") + sep + name;
   await runAction(async () => {
     await camilla.request({ SetConfigFilePath: fullPath });
     try {

@@ -53,6 +53,11 @@ export function DialogHost() {
               Annulla
             </button>
           )}
+          {dialog.altLabel && (
+            <button type="button" className="ghost-button" onClick={() => closeDialog(true, "alt")}>
+              {dialog.altLabel}
+            </button>
+          )}
           <button
             type="button"
             className={dialog.danger ? "ghost-button danger" : "ghost-button dialog-primary"}

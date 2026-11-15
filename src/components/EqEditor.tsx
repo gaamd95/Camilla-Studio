@@ -271,11 +271,15 @@ export interface EqEditorProps {
   showChannels?: boolean;
   /** Esc senza nodo selezionato. */
   onEscape?: () => void;
+  /** Sola lettura: si guarda soltanto (nessuna modifica da grafico, pannello o tastiera). */
+  readOnly?: boolean;
+  /** Chiamata quando una modifica viene rifiutata per la sola lettura. */
+  onRefuse?: () => void;
   /** Contenuto extra dopo il pannello (la pagina EQ ci mette la tabella dei filtri). */
   renderAside?: (views: NodeView[], shownChannel: number) => ReactNode;
 }
 
-export function EqEditor({ channel, onChannelChange, initialSelected = null, showChannels = true, onEscape, renderAside }: EqEditorProps) {
+export function EqEditor({ channel, onChannelChange, initialSelected = null, showChannels = true, onEscape, renderAside, readOnly = false, onRefuse }: EqEditorProps) {
   const connection = useStudio((s) => s.connection);
   const config = useStudio((s) => s.config);
   const fir = useEq((s) => s.fir);
@@ -312,6 +316,8 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
   const closeMenu = useCallback(() => setMenu(null), []);
 
   const attach = useEqInteraction({
+    readOnly,
+    onRefuse,
     onSelect: setSelected,
     onAdd: (freq, gain) => {
       const cfg = useStudio.getState().config;
@@ -336,6 +342,13 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
       if (t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA")) return;
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
+      if (readOnly) {
+        if (e.key === "Escape") {
+          if (selected) setSelected(null);
+          else onEscape?.();
+        }
+        return;
+      }
       if (mod && key === "z") {
         e.preventDefault();
         if (e.shiftKey) redo();
@@ -357,7 +370,7 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selected, views, onEscape]);
+  }, [selected, views, onEscape, readOnly]);
 
   if (!config || !chain) {
     return (
@@ -406,10 +419,10 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
             ))}
           </div>}
           <div className="eq-toolbar-spacer" />
-          <button type="button" className="ghost-button" disabled={past === 0} onClick={undo} title="Annulla (Ctrl+Z)">
+          <button type="button" className="ghost-button" disabled={readOnly || past === 0} onClick={undo} title="Annulla (Ctrl+Z)">
             ↶ Annulla
           </button>
-          <button type="button" className="ghost-button" disabled={future === 0} onClick={redo} title="Ripristina (Ctrl+Y)">
+          <button type="button" className="ghost-button" disabled={readOnly || future === 0} onClick={redo} title="Ripristina (Ctrl+Y)">
             ↷
           </button>
           <label className="toggle">
@@ -498,7 +511,9 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
         </div>
 
         {selectedView && selectedParams ? (
-          <NodePanel view={selectedView} config={config} params={selectedParams} />
+          <fieldset className="eq-readonly-fs" disabled={readOnly}>
+            <NodePanel view={selectedView} config={config} params={selectedParams} />
+          </fieldset>
         ) : (
           <p className="panel-note eq-hint">
             Trascina un nodo per frequenza e guadagno · rotella (o Alt+trascina) per Q / pendenza · Shift per la

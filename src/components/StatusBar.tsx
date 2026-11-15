@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from "react";
+import { activeConfigName, refreshLists, switchConfig, useConfigFiles, useUnsaved } from "../state/configFiles.ts";
 import { useStudio } from "../state/store.ts";
 import type { StopReason } from "../types/camilla.ts";
 
@@ -27,6 +29,65 @@ function Item({ label, value, title }: { label: string; value: string; title?: s
     <div className="status-item" title={title}>
       <span className="status-label">{label}</span>
       <span className="status-value">{value}</span>
+    </div>
+  );
+}
+
+/** Nome della config attiva con menu (verso l'alto) per passare a un'altra. */
+function ConfigSwitcher({ path }: { path: string | null }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const configs = useConfigFiles((c) => c.configs);
+  const busy = useConfigFiles((c) => c.busy);
+  const unsaved = useUnsaved();
+  const active = activeConfigName(path);
+
+  useEffect(() => {
+    if (!open) return;
+    void refreshLists();
+    const onDown = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("pointerdown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div className="status-item cfg-switch" ref={ref} title={path ?? undefined}>
+      <span className="status-label">Config</span>
+      <button type="button" className="cfg-switch-btn" aria-haspopup="listbox" aria-expanded={open} disabled={busy} onClick={() => setOpen(!open)}>
+        <span className="status-value">{active ?? DASH}</span>
+        <span aria-hidden="true">▴</span>
+      </button>
+      {open && (
+        <ul className="cfg-switch-menu" role="listbox" aria-label="Config salvate">
+          {configs.length === 0 && <li className="cfg-switch-empty">Nessuna config salvata</li>}
+          {configs.map((c) => {
+            const isActive = c.name === active;
+            return (
+              <li key={c.name} role="option" aria-selected={isActive}>
+                <button
+                  type="button"
+                  disabled={!c.valid && !isActive}
+                  title={c.valid ? c.description ?? undefined : "Config non valida"}
+                  onClick={() => {
+                    setOpen(false);
+                    if (!isActive) void switchConfig(c.name, unsaved);
+                  }}
+                >
+                  <span className="cfg-switch-check">{isActive ? "✓" : ""}</span>
+                  {c.name}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }
@@ -69,7 +130,7 @@ export function StatusBar() {
       <Item label="Carico DSP" value={percent(s.processingLoad)} />
       <Item label="Resampler" value={percent(s.resamplerLoad)} title="Carico del resampler" />
       <div className="status-spacer" />
-      {config && <Item label="Config" value={config} title={s.configPath ?? undefined} />}
+      {config && <ConfigSwitcher path={s.configPath} />}
       <Item label="CamillaDSP" value={s.version ? `v${s.version}` : DASH} />
     </footer>
   );
