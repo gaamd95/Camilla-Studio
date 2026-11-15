@@ -99,9 +99,3 @@
 .ch-facts dt { color: var(--text-dim); }
 .ch-facts dd { margin: 0; overflow-wrap: anywhere; font-family: var(--mono); }
 
-/* sidebar: gruppo Avanzate */
-.nav-group-toggle { justify-content: flex-start; }
-.nav-group-caret { font-size: 10px; transition: transform 0.15s; }
-.nav-group-toggle[aria-expanded="true"] .nav-group-caret { transform: rotate(90deg); }
-.nav-group { display: flex; flex-direction: column; gap: 2px; padding-left: 14px; }
-@media (max-width: 800px) { .nav-group { flex-direction: row; padding-left: 0; } }

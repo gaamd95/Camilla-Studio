@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { setView, useUi } from "./state/ui.ts";
 import type { ViewId } from "./state/ui.ts";
 import { ChannelsView } from "./views/ChannelsView.tsx";
@@ -12,7 +11,7 @@ import { ConfigView } from "./views/ConfigView.tsx";
 import { EqView } from "./views/EqView.tsx";
 import { MetersView } from "./views/MetersView.tsx";
 import { MixerView } from "./views/MixerView.tsx";
-import { PipelineView } from "./views/PipelineView.tsx";
+import { PipelineGraphView } from "./views/PipelineGraphView.tsx";
 import { PlaceholderView } from "./views/PlaceholderView.tsx";
 import { SystemView } from "./views/SystemView.tsx";
 
@@ -29,6 +28,7 @@ const MAIN_VIEWS: ViewDef[] = [
   { id: "channels", label: "Canali", icon: "channels" },
   { id: "eq", label: "EQ", icon: "eq" },
   { id: "mixer", label: "Matrice", icon: "mixer" },
+  { id: "pipeline", label: "Pipeline", icon: "pipeline" },
   {
     id: "devices",
     label: "Dispositivi",
@@ -42,14 +42,10 @@ const MAIN_VIEWS: ViewDef[] = [
   { id: "system", label: "Sistema", icon: "system" },
 ];
 
-const ADVANCED_VIEWS: ViewDef[] = [{ id: "pipeline", label: "Pipeline", icon: "pipeline" }];
-
-const VIEWS: ViewDef[] = [...MAIN_VIEWS, ...ADVANCED_VIEWS];
+const VIEWS = MAIN_VIEWS;
 
 export function App() {
   const viewId = useUi((s) => s.view);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
-  const showAdvanced = advancedOpen || ADVANCED_VIEWS.some((v) => v.id === viewId);
   const view = VIEWS.find((v) => v.id === viewId) ?? VIEWS[0];
   const unsaved = useUnsaved();
   useBaselineSync();
@@ -83,18 +79,6 @@ export function App() {
         </div>
         <nav className="nav" aria-label="Sezioni">
           {MAIN_VIEWS.map(navItem)}
-          <button
-            type="button"
-            className="nav-item nav-group-toggle"
-            aria-expanded={showAdvanced}
-            onClick={() => setAdvancedOpen(!showAdvanced)}
-          >
-            <span className="nav-group-caret" aria-hidden="true">
-              ▶
-            </span>
-            <span className="nav-label">Avanzate</span>
-          </button>
-          {showAdvanced && <div className="nav-group">{ADVANCED_VIEWS.map(navItem)}</div>}
         </nav>
       </aside>
 
@@ -130,7 +114,7 @@ export function App() {
         ) : view.id === "mixer" ? (
           <MixerView />
         ) : view.id === "pipeline" ? (
-          <PipelineView />
+          <PipelineGraphView />
         ) : view.id === "system" ? (
           <SystemView />
         ) : (
