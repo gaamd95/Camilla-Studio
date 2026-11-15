@@ -427,7 +427,9 @@ export function fieldsForDevice(side: DeviceSide, device: Section): FieldDef[] {
 }
 
 /** Il tipo supporta le etichette dei canali (tutti, ma non ha senso con WavFile). */
-export const supportsLabels = (type: string) => type !== "WavFile";
+/** In CamillaDSP 4 solo i dispositivi di cattura hanno `labels` (le uscite si chiamano tramite le etichette del mixer). */
+export const supportsLabels = (type: string, side: "capture" | "playback" = "capture") =>
+  side === "capture" && type !== "WavFile";
 
 /** Il tipo ha un campo `channels` modificabile. */
 export const hasChannels = (type: string) => type !== "WavFile";
@@ -466,7 +468,7 @@ export function changeDeviceType(side: DeviceSide, old: Section, type: string): 
   }
   if (type === "SignalGenerator") next.signal = { type: "Sine", freq: 1000, level: -20 };
   if (type === "WavFile") delete next.channels;
-  if (Array.isArray(old.labels) && supportsLabels(type)) next.labels = old.labels;
+  if (Array.isArray(old.labels) && supportsLabels(type, side)) next.labels = old.labels;
   if (hasDeviceList(type)) next.device = null;
   return next;
 }
@@ -522,7 +524,10 @@ export function toDraft(config: CamillaConfig): DevicesDraft {
 
 /** Config con la sezione `devices` sostituita dalla bozza (il resto è lo stesso oggetto). */
 export function fromDraft(config: CamillaConfig, draft: DevicesDraft): CamillaConfig {
-  return { ...config, devices: clone(draft) };
+  const devices = clone(draft);
+  // CamillaDSP 4 rifiuta `labels` sui dispositivi di riproduzione
+  delete (devices.playback as unknown as Record<string, unknown>).labels;
+  return { ...config, devices };
 }
 
 /** Toglie null e undefined, ricorsivamente: "vuoto" e "assente" sono la stessa cosa. */

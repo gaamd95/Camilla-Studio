@@ -220,7 +220,16 @@ export function workingForSave(): CamillaConfig | null {
   for (const side of SIDES) {
     const chosen = draft[side] ?? labelOverride[side] ?? labels?.[side] ?? config.devices[side].labels ?? null;
     const empty = !chosen || chosen.every((l) => !l);
-    copy.devices[side].labels = empty ? null : chosen;
+    if (side === "capture") {
+      copy.devices.capture.labels = empty ? null : chosen;
+      continue;
+    }
+    // CamillaDSP 4: i dispositivi di riproduzione non hanno `labels`; i nomi delle
+    // uscite sono le etichette dell'ultimo mixer della pipeline.
+    delete copy.devices.playback.labels;
+    const lastMixer = [...(copy.pipeline ?? [])].reverse().find((s: any) => s.type === "Mixer")?.name;
+    const mixer = lastMixer ? copy.mixers?.[lastMixer] : undefined;
+    if (mixer && !empty) mixer.labels = chosen.slice(0, mixer.channels?.out ?? chosen.length);
   }
   copy.title = text(meta.title) === "" ? null : text(meta.title);
   copy.description = text(meta.description) === "" ? null : text(meta.description);

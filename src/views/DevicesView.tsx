@@ -329,7 +329,7 @@ function DeviceCard({
             onChange={(value) => edit((d) => setPath(d, field.key, value))}
           />
         ))}
-        {supportsLabels(type) && typeof device.channels === "number" && (
+        {supportsLabels(type, side) && typeof device.channels === "number" && (
           <LabelsEditor
             channels={device.channels}
             labels={device.labels}
