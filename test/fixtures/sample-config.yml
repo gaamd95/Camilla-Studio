@@ -1,0 +1,229 @@
+description: null
+devices:
+  adjust_period: null
+  capture:
+    channels: 2
+    device: Loopback Output (Virtual Cable)
+    exclusive: null
+    format: null
+    labels: null
+    loopback: false
+    polling: null
+    type: Wasapi
+  capture_samplerate: null
+  chunksize: 2048
+  enable_rate_adjust: null
+  multithreaded: null
+  playback:
+    channels: 4
+    device: USB Audio ASIO
+    format: S32_LE
+    type: Asio
+  queuelimit: null
+  rate_measure_interval: null
+  resampler: null
+  samplerate: 192000
+  silence_threshold: null
+  silence_timeout: null
+  stop_on_rate_change: null
+  target_level: null
+  volume_limit: null
+  volume_ramp_time: null
+  worker_threads: null
+filters:
+  Left_fir:
+    description: null
+    parameters:
+      channel: 0
+      filename: \\?\C:\camilladsp\coeffs\left.wav
+      type: Wav
+    type: Conv
+  Left_gain:
+    description: null
+    parameters:
+      gain: 0
+      inverted: false
+      mute: false
+      scale: dB
+    type: Gain
+  Right_Fir:
+    description: null
+    parameters:
+      channel: 0
+      filename: \\?\C:\camilladsp\coeffs\right.wav
+      type: Wav
+    type: Conv
+  Right_Gain:
+    description: null
+    parameters:
+      gain: 0
+      inverted: false
+      mute: false
+      scale: dB
+    type: Gain
+  Sub_Fir:
+    description: null
+    parameters:
+      channel: 0
+      filename: \\?\C:\camilladsp\coeffs\sub.wav
+      type: Wav
+    type: Conv
+  Sub_Tot_GAIN:
+    description: null
+    parameters:
+      gain: 3
+      inverted: false
+      mute: false
+      scale: dB
+    type: Gain
+  Sub_gain:
+    description: null
+    parameters:
+      gain: 0
+      inverted: false
+      mute: false
+      scale: dB
+    type: Gain
+  Top_Delay:
+    description: null
+    parameters:
+      delay: 10.11
+      subsample: true
+      unit: ms
+    type: Delay
+  low_Boost:
+    description: null
+    parameters:
+      freq: 90
+      gain: 9
+      slope: 8
+      type: Lowshelf
+    type: Biquad
+  Aux_Fir:
+    description: null
+    parameters:
+      channel: 0
+      filename: \\?\C:\camilladsp\coeffs\aux.wav
+      type: Wav
+    type: Conv
+  Aux_delay:
+    description: null
+    parameters:
+      delay: 1
+      subsample: true
+      unit: ms
+    type: Delay
+  Aux_gain:
+    description: null
+    parameters:
+      gain: -25
+      inverted: false
+      mute: false
+      scale: dB
+    type: Gain
+mixers:
+  Mixer:
+    channels:
+      in: 2
+      out: 4
+    description: null
+    labels: null
+    mapping:
+    - dest: 0
+      mute: false
+      sources:
+      - channel: 0
+        gain: 0
+        inverted: false
+        mute: false
+        scale: dB
+    - dest: 1
+      mute: false
+      sources:
+      - channel: 1
+        gain: 0
+        inverted: false
+        mute: false
+        scale: dB
+    - dest: 3
+      mute: false
+      sources:
+      - channel: 0
+        gain: -3
+        inverted: false
+        mute: false
+        scale: dB
+      - channel: 1
+        gain: -3
+        inverted: false
+        mute: false
+        scale: dB
+    - dest: 2
+      mute: false
+      sources:
+      - channel: 1
+        gain: -3
+        inverted: false
+        mute: false
+        scale: dB
+      - channel: 0
+        gain: -3
+        inverted: false
+        mute: false
+        scale: dB
+pipeline:
+- bypassed: null
+  description: null
+  name: Mixer
+  type: Mixer
+- bypassed: null
+  channels:
+  - 0
+  description: null
+  names:
+  - Left_fir
+  - Left_gain
+  - Top_Delay
+  type: Filter
+- bypassed: null
+  channels:
+  - 1
+  description: null
+  names:
+  - Right_Fir
+  - Right_Gain
+  - Top_Delay
+  type: Filter
+- bypassed: null
+  channels:
+  - 2
+  description: null
+  names:
+  - Sub_Fir
+  - Sub_gain
+  type: Filter
+- bypassed: false
+  channels:
+  - 3
+  description: null
+  names:
+  - Aux_gain
+  - Aux_Fir
+  - Aux_delay
+  type: Filter
+- bypassed: false
+  channels: null
+  description: Low_Boost
+  names:
+  - low_Boost
+  type: Filter
+- bypassed: false
+  channels:
+  - 2
+  - 3
+  description: null
+  names:
+  - Sub_Tot_GAIN
+  type: Filter
+processors: {}
+title: null
