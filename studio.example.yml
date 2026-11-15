@@ -1,0 +1,18 @@
+# Camilla Studio - configurazione locale
+# Copia questo file in "studio.yml" e adatta i percorsi alla tua macchina.
+# studio.yml NON viene caricato su GitHub (ognuno ha il suo).
+
+# Dove ascolta CamillaDSP (websocket, opzione -p / -a di camilladsp.exe)
+camilla_host: "127.0.0.1"
+camilla_port: 1234
+
+# Server web di Camilla Studio
+# 127.0.0.1 = solo questo PC; 0.0.0.0 = raggiungibile da telefono/tablet in LAN
+bind_address: "127.0.0.1"
+port: 5010
+
+# Cartelle di CamillaDSP
+config_dir: "C:/camilladsp/configs"
+coeff_dir: "C:/camilladsp/coeffs"
+statefile_path: "C:/camilladsp/statefile.yml"
+log_file: "C:/camilladsp/camilladsp.log"
