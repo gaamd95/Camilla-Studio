@@ -91,8 +91,8 @@ export function MetersView() {
           ))}
         </div>
         <p className="panel-note">
-          Il fader <b>Main</b> è pilotato da <code>volume_sync.py</code>, che riporta qui il volume di
-          Windows.{" "}
+          Il fader <b>Main</b> segue il volume di Windows (sincronizzazione nella pagina Sistema → Volume) e, se è
+          attiva la modalità bidirezionale, muoverlo qui cambia anche il volume di Windows.{" "}
           {!WRITES_ENABLED && "In questa versione fader e mute sono in sola lettura: si potranno muovere da qui dopo i test di M3."}
         </p>
       </section>

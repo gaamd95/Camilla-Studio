@@ -159,7 +159,7 @@ button { touch-action: manipulation; }
   .content:has(> .meters-view) { overflow: hidden; padding: 12px; }
   .meters-view {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(300px, 40%);
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 48%);
     grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
     gap: 12px;
     height: 100%;
@@ -173,7 +173,7 @@ button { touch-action: manipulation; }
   .meters-view .panel-faders .panel-note { display: none; }
   .meters-view .fader-row { flex: 1; min-height: 0; }
   .meters-view .fader-slot { height: var(--fader-height); }
-  .meters-view .fader:first-child { flex: 1.5 0 96px; background: rgba(245, 165, 36, 0.06); border-color: var(--accent); }
+  .meters-view .fader:first-child { flex: 1.3 0 84px; background: rgba(245, 165, 36, 0.06); border-color: var(--accent); }
   .meters-view .meter-bank { justify-content: center; }
   .meters-view .clip-counter { margin-top: 0; }
 }
@@ -200,3 +200,9 @@ button { touch-action: manipulation; }
 
 /* ---------- Canali, Matrice: niente scroll accidentale durante i gesti ---------- */
 .ch-fader, .ch-fader-rail, .mx-cell, .mx-cables, .fader-slot, .fader-rail { touch-action: none; }
+
+/* orizzontale: i 5 fader stanno nella colonna senza barra di scorrimento */
+@media (min-width: 900px) and (orientation: landscape) and (max-width: 1500px) {
+  .meters-view .fader-row { overflow-x: visible; gap: 6px; }
+  .meters-view .fader { flex: 1 1 0; min-width: 52px; }
+}
