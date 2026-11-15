@@ -6,6 +6,7 @@
 // i filtri ma non entra nella pipeline.
 
 import { channelCounts, stepChannels } from "../eq/chain.ts";
+import { canonical } from "../eq/edit.ts";
 import type { CamillaConfig, Filter, Mixer, PipelineStep, Processor } from "../types/camilla.ts";
 import { makeCable, portCounts } from "./model.ts";
 import type { Cable, Graph, GraphNode, PortRef } from "./model.ts";
@@ -378,6 +379,27 @@ function findCycle(cables: Cable[], nodes: Set<string>): Cable[] | null {
   }
   return null;
 }
+
+const typesOf = (record: Record<string, { type: string }> | null | undefined) =>
+  Object.fromEntries(Object.entries(record ?? {}).map(([k, v]) => [k, v.type]));
+
+function structureOf(parts: {
+  pipeline?: PipelineStep[] | null;
+  filters?: Record<string, Filter> | null;
+  mixers?: Record<string, Mixer> | null;
+  processors?: Record<string, Processor> | null;
+}): string {
+  return canonical({
+    pipeline: parts.pipeline ?? [],
+    filters: typesOf(parts.filters),
+    mixers: Object.fromEntries(Object.entries(parts.mixers ?? {}).map(([k, v]) => [k, v.channels])),
+    processors: typesOf(parts.processors),
+  });
+}
+
+/** Firma della struttura (pipeline, nomi e tipi, canali dei mixer): ignora parametri e mappature. */
+export const configStructureSig = (config: CamillaConfig): string => structureOf(config);
+export const compiledStructureSig = (compiled: CompileResult): string => structureOf(compiled);
 
 /** Config con pipeline, filtri, mixer e processor presi dal risultato della compilazione. */
 export function applyCompiled(config: CamillaConfig, compiled: CompileResult): CamillaConfig {

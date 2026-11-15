@@ -328,3 +328,20 @@ describe("modifiche al grafo", () => {
     expect(layout[lib.id].y).toBeGreaterThan(maxActiveY);
   });
 });
+
+describe("firme di struttura", () => {
+  it("ignorano parametri e mappature, non i nomi né la pipeline", async () => {
+    const { configStructureSig, compiledStructureSig } = await import("../../src/graph/compile.ts");
+    const config = sampleConfig();
+    const base = configStructureSig(config);
+    const tweaked = sampleConfig();
+    (tweaked.filters!.Left_gain.parameters as { gain: number }).gain = -9;
+    tweaked.mixers!.Mixer.mapping[0].sources[0].gain = -6;
+    expect(configStructureSig(tweaked)).toBe(base);
+    const renamed = renameFilter(config, "Left_gain", "altro")!;
+    expect(configStructureSig(renamed)).not.toBe(base);
+    const a = compiledStructureSig(compileGraph(graphFromConfig(config), config));
+    const b = compiledStructureSig(compileGraph(graphFromConfig(tweaked), tweaked));
+    expect(a).toBe(b);
+  });
+});

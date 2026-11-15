@@ -84,7 +84,7 @@ export function BlockPalette({ x, y, onPick, onClose }: BlockPaletteProps) {
   }, [query]);
 
   return (
-    <div ref={ref} className="bp-menu" style={{ left: x, top: y }} role="menu" aria-label="Aggiungi blocco">
+    <div ref={ref} className="bp-menu" data-ui style={{ left: x, top: y }} role="menu" aria-label="Aggiungi blocco">
       <input className="eq-input bp-search" placeholder="Cerca un blocco…" value={query} autoFocus onChange={(e) => setQuery(e.currentTarget.value)} />
       <div className="bp-list">
         {groups.length === 0 && <p className="bp-empty">Nessun blocco trovato</p>}

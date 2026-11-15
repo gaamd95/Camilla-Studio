@@ -1,41 +1,70 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from "react";
-import { DelayEditor } from "../components/DelayEditor.tsx";
-import { GainEditor } from "../components/GainEditor.tsx";
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
+import { layoutApi } from "../api/configs.ts";
+import { BlockPalette, Glyph } from "../components/BlockPalette.tsx";
+import { FilterForm } from "../components/FilterForm.tsx";
 import { NumberField } from "../components/NumberField.tsx";
-import { formatSignedDb } from "../channels/model.ts";
-import { formatFreq, nodeFromFilter, subtypeLabel } from "../eq/nodes.ts";
-import { MAIN_CHANNEL } from "../eq/plot.ts";
+import { formatDelay, formatSignedDb, gainDb } from "../channels/model.ts";
+import { nodeFromFilter, formatFreq, subtypeLabel } from "../eq/nodes.ts";
+import { nodeColor } from "../eq/plot.ts";
+import { EQ_TYPES, glyphFor, typeLabel } from "../filters/catalog.ts";
+import type { PaletteEntry, Params } from "../filters/catalog.ts";
+import { applyCompiled, compileGraph, compiledStructureSig, configStructureSig, graphFromConfig } from "../graph/compile.ts";
 import {
-  addBlock,
-  buildGraph,
+  channelsInto,
+  connectPorts,
+  deleteNode,
+  dropInvalidPorts,
+  freeBlock,
+  freeMixer,
+  insertOnCable,
+  isFree,
+  liftBlock,
+  moveCableEnd,
+  removeCable,
+  renameRef,
+  updateNode,
+} from "../graph/edit.ts";
+import {
+  autoLayout,
   cableMid,
   cablePath,
-  canDeleteBlock,
-  connectMixer,
-  deleteBlock,
-  disconnectMixer,
-  moveBlockedReason,
-  planMove,
-  setBlockBypass,
+  graphBounds,
+  nodeSize,
+  portCounts,
+  portPoint,
+  resolveLayout,
 } from "../graph/model.ts";
-import type { GCable, GNode, NewBlockKind } from "../graph/model.ts";
+import type { Cable, Graph, GraphNode, Layout, Point, PortRef } from "../graph/model.ts";
 import {
+  addMixer,
+  deleteFilterEverywhere,
+  deleteProcessorEverywhere,
+  duplicateFilter,
+  duplicateProcessor,
+  findSource,
+  renameFilter,
+  renameProcessor,
+  setMixerChannelCounts,
   setMixerSourceGain,
   setMixerSourceInverted,
   setMixerSourceMute,
+  toggleMixerSource,
+  uniqueName,
 } from "../pipeline/edit.ts";
 import { applyStructural, clearError, redo, undo, useEq } from "../state/eq.ts";
+import { activeConfigName, effectiveMeta, setMetaDraft, useConfigFiles } from "../state/configFiles.ts";
 import { useChannelLabels } from "../state/labels.ts";
 import { useStudio } from "../state/store.ts";
 import { openEq } from "../state/ui.ts";
-import type { ConvParameters, DelayParameters, GainParameters } from "../types/camilla.ts";
+import type { CamillaConfig, DelayParameters, Filter, GainParameters } from "../types/camilla.ts";
 import { PipelineView } from "./PipelineView.tsx";
 import "./graph.css";
 
 const MARGIN = 40;
-const MIN_K = 0.3;
+const MIN_K = 0.25;
 const MAX_K = 2;
+const RED = "var(--red)";
 
 interface View {
   x: number;
@@ -43,190 +72,340 @@ interface View {
   k: number;
 }
 
-type Selection = { type: "node"; id: string } | { type: "cable"; id: string };
+type Selection =
+  | { type: "node"; id: string }
+  | { type: "cable"; id: string }
+  | { type: "mix"; mixer: string; dest: number; channel: number };
 
 type Gesture =
-  | { kind: "pan"; sx: number; sy: number; ox: number; oy: number; moved: boolean; clickNode: string | null; clickCable: string | null }
-  | { kind: "node"; id: string; sx: number; sy: number; moved: boolean }
-  | { kind: "wire"; channel: number; mixer: string };
+  | { kind: "pan"; sx: number; sy: number; ox: number; oy: number; moved: boolean; clickNode: string | null; clickCable: string | null; clickMix: Selection | null }
+  | { kind: "node"; id: string; sx: number; sy: number; orig: Point; moved: boolean; alt: boolean }
+  | { kind: "wire"; from: PortRef; side: "in" | "out" }
+  | { kind: "reconnect"; cableId: string; end: "from" | "to" };
 
-const KIND_NAMES: Record<string, string> = {
-  eq: "Equalizzatore",
-  fir: "Filtro FIR",
-  gain: "Guadagno",
-  delay: "Ritardo",
-  other: "Filtro",
-};
+interface Wire {
+  anchor: Point;
+  x: number;
+  y: number;
+  reverse: boolean;
+}
 
-const BYPASS_UNAVAILABLE = "Non disponibile da qui: il filtro è in uno step con altri filtri (usa la Vista elenco)";
 
-function laneName(node: GNode, playback: readonly string[]): string {
-  if (node.lane === MAIN_CHANNEL) return "Tutte le uscite";
-  return playback[node.lane ?? 0] ?? `Out ${(node.lane ?? 0) + 1}`;
+
+// ---------------------------------------------------------------------------
+// Testi dei nodi
+// ---------------------------------------------------------------------------
+
+function definitionOf(config: CamillaConfig, node: GraphNode): { type: string; parameters: Params; kind: "filter" | "processor" } | null {
+  if (node.filter !== undefined) {
+    const f = config.filters?.[node.filter];
+    return f ? { type: f.type, parameters: f.parameters as Params, kind: "filter" } : null;
+  }
+  if (node.processor !== undefined) {
+    const p = config.processors?.[node.processor];
+    return p ? { type: p.type, parameters: p.parameters, kind: "processor" } : null;
+  }
+  return null;
+}
+
+function blockDetail(config: CamillaConfig, node: GraphNode): string {
+  const def = definitionOf(config, node);
+  if (!def) return "non definito";
+  if (def.kind === "filter") {
+    const filter = config.filters![node.filter!] as Filter;
+    if (filter.type === "Gain") return formatSignedDb(gainDb(filter.parameters as GainParameters));
+    if (filter.type === "Delay") return formatDelay(filter.parameters as DelayParameters);
+    if (filter.type === "Biquad" || filter.type === "BiquadCombo") {
+      const eq = nodeFromFilter(node.filter!, filter);
+      if (eq) return `${subtypeLabel(eq.subtype)} ${formatFreq(eq.freq)}`;
+    }
+  }
+  return typeLabel(def.type, def.parameters);
+}
+
+const blockTitle = (node: GraphNode) => node.filter ?? node.processor ?? "";
+
+/** Il nodo sta a valle di un mixer (i suoi canali sono quelli di uscita). */
+function afterMixer(graph: Graph, id: string): boolean {
+  const seen = new Set<string>();
+  const stack = [id];
+  while (stack.length > 0) {
+    const cur = stack.pop()!;
+    for (const c of graph.cables) {
+      if (c.to.node !== cur || seen.has(c.from.node)) continue;
+      if (graph.nodes.find((n) => n.id === c.from.node)?.kind === "mixer") return true;
+      seen.add(c.from.node);
+      stack.push(c.from.node);
+    }
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------------------
 // Pannello del nodo selezionato
 // ---------------------------------------------------------------------------
 
-function NodePanel({ node, playback, onClose }: { node: GNode; playback: readonly string[]; onClose: () => void }) {
-  const config = useStudio((s) => s.config)!;
+interface Ctx {
+  graph: Graph;
+  config: CamillaConfig;
+  capture: readonly string[];
+  playback: readonly string[];
+  commit: (graph: Graph, config: CamillaConfig, always?: boolean) => void;
+  remap: (idMap: Record<string, string>) => void;
+  place: (id: string, at: Point) => void;
+  pos: (id: string) => Point;
+  select: (s: Selection | null) => void;
+  toast: (text: string) => void;
+}
+
+function NameField({ value, onCommit }: { value: string; onCommit: (v: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  useEffect(() => setDraft(null), [value]);
+  const done = () => {
+    if (draft !== null && draft !== value) onCommit(draft);
+    setDraft(null);
+  };
+  return (
+    <label className="eq-field">
+      <span>Nome</span>
+      <input
+        className="eq-input"
+        value={draft ?? value}
+        onChange={(e) => setDraft(e.currentTarget.value)}
+        onBlur={done}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          else if (e.key === "Escape") setDraft(null);
+        }}
+      />
+    </label>
+  );
+}
+
+function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose: () => void }) {
+  const { graph, config } = ctx;
   const [confirm, setConfirm] = useState(false);
   useEffect(() => setConfirm(false), [node.id]);
-  const names = node.filterNames;
-  const filterOf = (name: string) => config.filters?.[name];
-  const bypassTarget = !node.bypassed;
-  const bypassPlan = names.length > 0 ? setBlockBypass(config, names, bypassTarget) : null;
-  const deletable = names.length > 0 && canDeleteBlock(names);
 
-  let body: ReactNode = null;
-  const first = names[0] ? filterOf(names[0]) : undefined;
-  if (node.blockKind === "eq") {
-    body = (
-      <ul className="gr-list">
-        {names.map((n) => {
-          const eq = nodeFromFilter(n, filterOf(n));
-          return (
-            <li key={n}>
-              <b>{n}</b>
-              <span>
-                {eq
-                  ? `${subtypeLabel(eq.subtype)} ${formatFreq(eq.freq)}${eq.gain !== null ? ` ${formatSignedDb(eq.gain)}` : ""}`
-                  : (filterOf(n)?.type ?? "")}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
+  if (node.kind === "input" || node.kind === "output") {
+    const labels = node.kind === "input" ? ctx.capture : ctx.playback;
+    return (
+      <aside className="gr-panel" data-ui>
+        <header>
+          <div>
+            <strong>{labels[node.channel ?? 0]}</strong>
+            <small>{node.kind === "input" ? "Ingresso del dispositivo" : "Uscita del dispositivo"}</small>
+          </div>
+          <button type="button" className="ghost-button" onClick={onClose} aria-label="Chiudi pannello">
+            ✕
+          </button>
+        </header>
+        <p className="gr-note">Trascina dalla porta a un'altra porta per collegare. Ogni cavo porta un solo canale.</p>
+      </aside>
     );
-  } else if (node.blockKind === "gain" && first?.type === "Gain") {
-    body = <GainEditor name={names[0]} parameters={first.parameters as GainParameters} />;
-  } else if (node.blockKind === "delay" && first?.type === "Delay") {
-    body = <DelayEditor name={names[0]} parameters={first.parameters as DelayParameters} />;
-  } else if (node.blockKind === "fir" && first?.type === "Conv") {
-    const p = first.parameters as ConvParameters;
-    body = (
-      <p className="gr-note">
-        Filtro di convoluzione{p.filename ? `: ${p.filename}` : ""}. I coefficienti si cambiano dalla Vista elenco.
-      </p>
-    );
-  } else if (node.kind === "mixer") {
-    body = <p className="gr-note">Trascina da un ingresso a un'uscita per collegarli; clicca un cavo per modificarne il guadagno.</p>;
-  } else if (node.kind === "input" || node.kind === "output") {
-    body = <p className="gr-note">{node.kind === "input" ? "Ingresso" : "Uscita"} del dispositivo.</p>;
-  } else if (node.kind === "junction") {
-    body = <p className="gr-note">{node.title}</p>;
   }
+
+  if (node.kind === "mixer") {
+    const mixer = config.mixers?.[node.mixer ?? ""];
+    return (
+      <aside className="gr-panel" data-ui>
+        <header>
+          <div>
+            <strong>Mixer {node.mixer}</strong>
+            <small>Mescola e smista i canali</small>
+          </div>
+          <button type="button" className="ghost-button" onClick={onClose} aria-label="Chiudi pannello">
+            ✕
+          </button>
+        </header>
+        {mixer && (
+          <div className="pl-editor">
+            <NumberField
+              label="Ingressi"
+              value={mixer.channels.in}
+              min={1}
+              step={1}
+              onCommit={(v) => {
+                const next = setMixerChannelCounts(config, node.mixer!, v, mixer.channels.out);
+                ctx.commit(dropInvalidPorts(graph, next), next);
+              }}
+            />
+            <NumberField
+              label="Uscite"
+              value={mixer.channels.out}
+              min={1}
+              step={1}
+              onCommit={(v) => {
+                const next = setMixerChannelCounts(config, node.mixer!, mixer.channels.in, v);
+                ctx.commit(dropInvalidPorts(graph, next), next);
+              }}
+            />
+          </div>
+        )}
+        <p className="gr-note">
+          Il routing interno (quale ingresso va a quale uscita) è dato dalle linee dentro il nodo: clicca una linea per
+          guadagno, fase e mute. Si cambia anche dalla vista Matrice.
+        </p>
+        <div className="gr-actions">
+          {confirm ? (
+            <span className="gr-confirm">
+              Eliminare?
+              <button
+                type="button"
+                className="ghost-button danger"
+                onClick={() => {
+                  ctx.commit(deleteNode(graph, node.id), config);
+                  onClose();
+                }}
+              >
+                Sì, elimina
+              </button>
+              <button type="button" className="ghost-button" onClick={() => setConfirm(false)}>
+                Annulla
+              </button>
+            </span>
+          ) : (
+            <button type="button" className="ghost-button danger" onClick={() => setConfirm(true)}>
+              Elimina
+            </button>
+          )}
+        </div>
+      </aside>
+    );
+  }
+
+  const def = definitionOf(config, node);
+  const name = blockTitle(node);
+  const channels = channelsInto(graph, node.id);
+  const names = afterMixer(graph, node.id) ? ctx.playback : ctx.capture;
+  const sharedWith = graph.nodes.filter((n) => n.id !== node.id && n.filter === node.filter && node.filter !== undefined).length;
+  const free = isFree(graph, node.id);
+
+  const rename = (to: string) => {
+    const kind = node.filter !== undefined ? "filter" : "processor";
+    const next = kind === "filter" ? renameFilter(config, name, to) : renameProcessor(config, name, to);
+    if (!next) {
+      ctx.toast("Nome non valido o già usato da un altro filtro o processor");
+      return;
+    }
+    const r = renameRef(graph, kind, name, to);
+    ctx.remap(r.idMap);
+    ctx.commit(r.graph, next, true);
+    if (r.idMap[node.id]) ctx.select({ type: "node", id: r.idMap[node.id] });
+  };
+
+  const duplicate = () => {
+    const r = node.filter !== undefined ? duplicateFilter(config, name) : duplicateProcessor(config, name);
+    if (!r) return;
+    const placed = freeBlock(graph, node.filter !== undefined ? { filter: r.name } : { processor: r.name });
+    const at = ctx.pos(node.id);
+    ctx.place(placed.node.id, { x: at.x + 30, y: at.y + 70 });
+    ctx.commit(placed.graph, r.config, true);
+    ctx.select({ type: "node", id: placed.node.id });
+  };
+
+  const remove = () => {
+    let next = config;
+    if (free) next = node.filter !== undefined ? deleteFilterEverywhere(config, name) : deleteProcessorEverywhere(config, name);
+    const g2 = deleteNode(graph, node.id);
+    // il filtro resta definito finché un altro nodo lo usa
+    const stillUsed = g2.nodes.some((n) => (node.filter !== undefined ? n.filter === name : n.processor === name));
+    ctx.commit(g2, stillUsed ? config : next, free && !stillUsed);
+    onClose();
+  };
 
   return (
     <aside className="gr-panel" data-ui>
       <header>
         <div>
-          <strong>{node.kind === "mixer" ? `Mixer ${node.label}` : node.label}</strong>
-          <small>
-            {node.blockKind ? KIND_NAMES[node.blockKind] : ""}
-            {node.lane !== null ? ` · ${laneName(node, playback)}` : ""}
-          </small>
+          <strong>{name}</strong>
+          <small>{def ? typeLabel(def.type, def.parameters) : "Non definito"}{free ? " · non collegato" : ""}</small>
         </div>
         <button type="button" className="ghost-button" onClick={onClose} aria-label="Chiudi pannello">
           ✕
         </button>
       </header>
-      {node.shared && (
-        <p className="gr-note gr-shared-note" style={{ borderColor: node.sharedColor ?? undefined }}>
-          Filtro condiviso con {node.sharedWith.map((o) => playback[o] ?? `Out ${o + 1}`).join(", ")}: una modifica vale per tutti.
-        </p>
+      <NameField value={name} onCommit={rename} />
+      {sharedWith > 0 && (
+        <p className="gr-note gr-shared-note">Questo filtro è usato anche da altri {sharedWith} blocchi: una modifica vale per tutti.</p>
       )}
-      {body}
-      {node.blockKind === "eq" && (
-        <button type="button" className="ghost-button" onClick={() => openEq(node.lane ?? 0)}>
+      {def && <FilterForm name={name} kind={def.kind} type={def.type} parameters={def.parameters} />}
+      <div className="gr-channels">
+        <span className="gr-label">Canali</span>
+        {channels.length > 0 ? (
+          <span>{channels.map((c) => names[c] ?? `Canale ${c + 1}`).join(", ")}</span>
+        ) : (
+          <span className="gr-note">Nessuno: i canali si decidono con i cavi.</span>
+        )}
+      </div>
+      {def && EQ_TYPES.has(def.type) && (
+        <button type="button" className="ghost-button" onClick={() => openEq(channels[0] ?? 0)}>
           Apri nell'EQ
         </button>
       )}
-      {names.length > 0 && (
-        <div className="gr-actions">
-          <button
-            type="button"
-            className="ghost-button"
-            aria-pressed={node.bypassed}
-            disabled={!bypassPlan}
-            title={bypassPlan ? undefined : BYPASS_UNAVAILABLE}
-            onClick={() => bypassPlan && applyStructural(bypassPlan)}
-          >
-            {node.bypassed ? "Riattiva" : "Bypass"}
+      <div className="gr-actions">
+        <button
+          type="button"
+          className="ghost-button"
+          aria-pressed={node.bypassed === true}
+          onClick={() => ctx.commit(updateNode(graph, node.id, { bypassed: node.bypassed !== true }), config)}
+        >
+          {node.bypassed ? "Riattiva" : "Bypass"}
+        </button>
+        <button type="button" className="ghost-button" onClick={duplicate}>
+          Duplica
+        </button>
+        {confirm ? (
+          <span className="gr-confirm">
+            Eliminare?
+            <button type="button" className="ghost-button danger" onClick={remove}>
+              Sì, elimina
+            </button>
+            <button type="button" className="ghost-button" onClick={() => setConfirm(false)}>
+              Annulla
+            </button>
+          </span>
+        ) : (
+          <button type="button" className="ghost-button danger" onClick={() => setConfirm(true)}>
+            Elimina
           </button>
-          {deletable &&
-            (confirm ? (
-              <span className="gr-confirm">
-                Eliminare?
-                <button
-                  type="button"
-                  className="ghost-button danger"
-                  onClick={() => {
-                    const next = deleteBlock(config, names);
-                    if (next) applyStructural(next);
-                    onClose();
-                  }}
-                >
-                  Sì, elimina
-                </button>
-                <button type="button" className="ghost-button" onClick={() => setConfirm(false)}>
-                  Annulla
-                </button>
-              </span>
-            ) : (
-              <button type="button" className="ghost-button danger" onClick={() => setConfirm(true)}>
-                Elimina
-              </button>
-            ))}
-        </div>
-      )}
+        )}
+      </div>
     </aside>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Editor del cavo del mixer
+// Editor di un cavo interno al mixer
 // ---------------------------------------------------------------------------
 
-function CableEditor({ cable, onClose }: { cable: GCable; onClose: () => void }) {
-  const config = useStudio((s) => s.config)!;
-  const { mixerName, dest, channel } = cable;
-  if (mixerName === undefined || dest === undefined || channel === undefined) return null;
-  const apply = (next: typeof config) => applyStructural(next);
-  const pos = cableMid(cable.from, cable.to);
-  const source = config.mixers?.[mixerName]?.mapping.find((m) => m.dest === dest)?.sources.find((s) => s.channel === channel);
+function MixCableEditor({ sel, at, config, onClose }: { sel: Extract<Selection, { type: "mix" }>; at: Point; config: CamillaConfig; onClose: () => void }) {
+  const { mixer, dest, channel } = sel;
+  const source = findSource(config.mixers?.[mixer] ?? { channels: { in: 0, out: 0 }, mapping: [] }, dest, channel);
   if (!source) return null;
+  const db = gainDb(source);
   return (
-    <div className="gr-cable-editor" data-ui style={{ left: pos.x, top: pos.y + 14 }}>
+    <div className="gr-cable-editor" data-ui style={{ left: at.x, top: at.y + 14 }}>
       <NumberField
         label="Guadagno"
         unit="dB"
         step={0.5}
-        value={cable.gainDb ?? -60}
-        onCommit={(db) => apply(setMixerSourceGain(config, mixerName, dest, channel, db))}
+        value={Number.isFinite(db) ? db : -60}
+        onCommit={(v) => applyStructural(setMixerSourceGain(config, mixer, dest, channel, v))}
       />
       <label className="pl-check">
-        <input
-          type="checkbox"
-          checked={source.inverted === true}
-          onChange={(e) => apply(setMixerSourceInverted(config, mixerName, dest, channel, e.currentTarget.checked))}
-        />
+        <input type="checkbox" checked={source.inverted === true} onChange={(e) => applyStructural(setMixerSourceInverted(config, mixer, dest, channel, e.currentTarget.checked))} />
         Inverti (Ø)
       </label>
       <label className="pl-check">
-        <input
-          type="checkbox"
-          checked={source.mute === true}
-          onChange={(e) => apply(setMixerSourceMute(config, mixerName, dest, channel, e.currentTarget.checked))}
-        />
+        <input type="checkbox" checked={source.mute === true} onChange={(e) => applyStructural(setMixerSourceMute(config, mixer, dest, channel, e.currentTarget.checked))} />
         Muto
       </label>
       <button
         type="button"
         className="ghost-button danger"
         onClick={() => {
-          apply(disconnectMixer(config, mixerName, dest, channel));
+          applyStructural(toggleMixerSource(config, mixer, dest, channel));
           onClose();
         }}
       >
@@ -240,42 +419,187 @@ function CableEditor({ cable, onClose }: { cable: GCable; onClose: () => void })
 // Vista
 // ---------------------------------------------------------------------------
 
+/** Distanza minima tra un punto e la curva del cavo (campionata). */
+function distanceToCable(a: Point, b: Point, p: Point): number {
+  const dx = Math.max(36, Math.abs(b.x - a.x) / 2);
+  let best = Infinity;
+  for (let i = 0; i <= 24; i++) {
+    const t = i / 24;
+    const u = 1 - t;
+    const x = u * u * u * a.x + 3 * u * u * t * (a.x + dx) + 3 * u * t * t * (b.x - dx) + t * t * t * b.x;
+    const y = u * u * u * a.y + 3 * u * u * t * a.y + 3 * u * t * t * b.y + t * t * t * b.y;
+    best = Math.min(best, Math.hypot(x - p.x, y - p.y));
+  }
+  return best;
+}
+
 export function PipelineGraphView() {
-  const config = useStudio((s) => s.config);
+  const storeConfig = useStudio((s) => s.config);
+  const configPath = useStudio((s) => s.configPath);
   const past = useEq((s) => s.past.length);
   const future = useEq((s) => s.future.length);
   const error = useEq((s) => s.error);
   const playback = useChannelLabels("playback");
   const capture = useChannelLabels("capture");
-  const labels = useMemo(() => ({ capture, playback }), [capture, playback]);
+  const metaDraft = useConfigFiles((s) => s.metaDraft);
 
   const [list, setList] = useState(false);
   const [view, setView] = useState<View>({ x: MARGIN, y: MARGIN, k: 1 });
+  const [graph, setGraph] = useState<Graph | null>(null);
+  const [positions, setPositions] = useState<Layout>({});
+  const [mixerOver, setMixerOver] = useState<Record<string, { in: number; out: number }>>({});
   const [selection, setSelection] = useState<Selection | null>(null);
-  const [nodeDrag, setNodeDrag] = useState<{ id: string; dx: number } | null>(null);
-  const [wire, setWire] = useState<{ from: { x: number; y: number }; x: number; y: number } | null>(null);
-  const [addMenu, setAddMenu] = useState<number | null>(null);
+  const [wire, setWire] = useState<Wire | null>(null);
+  const [dropCable, setDropCable] = useState<string | null>(null);
+  const [palette, setPalette] = useState<{ sx: number; sy: number; at: Point } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [hint, setHint] = useState<{ id: string; text: string } | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
   const viewRef = useRef(view);
   viewRef.current = view;
   const fitted = useRef(false);
+  const lastSig = useRef<string | null>(null);
+  const appliedSig = useRef<string | null>(null);
+  const savedLayout = useRef<Layout | null>(null);
+  const positionsRef = useRef(positions);
+  positionsRef.current = positions;
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const graph = useMemo(() => (config ? buildGraph(config, labels) : null), [config, labels]);
+  const layoutName = activeConfigName(configPath);
+
+  // config con i conteggi dei mixer in attesa che il grafo sia valido
+  const config = useMemo(() => {
+    if (!storeConfig) return null;
+    let c = storeConfig;
+    for (const [name, v] of Object.entries(mixerOver)) c = setMixerChannelCounts(c, name, v.in, v.out);
+    return c;
+  }, [storeConfig, mixerOver]);
+
+  // grafo <- config (all'avvio e quando la struttura cambia da fuori: annulla, config ricaricata)
+  useEffect(() => {
+    if (!storeConfig) return;
+    const sig = configStructureSig(storeConfig);
+    if (sig === lastSig.current) return;
+    lastSig.current = sig;
+    const next = graphFromConfig(storeConfig);
+    appliedSig.current = compiledStructureSig(compileGraph(next, storeConfig));
+    setMixerOver({});
+    setGraph(next);
+    setPositions(resolveLayout(next, storeConfig, { ...savedLayout.current, ...positionsRef.current }));
+  }, [storeConfig]);
+
+  // posizioni salvate dal server
+  useEffect(() => {
+    savedLayout.current = null;
+    if (!layoutName) return;
+    let alive = true;
+    layoutApi.get(layoutName).then(
+      (saved) => {
+        if (!alive || !saved) return;
+        savedLayout.current = saved;
+        const c = useStudio.getState().config;
+        setGraph((g) => {
+          if (g && c) setPositions(resolveLayout(g, c, saved));
+          return g;
+        });
+        fitted.current = false;
+      },
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [layoutName]);
+
+  const scheduleSave = (next: Layout) => {
+    if (!layoutName) return;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => void layoutApi.save(layoutName, next).catch(() => undefined), 600);
+  };
+  useEffect(
+    () => () => {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+    },
+    [],
+  );
+
+  const auto = useMemo(() => (graph && config ? autoLayout(graph, config) : {}), [graph, config]);
+  const compiled = useMemo(() => (graph && config ? compileGraph(graph, config) : null), [graph, config]);
+  const pos = (id: string): Point => positions[id] ?? auto[id] ?? { x: 0, y: 0 };
+  const place = (id: string, at: Point) => {
+    const next = { ...positionsRef.current, [id]: at };
+    positionsRef.current = next;
+    setPositions(next);
+    scheduleSave(next);
+  };
+
+  const cableErrors = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const e of compiled?.errors ?? []) if (e.cableId && !map.has(e.cableId)) map.set(e.cableId, e.message);
+    return map;
+  }, [compiled]);
+  const nodeErrors = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const e of compiled?.errors ?? []) if (e.nodeId) map.set(e.nodeId, [...(map.get(e.nodeId) ?? []), e.message]);
+    return map;
+  }, [compiled]);
+
+  /**
+   * Applica una modifica del grafo: la config cambia solo se il grafo è valido e
+   * la struttura compilata è diversa da quella già applicata (spostare i nodi non
+   * invia nulla). `always` è per le sole definizioni (nuovo blocco, rinomina),
+   * che non toccano il modo in cui i canali sono collegati.
+   */
+  const commit = (nextGraph: Graph, nextConfig: CamillaConfig, always = false) => {
+    const current = useStudio.getState().config;
+    if (!current) return;
+    const result = compileGraph(nextGraph, nextConfig);
+    let target = nextConfig;
+    if (result.ok) {
+      const sig = compiledStructureSig(result);
+      if (sig !== appliedSig.current) target = applyCompiled(nextConfig, result);
+      appliedSig.current = sig;
+    }
+    setGraph(nextGraph);
+    const applies = result.ok || always;
+    if (applies && target !== current) {
+      // le definizioni non portano con sé conteggi dei mixer ancora incompleti
+      const final = result.ok ? target : { ...target, mixers: current.mixers };
+      lastSig.current = configStructureSig(final);
+      setMixerOver(result.ok ? {} : mixerOver);
+      applyStructural(final);
+    } else if (!applies) {
+      const over: Record<string, { in: number; out: number }> = {};
+      for (const [name, m] of Object.entries(nextConfig.mixers ?? {})) {
+        const base = current.mixers?.[name]?.channels;
+        if (base && (base.in !== m.channels.in || base.out !== m.channels.out)) over[name] = m.channels;
+      }
+      setMixerOver(over);
+    }
+  };
+
+  const remap = (idMap: Record<string, string>) => {
+    const next: Layout = {};
+    for (const [id, p] of Object.entries(positionsRef.current)) next[idMap[id] ?? id] = p;
+    positionsRef.current = next;
+    setPositions(next);
+    scheduleSave(next);
+  };
+
+  const bounds = () => (graph && config ? graphBounds(graph, config, { ...auto, ...positions }) : { x: 0, y: 0, w: 400, h: 300 });
 
   const fit = () => {
     const el = stage.current;
     if (!el || !graph) return;
+    const b = bounds();
     const w = el.clientWidth;
     const h = el.clientHeight;
-    const k = Math.min(MAX_K, Math.max(MIN_K, Math.min(w / (graph.width + MARGIN * 2), h / (graph.height + MARGIN * 2), 1.2)));
-    setView({ k, x: (w - graph.width * k) / 2, y: Math.max(12, (h - graph.height * k) / 2) });
+    const k = Math.min(1.2, Math.max(MIN_K, Math.min(w / (b.w + MARGIN * 2), h / (b.h + MARGIN * 2))));
+    setView({ k, x: (w - b.w * k) / 2 - b.x * k, y: (h - b.h * k) / 2 - b.y * k });
   };
 
   useLayoutEffect(() => {
-    if (!list && graph && !fitted.current && stage.current) {
+    if (!list && graph && !fitted.current && stage.current && stage.current.clientWidth > 0) {
       fitted.current = true;
       fit();
     }
@@ -284,11 +608,21 @@ export function PipelineGraphView() {
     if (list) fitted.current = false;
   }, [list]);
 
+  const rearrange = () => {
+    if (!graph || !config) return;
+    const next = autoLayout(graph, config);
+    positionsRef.current = next;
+    setPositions(next);
+    scheduleSave(next);
+    fitted.current = false;
+  };
+
   // zoom con la rotella, attorno al puntatore (listener non passivo)
   useEffect(() => {
     const el = stage.current;
     if (!el || list) return;
     const onWheel = (e: WheelEvent) => {
+      if ((e.target as Element).closest("[data-ui]")) return;
       e.preventDefault();
       const rect = el.getBoundingClientRect();
       const v = viewRef.current;
@@ -301,14 +635,29 @@ export function PipelineGraphView() {
     return () => el.removeEventListener("wheel", onWheel);
   });
 
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+  const deleteSelectedCable = useRef<() => void>(() => undefined);
+  deleteSelectedCable.current = () => {
+    const sel = selectionRef.current;
+    if (!graph || !config || sel?.type !== "cable") return;
+    commit(removeCable(graph, sel.id), config);
+    setSelection(null);
+  };
+
   // scorciatoie da tastiera
   useEffect(() => {
     if (list) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
-      if (e.key === "Escape") setSelection(null);
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+      if (e.key === "Escape") {
+        setSelection(null);
+        setPalette(null);
+      } else if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        deleteSelectedCable.current();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) redo();
         else undo();
@@ -341,41 +690,133 @@ export function PipelineGraphView() {
     );
   }
 
-  if (!config || !graph) {
+  if (!storeConfig || !config || !graph || !compiled) {
     return <p className="ch-nodata">Nessuna configurazione: collegati a CamillaDSP per vedere la pipeline.</p>;
   }
 
-  const toCanvas = (cx: number, cy: number) => {
+  const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
+  const portAt = (ref: PortRef, side: "in" | "out"): Point => {
+    const n = nodeById.get(ref.node);
+    return n ? portPoint(n, config, pos(n.id), side, ref.port) : { x: 0, y: 0 };
+  };
+  const labelOf = (n: GraphNode) => (n.kind === "input" ? capture[n.channel ?? 0] : playback[n.channel ?? 0]);
+
+  const toCanvas = (cx: number, cy: number): Point => {
     const rect = stage.current!.getBoundingClientRect();
     return { x: (cx - rect.left - view.x) / view.k, y: (cy - rect.top - view.y) / view.k };
   };
 
-  const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
+  const ctx: Ctx = { graph, config, capture, playback, commit, remap, place, pos, select: setSelection, toast: setToast };
+
   const selNode = selection?.type === "node" ? nodeById.get(selection.id) : undefined;
   const selCable = selection?.type === "cable" ? graph.cables.find((c) => c.id === selection.id) : undefined;
-  const firstMixer = graph.nodes.find((n) => n.kind === "mixer");
+
+  // ---- creazione di blocchi ----
+  const createBlock = (entry: PaletteEntry, at: Point) => {
+    let cfg = config;
+    let g = graph;
+    let node: GraphNode;
+    const spec = entry.create;
+    if (spec.target === "mixer") {
+      const n = cfg.devices.playback.channels;
+      const added = addMixer(cfg, n, n);
+      cfg = added.config;
+      const free = freeMixer(g, added.name);
+      g = free.graph;
+      node = free.node;
+    } else {
+      const name = uniqueName({ ...cfg.filters, ...cfg.processors }, entry.baseName);
+      const parameters = structuredClone(spec.parameters);
+      if (spec.target === "filter") {
+        cfg = { ...cfg, filters: { ...cfg.filters, [name]: { type: spec.type, description: null, parameters } as Filter } };
+        const free = freeBlock(g, { filter: name });
+        g = free.graph;
+        node = free.node;
+      } else {
+        if ("channels" in parameters) parameters.channels = cfg.devices.playback.channels;
+        cfg = { ...cfg, processors: { ...cfg.processors, [name]: { type: spec.type, description: null, parameters } } };
+        const free = freeBlock(g, { processor: name });
+        g = free.graph;
+        node = free.node;
+      }
+    }
+    const size = nodeSize(node, cfg);
+    place(node.id, { x: at.x - size.w / 2, y: at.y - size.h / 2 });
+    commit(g, cfg, true);
+    setSelection({ type: "node", id: node.id });
+    setPalette(null);
+  };
+
+  const openPalette = (clientX: number, clientY: number) => {
+    const rect = stage.current!.getBoundingClientRect();
+    const sx = Math.min(Math.max(8, clientX - rect.left), Math.max(8, rect.width - 260));
+    const sy = Math.min(Math.max(8, clientY - rect.top), Math.max(8, rect.height - 380));
+    setPalette({ sx, sy, at: toCanvas(clientX, clientY) });
+  };
+
+  const openPaletteFromButton = () => {
+    const rect = stage.current!.getBoundingClientRect();
+    openPalette(rect.left + 24, rect.top + 24);
+    setPalette((p) => (p ? { ...p, at: toCanvas(rect.left + rect.width / 2 - 120, rect.top + rect.height / 2) } : p));
+  };
+
+  // ---- interazioni del puntatore ----
+  const dropTarget = (e: { clientX: number; clientY: number }, want: "in" | "out", exclude: string): PortRef | null => {
+    const els = document.elementsFromPoint(e.clientX, e.clientY);
+    for (const el of els) {
+      const port = (el as HTMLElement).closest?.<HTMLElement>("[data-port]");
+      if (port && port.dataset.side === want && port.dataset.node !== exclude) {
+        return { node: port.dataset.node!, port: Number(port.dataset.index) };
+      }
+    }
+    for (const el of els) {
+      const nodeEl = (el as HTMLElement).closest?.<HTMLElement>("[data-node]");
+      const n = nodeEl ? nodeById.get(nodeEl.dataset.node!) : undefined;
+      if (!n || n.id === exclude) continue;
+      const counts = portCounts(n, config);
+      if (want === "in" && counts.inputs === 1) return { node: n.id, port: 0 };
+      if (want === "out" && counts.outputs === 1) return { node: n.id, port: 0 };
+    }
+    return null;
+  };
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     const t = e.target as Element;
     if (t.closest("[data-ui]")) return;
-    setAddMenu(null);
-    const inPort = t.closest<HTMLElement>("[data-in-port]");
-    const nodeEl = t.closest<HTMLElement>("[data-node]");
-    const cableEl = t.closest<SVGElement>("[data-cable]");
+    setPalette(null);
     stage.current!.setPointerCapture(e.pointerId);
-    if (inPort && firstMixer) {
-      const channel = Number(inPort.dataset.inPort);
-      const p = toCanvas(e.clientX, e.clientY);
-      const port = firstMixer.inPorts![channel];
-      gesture.current = { kind: "wire", channel, mixer: firstMixer.mixerName! };
-      setWire({ from: { x: port.x, y: port.y }, x: p.x, y: p.y });
+    const p = toCanvas(e.clientX, e.clientY);
+    const portEl = t.closest<HTMLElement>("[data-port]");
+    if (portEl) {
+      const side = portEl.dataset.side as "in" | "out";
+      const from: PortRef = { node: portEl.dataset.node!, port: Number(portEl.dataset.index) };
+      gesture.current = { kind: "wire", from, side };
+      setWire({ anchor: portAt(from, side), x: p.x, y: p.y, reverse: side === "in" });
       return;
     }
+    const handle = t.closest<SVGElement>("[data-cable-end]");
+    if (handle) {
+      const cable = graph.cables.find((c) => c.id === handle.dataset.cable);
+      if (cable) {
+        const end = handle.dataset.cableEnd as "from" | "to";
+        gesture.current = { kind: "reconnect", cableId: cable.id, end };
+        setWire({ anchor: end === "to" ? portAt(cable.from, "out") : portAt(cable.to, "in"), x: p.x, y: p.y, reverse: end === "from" });
+        return;
+      }
+    }
+    const nodeEl = t.closest<HTMLElement>("[data-node]");
     const node = nodeEl ? nodeById.get(nodeEl.dataset.node!) : undefined;
-    if (node?.kind === "block") {
-      gesture.current = { kind: "node", id: node.id, sx: e.clientX, sy: e.clientY, moved: false };
+    if (node) {
+      gesture.current = { kind: "node", id: node.id, sx: e.clientX, sy: e.clientY, orig: pos(node.id), moved: false, alt: e.altKey };
       return;
+    }
+    const cableEl = t.closest<SVGElement>("[data-cable]");
+    const mixEl = t.closest<SVGElement>("[data-mix]");
+    let clickMix: Selection | null = null;
+    if (mixEl) {
+      const [mixer, dest, channel] = mixEl.dataset.mix!.split("|");
+      clickMix = { type: "mix", mixer, dest: Number(dest), channel: Number(channel) };
     }
     gesture.current = {
       kind: "pan",
@@ -384,22 +825,43 @@ export function PipelineGraphView() {
       ox: view.x,
       oy: view.y,
       moved: false,
-      clickNode: node?.id ?? null,
+      clickNode: null,
       clickCable: cableEl?.dataset.cable ?? null,
+      clickMix,
     };
   };
 
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     const g = gesture.current;
     if (!g) return;
-    if (g.kind === "wire") {
+    if (g.kind === "wire" || g.kind === "reconnect") {
       const p = toCanvas(e.clientX, e.clientY);
       setWire((w) => (w ? { ...w, x: p.x, y: p.y } : w));
     } else if (g.kind === "node") {
-      const dx = (e.clientX - g.sx) / view.k;
       if (!g.moved && Math.abs(e.clientX - g.sx) + Math.abs(e.clientY - g.sy) < 5) return;
+      const node = nodeById.get(g.id);
+      if (!g.moved && g.alt && node?.kind === "block" && !isFree(graph, g.id)) {
+        // Alt: il blocco esce dalla catena e i vicini si ricollegano
+        commit(liftBlock(graph, g.id), config);
+      }
       g.moved = true;
-      setNodeDrag({ id: g.id, dx });
+      const at = { x: g.orig.x + (e.clientX - g.sx) / view.k, y: g.orig.y + (e.clientY - g.sy) / view.k };
+      const next = { ...positionsRef.current, [g.id]: at };
+      positionsRef.current = next;
+      setPositions(next);
+      if (node?.kind === "block" && isFree(graph, g.id)) {
+        const size = nodeSize(node, config);
+        const centre = { x: at.x + size.w / 2, y: at.y + size.h / 2 };
+        let best: { id: string; d: number } | null = null;
+        for (const c of graph.cables) {
+          if (c.from.node === g.id || c.to.node === g.id) continue;
+          const d = distanceToCable(portAt(c.from, "out"), portAt(c.to, "in"), centre);
+          if (d < 26 && (!best || d < best.d)) best = { id: c.id, d };
+        }
+        setDropCable(best?.id ?? null);
+      } else if (dropCable) {
+        setDropCable(null);
+      }
     } else {
       const dx = e.clientX - g.sx;
       const dy = e.clientY - g.sy;
@@ -413,54 +875,93 @@ export function PipelineGraphView() {
     const g = gesture.current;
     gesture.current = null;
     setWire(null);
-    setNodeDrag(null);
+    const cable = dropCable;
+    setDropCable(null);
     if (!g) return;
     if (g.kind === "wire") {
-      const target = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-out-port]");
+      const target = dropTarget(e, g.side === "out" ? "in" : "out", g.from.node);
       if (!target) return;
-      const dest = Number(target.dataset.outPort);
-      const next = connectMixer(config, g.mixer, dest, g.channel);
-      if (next !== config) {
-        applyStructural(next);
-        setSelection({ type: "cable", id: `mix:${firstMixer!.mixerStep}:${dest}:${g.channel}` });
+      const from = g.side === "out" ? g.from : target;
+      const to = g.side === "out" ? target : g.from;
+      const r = connectPorts(graph, config, from, to);
+      if (r.ok) {
+        commit(r.graph, config);
+        setSelection({ type: "cable", id: r.added[0].id });
       } else {
-        setSelection({ type: "cable", id: `mix:${firstMixer!.mixerStep}:${dest}:${g.channel}` });
+        setToast(r.reason);
+      }
+    } else if (g.kind === "reconnect") {
+      const target = dropTarget(e, g.end === "to" ? "in" : "out", g.end === "to" ? (graph.cables.find((c) => c.id === g.cableId)?.from.node ?? "") : (graph.cables.find((c) => c.id === g.cableId)?.to.node ?? ""));
+      if (!target) return;
+      const r = moveCableEnd(graph, config, g.cableId, g.end, target);
+      if (r.ok) {
+        commit(r.graph, config);
+        setSelection({ type: "cable", id: r.added[0].id });
+      } else {
+        setToast(r.reason);
       }
     } else if (g.kind === "node") {
-      const node = nodeById.get(g.id);
-      if (!node) return;
       if (!g.moved) {
-        setSelection({ type: "node", id: node.id });
+        setSelection({ type: "node", id: g.id });
         return;
       }
-      const dx = (e.clientX - g.sx) / view.k;
-      const centre = node.x + node.w / 2 + dx;
-      const blocks = graph.nodes.filter((n) => n.kind === "block" && n.lane === node.lane);
-      const to = blocks.filter((n) => n.id !== node.id && n.x + n.w / 2 < centre).length;
-      if (to === node.index) return;
-      const result = planMove(config, node.lane!, node.index, to, labels);
-      if (result.ok) applyStructural(result.config);
-      else setToast(result.reason);
+      scheduleSave(positionsRef.current);
+      // un blocco libero lasciato su un cavo ci si inserisce
+      const lifted = nodeById.get(g.id);
+      if (cable && lifted?.kind === "block") {
+        const next = insertOnCable(graph, g.id, cable);
+        if (next) commit(next, config);
+      }
     } else if (!g.moved) {
-      if (g.clickNode) setSelection({ type: "node", id: g.clickNode });
+      if (g.clickMix) setSelection(g.clickMix);
       else if (g.clickCable) setSelection({ type: "cable", id: g.clickCable });
       else setSelection(null);
     }
   };
 
-  const showHint = (node: GNode) => {
-    if (node.kind !== "block") return;
-    const reason = moveBlockedReason(config, node.lane!, node.index, labels);
-    setHint(reason ? { id: node.id, text: reason } : null);
+  const onContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
+    const t = e.target as Element;
+    if (t.closest("[data-ui]")) return;
+    e.preventDefault();
+    const cableEl = t.closest<SVGElement>("[data-cable]");
+    if (cableEl) {
+      commit(removeCable(graph, cableEl.dataset.cable!), config);
+      setSelection(null);
+      return;
+    }
+    if (t.closest("[data-node]")) return;
+    openPalette(e.clientX, e.clientY);
   };
 
-  const addAndClose = (channel: number, kind: NewBlockKind) => {
-    applyStructural(addBlock(config, channel, kind).config);
-    setAddMenu(null);
-  };
+  // ---- rendering ----
+  const meta = effectiveMeta(storeConfig, metaDraft);
+  const errors = compiled.errors;
+  const status = compiled.ok
+    ? "Grafo valido · applicato"
+    : `Da completare: ${errors[0]?.message ?? "il grafo non è valido"}${errors.length > 1 ? ` (+${errors.length - 1})` : ""}`;
 
-  const svgW = graph.width + MARGIN * 2;
-  const svgH = graph.height + MARGIN * 2;
+  const cableColor = (c: Cable) => (cableErrors.has(c.id) ? RED : nodeColor(c.channel));
+  const wireEnds = wire ? (wire.reverse ? { a: { x: wire.x, y: wire.y }, b: wire.anchor } : { a: wire.anchor, b: { x: wire.x, y: wire.y } }) : null;
+
+  const mixerLines = graph.nodes.flatMap((n) => {
+    if (n.kind !== "mixer") return [];
+    const mixer = config.mixers?.[n.mixer ?? ""];
+    if (!mixer) return [];
+    return mixer.mapping.flatMap((m) =>
+      m.sources
+        .filter((s) => s.channel < mixer.channels.in && m.dest < mixer.channels.out)
+        .map((s) => ({
+          key: `${n.mixer}|${m.dest}|${s.channel}`,
+          node: n,
+          from: portPoint(n, config, pos(n.id), "in", s.channel),
+          to: portPoint(n, config, pos(n.id), "out", m.dest),
+          source: s,
+          dest: m.dest,
+          muted: s.mute === true || m.mute === true,
+        })),
+    );
+  });
+  const selMix = selection?.type === "mix" ? mixerLines.find((l) => l.key === `${selection.mixer}|${selection.dest}|${selection.channel}`) : undefined;
 
   return (
     <div className="gr-view">
@@ -471,17 +972,32 @@ export function PipelineGraphView() {
         <button type="button" className="ghost-button" disabled={future === 0} onClick={redo} title="Ripristina (Ctrl+Y)">
           ↷
         </button>
+        <button type="button" className="ghost-button cfg-primary" onClick={openPaletteFromButton}>
+          + Blocco
+        </button>
         <button type="button" className="ghost-button" onClick={fit}>
           Adatta alla finestra
         </button>
+        <button type="button" className="ghost-button" onClick={rearrange}>
+          Disposizione automatica
+        </button>
+        <label className="gr-meta">
+          <span>Titolo</span>
+          <input className="eq-input" value={meta.title ?? ""} onChange={(e) => setMetaDraft({ title: e.target.value })} />
+        </label>
+        <label className="gr-meta">
+          <span>Descrizione</span>
+          <input className="eq-input" value={meta.description ?? ""} onChange={(e) => setMetaDraft({ description: e.target.value })} />
+        </label>
         <span className="gr-spacer" />
         <button type="button" className="ghost-button" aria-pressed="false" onClick={() => setList(true)}>
           Vista elenco
         </button>
       </div>
-      <div className="gr-banner" role="note">
-        Aggiungere, spostare o eliminare blocchi e cavi ricarica la pipeline e può causare un breve click; i valori di guadagno e
-        ritardo si applicano invece al volo.
+      <div className="gr-status" data-ok={compiled.ok} role="status" title={errors.map((x) => x.message).join("\n")}>
+        <i aria-hidden="true" />
+        <span>{status}</span>
+        {compiled.ok && <small>I blocchi senza cavi restano nella config ma non elaborano il suono. Trascina da una porta all'altra per collegare.</small>}
       </div>
       {error && (
         <div className="eq-banner" role="alert">
@@ -498,141 +1014,123 @@ export function PipelineGraphView() {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onContextMenu={onContextMenu}
       >
         <div className="gr-canvas" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
-          <svg className="gr-cables" width={svgW} height={svgH} style={{ left: -MARGIN, top: -MARGIN }} aria-hidden="true">
-            <g transform={`translate(${MARGIN} ${MARGIN})`}>
-              {graph.cables.map((c) => {
-                const d = cablePath(c.from, c.to);
-                const mid = cableMid(c.from, c.to);
-                const selected = selection?.type === "cable" && selection.id === c.id;
-                return (
-                  <g key={c.id} className="gr-cg" data-kind={c.kind} data-selected={selected} data-muted={c.muted}>
-                    <path className="gr-cable" d={d} stroke={c.color} />
-                    {c.kind === "mixer" && <path className="gr-cable-hit" d={d} data-cable={c.id} />}
-                    {c.label && (
-                      <text className="gr-cable-label" x={mid.x} y={mid.y - 5} textAnchor="middle">
-                        {c.label}
-                      </text>
-                    )}
-                  </g>
-                );
-              })}
-              {wire && <path className="gr-cable gr-wire" d={cablePath(wire.from, { x: wire.x, y: wire.y })} />}
-            </g>
+          <svg className="gr-cables" aria-hidden="true">
+            {mixerLines.map((l) => {
+              const sel = selection?.type === "mix" && `${selection.mixer}|${selection.dest}|${selection.channel}` === l.key;
+              const db = gainDb(l.source);
+              const mid = cableMid(l.from, l.to);
+              return (
+                <g key={l.key} className="gr-cg" data-kind="mixer" data-selected={sel} data-muted={l.muted}>
+                  <path className="gr-cable" d={cablePath(l.from, l.to)} stroke={nodeColor(l.dest)} />
+                  <path className="gr-cable-hit" d={cablePath(l.from, l.to)} data-mix={l.key} />
+                  {(sel || Math.abs(db) > 0.05 || l.source.inverted) && (
+                    <text className="gr-cable-label" x={mid.x} y={mid.y - 4} textAnchor="middle">
+                      {l.source.inverted ? "Ø " : ""}
+                      {Number.isFinite(db) ? formatSignedDb(db) : "−∞ dB"}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+            {graph.cables.map((c) => {
+              if (!nodeById.has(c.from.node) || !nodeById.has(c.to.node)) return null;
+              const a = portAt(c.from, "out");
+              const b = portAt(c.to, "in");
+              const d = cablePath(a, b);
+              const selected = selection?.type === "cable" && selection.id === c.id;
+              const err = cableErrors.get(c.id);
+              return (
+                <g key={c.id} className="gr-cg" data-kind="patch" data-selected={selected} data-error={err !== undefined} data-drop={dropCable === c.id}>
+                  <path className="gr-cable" d={d} stroke={cableColor(c)} />
+                  <path className="gr-cable-hit" d={d} data-cable={c.id}>
+                    <title>{err ?? `Canale ${c.channel + 1}`}</title>
+                  </path>
+                </g>
+              );
+            })}
+            {selCable && nodeById.has(selCable.from.node) && nodeById.has(selCable.to.node) && (
+              <g>
+                <circle className="gr-handle" cx={portAt(selCable.from, "out").x} cy={portAt(selCable.from, "out").y} r={7} data-cable={selCable.id} data-cable-end="from" />
+                <circle className="gr-handle" cx={portAt(selCable.to, "in").x} cy={portAt(selCable.to, "in").y} r={7} data-cable={selCable.id} data-cable-end="to" />
+              </g>
+            )}
+            {wireEnds && <path className="gr-cable gr-wire" d={cablePath(wireEnds.a, wireEnds.b)} />}
           </svg>
 
           {graph.nodes.map((n) => {
+            const at = pos(n.id);
+            const size = nodeSize(n, config);
             const selected = selection?.type === "node" && selection.id === n.id;
-            const dragging = nodeDrag?.id === n.id;
-            const style: CSSProperties = {
-              left: n.x,
-              top: n.y,
-              width: n.w,
-              height: n.h,
-              borderColor: n.color,
-              transform: dragging ? `translateX(${nodeDrag!.dx}px)` : undefined,
-              zIndex: dragging ? 5 : undefined,
-            };
-            if (n.kind === "junction") {
-              return <div key={n.id} className="gr-junction" style={style} title={n.title} data-node={n.id} />;
-            }
+            const free = n.kind !== "input" && n.kind !== "output" && isFree(graph, n.id);
+            const errs = nodeErrors.get(n.id);
+            const style: CSSProperties = { left: at.x, top: at.y, width: size.w, height: size.h };
+            const counts = portCounts(n, config);
+            const def = n.kind === "block" ? definitionOf(config, n) : null;
             return (
               <div
                 key={n.id}
                 className="gr-node"
                 data-kind={n.kind}
                 data-selected={selected}
-                data-bypassed={n.bypassed}
-                data-dragging={dragging}
-                data-block={n.blockKind ?? undefined}
+                data-bypassed={n.bypassed === true}
+                data-free={free}
+                data-error={errs !== undefined}
                 data-node={n.id}
                 style={style}
-                title={n.kind === "mixer" ? undefined : n.title}
-                onPointerEnter={() => showHint(n)}
-                onPointerLeave={() => setHint(null)}
+                title={errs?.join("\n")}
               >
-                {n.kind === "mixer" ? (
+                {n.kind === "mixer" && <span className="gr-node-title">Mixer · {n.mixer}</span>}
+                {n.kind === "mixer" && free && <span className="gr-free-tag">non collegato</span>}
+                {n.kind === "block" && (
                   <>
-                    <span className="gr-node-title">Mixer · {n.label}</span>
-                    {n.inPorts!.map((p) => (
-                      <i key={`i${p.channel}`} className="gr-port gr-port-in" style={{ left: 0, top: p.y - n.y }} />
-                    ))}
-                    {n.outPorts!.map((p) => (
-                      <i
-                        key={`o${p.channel}`}
-                        className="gr-port gr-port-out gr-port-drop"
-                        data-out-port={p.channel}
-                        style={{ left: n.w, top: p.y - n.y }}
-                      />
-                    ))}
-                  </>
-                ) : (
-                  <>
-                    <span className="gr-node-label">{n.label}</span>
-                    {n.detail && <span className="gr-node-detail">{n.detail}</span>}
-                    {n.kind !== "input" && <i className="gr-port gr-port-in" style={{ top: n.h / 2 }} />}
-                    {n.kind === "input" ? (
-                      <i
-                        className="gr-port gr-port-out gr-port-drag"
-                        data-in-port={n.channel}
-                        style={{ top: n.h / 2 }}
-                        title="Trascina su un'uscita del mixer per collegarla"
-                      />
-                    ) : (
-                      n.kind !== "output" && <i className="gr-port gr-port-out" style={{ top: n.h / 2 }} />
-                    )}
-                    {n.shared && (
-                      <span
-                        className="gr-link-badge"
-                        style={{ background: n.sharedColor ?? undefined }}
-                        title={`Condiviso con ${n.sharedWith.map((o) => playback[o] ?? `Out ${o + 1}`).join(", ")}`}
-                      >
-                        ⛓
-                      </span>
-                    )}
+                    <span className="gr-glyph">
+                      <Glyph name={def ? glyphFor(def.type, def.parameters) : "generic"} size={20} />
+                    </span>
+                    <span className="gr-node-text">
+                      <span className="gr-node-label">{blockTitle(n)}</span>
+                      <span className="gr-node-detail">{free ? "non collegato" : blockDetail(config, n)}</span>
+                    </span>
                   </>
                 )}
+                {(n.kind === "input" || n.kind === "output") && <span className="gr-node-label">{labelOf(n)}</span>}
+                {Array.from({ length: counts.inputs }, (_, i) => {
+                  const p = portPoint(n, config, at, "in", i);
+                  return (
+                    <i key={`i${i}`} className="gr-port gr-port-in" data-port data-side="in" data-node={n.id} data-index={i} style={{ left: 0, top: p.y - at.y }}>
+                      {n.kind === "mixer" && <b>{i + 1}</b>}
+                    </i>
+                  );
+                })}
+                {Array.from({ length: counts.outputs }, (_, i) => {
+                  const p = portPoint(n, config, at, "out", i);
+                  return (
+                    <i key={`o${i}`} className="gr-port gr-port-out" data-port data-side="out" data-node={n.id} data-index={i} style={{ left: size.w, top: p.y - at.y }}>
+                      {n.kind === "mixer" && <b>{i + 1}</b>}
+                    </i>
+                  );
+                })}
               </div>
             );
           })}
 
-          {hint && nodeById.get(hint.id) && (
-            <div className="gr-tip" style={{ left: nodeById.get(hint.id)!.x, top: nodeById.get(hint.id)!.y - 8 }}>
-              {hint.text}
+          {selMix && <MixCableEditor sel={selection as Extract<Selection, { type: "mix" }>} at={cableMid(selMix.from, selMix.to)} config={config} onClose={() => setSelection(null)} />}
+          {selCable && nodeById.has(selCable.from.node) && nodeById.has(selCable.to.node) && (
+            <div className="gr-cable-editor" data-ui style={{ left: cableMid(portAt(selCable.from, "out"), portAt(selCable.to, "in")).x, top: cableMid(portAt(selCable.from, "out"), portAt(selCable.to, "in")).y + 12 }}>
+              <span className="gr-cable-info">
+                Canale {selCable.channel + 1}
+                {cableErrors.get(selCable.id) ? ` · ${cableErrors.get(selCable.id)}` : ""}
+              </span>
+              <button type="button" className="ghost-button danger" onClick={deleteSelectedCable.current}>
+                Stacca (Canc)
+              </button>
             </div>
           )}
-
-          {graph.addButtons.map((b) => (
-            <div key={b.channel} className="gr-add" data-ui style={{ left: b.x, top: b.y }}>
-              <button
-                type="button"
-                className="gr-add-btn"
-                aria-label={`Aggiungi un blocco a ${playback[b.channel] ?? `Out ${b.channel + 1}`}`}
-                title="Aggiungi un blocco"
-                onClick={() => setAddMenu(addMenu === b.channel ? null : b.channel)}
-              >
-                +
-              </button>
-              {addMenu === b.channel && (
-                <div className="gr-add-menu" role="menu">
-                  <button type="button" role="menuitem" onClick={() => addAndClose(b.channel, "gain")}>
-                    Gain
-                  </button>
-                  <button type="button" role="menuitem" onClick={() => addAndClose(b.channel, "delay")}>
-                    Delay
-                  </button>
-                  <button type="button" role="menuitem" onClick={() => addAndClose(b.channel, "eq")}>
-                    EQ (campana)
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
-
-          {selCable && <CableEditor cable={selCable} onClose={() => setSelection(null)} />}
         </div>
 
+        {palette && <BlockPalette x={palette.sx} y={palette.sy} onPick={(entry) => createBlock(entry, palette.at)} onClose={() => setPalette(null)} />}
         {toast && (
           <div className="gr-toast" role="alert" data-ui>
             <span>{toast}</span>
@@ -641,7 +1139,7 @@ export function PipelineGraphView() {
             </button>
           </div>
         )}
-        {selNode && <NodePanel node={selNode} playback={playback} onClose={() => setSelection(null)} />}
+        {selNode && <NodePanel node={selNode} ctx={ctx} onClose={() => setSelection(null)} />}
       </div>
     </div>
   );
