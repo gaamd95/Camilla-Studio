@@ -15,6 +15,7 @@ import { applyStructural, clearError, redo, undo, useEq } from "../state/eq.ts";
 import { useChannelLabels } from "../state/labels.ts";
 import { useStudio } from "../state/store.ts";
 import type { CamillaConfig, Mixer } from "../types/camilla.ts";
+import { MixerCables } from "./MixerCables.tsx";
 import "./mixer.css";
 
 const COARSE = 0.2;
@@ -138,7 +139,17 @@ function Inspector({ config, name, cell, label, liveDb, onPreview, onSet, onClos
   );
 }
 
-function MixerMatrix({ name, mixer, config }: { name: string; mixer: Mixer; config: CamillaConfig }) {
+type ViewMode = "cavi" | "tabella";
+const MODE_KEY = "camilla-studio.mixer-view";
+function loadMode(): ViewMode {
+  try {
+    return localStorage.getItem(MODE_KEY) === "tabella" ? "tabella" : "cavi";
+  } catch {
+    return "cavi";
+  }
+}
+
+function MixerMatrix({ name, mixer, config, mode }: { name: string; mixer: Mixer; config: CamillaConfig; mode: ViewMode }) {
   const captureLabels = useChannelLabels("capture");
   const playbackLabels = useChannelLabels("playback");
   const mixerNames = (config.pipeline ?? []).flatMap((s) => (s.type === "Mixer" ? [s.name] : []));
@@ -278,15 +289,35 @@ function MixerMatrix({ name, mixer, config }: { name: string; mixer: Mixer; conf
 
   return (
     <div className="mx-layout">
-      <div className="mx-scroll">
+      <div className="mx-scroll" ref={gridRef} tabIndex={0} onKeyDown={onKeyDown}>
+        {mode === "cavi" ? (
+          <MixerCables
+            mixer={mixer}
+            inLabel={inLabel}
+            outLabel={outLabel}
+            selKey={selKey}
+            preview={preview}
+            onSelect={(dest, channel) => {
+              setSel({ dest, channel });
+              gridRef.current?.focus({ preventScroll: true });
+            }}
+            onConnect={(dest, channel) => {
+              setSel({ dest, channel });
+              send(toggleMixerSource(config, name, dest, channel));
+            }}
+            onDisconnect={(dest, channel) => {
+              setSel(null);
+              send(toggleMixerSource(config, name, dest, channel));
+            }}
+            onReset={(dest, channel) => sendGain(dest, channel, 0)}
+            onToggleDestMute={(dest, mute) => send(setMixerDestMute(config, name, dest, mute))}
+          />
+        ) : (
         <div
-          ref={gridRef}
           className="mx-matrix"
-          tabIndex={0}
           role="grid"
           aria-label={`Matrice del mixer ${name}`}
           style={{ gridTemplateColumns: `minmax(56px, auto) repeat(${ins.length}, var(--mx-col)) 34px` }}
-          onKeyDown={onKeyDown}
         >
           <div />
           {ins.map((i) => (
@@ -346,6 +377,7 @@ function MixerMatrix({ name, mixer, config }: { name: string; mixer: Mixer; conf
             );
           })}
         </div>
+        )}
       </div>
       {sel && selCell?.connected && (
         <Inspector
@@ -370,6 +402,15 @@ export function MixerView() {
   const error = useEq((s) => s.error);
   const names = useMemo(() => Object.keys(config?.mixers ?? {}), [config?.mixers]);
   const [selected, setSelected] = useState<string | null>(null);
+  const [mode, setModeState] = useState<ViewMode>(loadMode);
+  const setMode = (m: ViewMode) => {
+    setModeState(m);
+    try {
+      localStorage.setItem(MODE_KEY, m);
+    } catch {
+      /* ignorato */
+    }
+  };
   const name = selected && names.includes(selected) ? selected : (names[0] ?? null);
 
   useEffect(() => {
@@ -404,6 +445,13 @@ export function MixerView() {
     <div className="mixer-view">
       <section className="panel mx-panel">
         <header className="eq-toolbar">
+          <div className="mx-seg" role="tablist" aria-label="Vista">
+            {(["cavi", "tabella"] as const).map((m) => (
+              <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => setMode(m)}>
+                {m === "cavi" ? "Cavi" : "Tabella"}
+              </button>
+            ))}
+          </div>
           {names.length > 1 && (
             <div className="chips" role="tablist" aria-label="Mixer">
               {names.map((n) => (
@@ -448,13 +496,14 @@ export function MixerView() {
           </div>
         )}
         {name && mixer ? (
-          <MixerMatrix name={name} mixer={mixer} config={config} />
+          <MixerMatrix name={name} mixer={mixer} config={config} mode={mode} />
         ) : (
           <p className="eq-hint">La config non contiene mixer.</p>
         )}
         <p className="eq-hint mx-hint">
-          Clic su un punto vuoto: collega a 0 dB. Trascina in verticale (Maiusc: fine) o usa la rotella per il
-          guadagno; doppio clic = 0 dB. Frecce, +/−, Invio, Canc da tastiera. Invio unico al rilascio.
+          {mode === "cavi"
+            ? "Trascina da un ingresso a un'uscita per collegare a 0 dB. Rotella sul valore = ±0,5 dB (Maiusc: fine); doppio clic = 0 dB; tasto destro o Canc = scollega."
+            : "Clic su un punto vuoto: collega a 0 dB. Trascina in verticale (Maiusc: fine) o usa la rotella per il guadagno; doppio clic = 0 dB. Frecce, +/−, Invio, Canc da tastiera."}
         </p>
       </section>
     </div>

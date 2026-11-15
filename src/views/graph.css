@@ -320,3 +320,18 @@
 .gr-port[data-error="true"] { border-color: var(--red); animation: gr-pulse 1s ease-in-out infinite; }
 @keyframes gr-pulse { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--red) 55%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .gr-port[data-error="true"] { animation: none; box-shadow: 0 0 0 3px var(--red); } }
+
+/* Pannello laterale: editor compatti in colonna, campi a tutta larghezza */
+.gr-panel .pl-editor {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 10px;
+  padding: 0;
+}
+.gr-panel .pl-slider { flex: none; }
+.gr-panel .eq-field { width: 100%; }
+.gr-panel .eq-field .eq-input,
+.gr-panel .eq-field .select,
+.gr-panel input.eq-input { width: 100%; box-sizing: border-box; }
+.gr-panel .pl-check { padding: 2px 0; }

@@ -56,15 +56,15 @@
 .mx-hint { text-align: center; }
 
 /* Tabella con numeri grandi (sostituisce i pallini) */
-.mixer-view { --mx-cell: 64px; --mx-col: 124px; }
+.mixer-view { --mx-cell: 54px; --mx-col: 104px; }
 .mx-matrix { gap: 4px; }
-.mx-colhead { max-width: 120px; font-size: 12px; }
+.mx-colhead { max-width: 100px; font-size: 12px; }
 .mx-cell { min-width: 0; padding: 0 10px; }
 .mx-cell[data-on="true"] { background: var(--accent-soft); border-color: rgba(245, 165, 36, 0.35); }
-.mx-none { font-size: 20px; color: var(--text-faint); }
+.mx-none { font-size: 16px; color: var(--text-faint); }
 .mx-cell:hover .mx-none { color: var(--accent); }
 .mx-num { display: flex; align-items: baseline; gap: 4px; font-family: var(--mono); color: var(--text); }
-.mx-num b { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+.mx-num b { font-size: 16px; font-weight: 700; letter-spacing: -0.02em; }
 .mx-num small { font-size: 11px; color: var(--text-dim); }
 .mx-num[data-muted="true"] b { color: var(--text-faint); text-decoration: line-through; }
 .mx-flags { display: inline-flex; gap: 3px; margin-left: 4px; align-self: center; }
@@ -73,3 +73,38 @@
   background: var(--panel-edge); color: var(--text);
 }
 .mx-flag-mute { background: rgba(255, 77, 79, 0.18); color: var(--red); }
+
+/* Vista Cavi */
+.mx-seg { display: inline-flex; border: 1px solid var(--panel-edge); border-radius: 8px; overflow: hidden; }
+.mx-seg button { background: var(--panel); color: var(--text-dim); border: 0; padding: 5px 14px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.mx-seg button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
+.mx-scroll { outline: none; }
+.mx-scroll:focus-visible { outline: 1px solid var(--panel-edge); border-radius: 6px; }
+.mx-cables { display: block; width: min(720px, 100%); min-width: 520px; height: auto; margin: 0 auto; touch-action: none; user-select: none; overflow: visible; }
+.mx-cable { fill: none; stroke-width: 3; stroke-linecap: round; opacity: 0.85; transition: opacity 0.12s; pointer-events: none; }
+.mx-cable[data-muted="true"] { stroke-dasharray: 6 6; opacity: 0.4; }
+.mx-cable-drag { stroke-dasharray: 2 6; opacity: 0.9; }
+.mx-cable-hit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; pointer-events: stroke; }
+g[data-active="false"] > .mx-cable { opacity: 0.1; }
+g[data-sel="true"] > .mx-cable { stroke-width: 5; opacity: 1; }
+.mx-node-box { fill: var(--well); stroke: var(--panel-edge); stroke-width: 1; }
+.mx-node[data-dim="true"] { opacity: 0.45; }
+.mx-node[data-over="true"] .mx-node-box { stroke: var(--accent); }
+.mx-node-text { fill: var(--text); font-size: 14px; font-weight: 700; dominant-baseline: central; }
+.mx-node-text[data-muted="true"] { fill: var(--text-faint); text-decoration: line-through; }
+.mx-port { stroke: var(--bg); stroke-width: 2; cursor: crosshair; }
+.mx-port-out { fill: var(--panel-edge); cursor: default; }
+.mx-mute { cursor: pointer; }
+.mx-mute circle { fill: var(--bg-raised); stroke: var(--panel-edge); }
+.mx-mute text { fill: var(--text-dim); font-size: 11px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+.mx-mute[data-on="true"] circle { fill: rgba(255, 77, 79, 0.16); stroke: var(--red); }
+.mx-mute[data-on="true"] text { fill: var(--red); }
+.mx-badge { cursor: pointer; transition: opacity 0.12s; }
+.mx-badge rect { fill: var(--bg-raised); stroke-width: 1.5; }
+.mx-badge-text { fill: var(--text); font-family: var(--mono); font-size: 13px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+.mx-badge-flag { fill: var(--accent); font-size: 11px; font-weight: 800; text-anchor: middle; dominant-baseline: central; }
+.mx-badge[data-muted="true"] { opacity: 0.55; }
+.mx-badge[data-muted="true"] .mx-badge-text { fill: var(--text-faint); text-decoration: line-through; }
+.mx-badge[data-muted="true"] .mx-badge-flag { fill: var(--red); }
+.mx-badge[data-active="false"] { opacity: 0.15; }
+.mx-badge[data-sel="true"] rect { fill: var(--accent-soft); stroke: var(--accent); }

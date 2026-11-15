@@ -1316,3 +1316,11 @@ code {
 .fader-cap { transition: bottom 90ms linear; }
 .fader:active .fader-level,
 .fader:active .fader-cap { transition: none; }
+
+/* Menu a tendina: niente padding verticale, il testo non viene tagliato */
+select.eq-input,
+select.select {
+  height: 30px;
+  padding: 0 26px 0 8px;
+  line-height: normal;
+}
