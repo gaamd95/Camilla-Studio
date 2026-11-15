@@ -85,7 +85,7 @@ export const NODE_H = 56;
 export const BLOCK_ROW = 22;
 export const BLOCK_PAD = 34;
 export const IO_W = 96;
-export const IO_H = 40;
+export const IO_H = 46;
 /** Nodo Mixer: intestazione (titolo + colonne), corsia delle porte d'ingresso, celle, meter delle uscite. */
 export const MIXER_ROW = 26;
 export const MIXER_PAD = 44;

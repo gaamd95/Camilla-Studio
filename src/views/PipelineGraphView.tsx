@@ -7,8 +7,14 @@ import { NumberField } from "../components/NumberField.tsx";
 import { formatDelay, formatSignedDb, gainDb } from "../channels/model.ts";
 import { nodeFromFilter, formatFreq, subtypeLabel } from "../eq/nodes.ts";
 import { nodeColor } from "../eq/plot.ts";
-import { EQ_TYPES, glyphFor, typeLabel } from "../filters/catalog.ts";
-import type { PaletteEntry, Params } from "../filters/catalog.ts";
+import { EqEditor } from "../components/EqEditor.tsx";
+import { NodeMeter } from "../components/NodeMeter.tsx";
+import { MAIN_CHANNEL } from "../eq/plot.ts";
+import { outputChannelCount } from "../eq/chain.ts";
+import { PATCH_MIN_DB, patchCells } from "../mixer/patch.ts";
+import { EQ_TYPES, glyphFor, parsePrimary, primaryDef, primaryNumber, stepPrimary, typeLabel, withPrimary } from "../filters/catalog.ts";
+import type { PaletteEntry, Params, PrimaryDef } from "../filters/catalog.ts";
+import { readableDb } from "./MixerView.tsx";
 import { applyCompiled, compileGraph, compiledStructureSig, configStructureSig, graphFromConfig } from "../graph/compile.ts";
 import {
   channelsInto,
@@ -28,6 +34,11 @@ import {
   updateNode,
 } from "../graph/edit.ts";
 import {
+  GRID,
+  MIXER_CELL_W,
+  MIXER_GUTTER,
+  MIXER_PAD,
+  MIXER_ROW,
   autoLayout,
   cableMid,
   cablePath,
@@ -36,11 +47,14 @@ import {
   portCounts,
   portPoint,
   resolveLayout,
+  snapPosition,
+  tracePortChannel,
 } from "../graph/model.ts";
 import { blockPorts } from "../graph/model.ts";
 import type { Cable, Graph, GraphNode, Layout, Point, PortRef } from "../graph/model.ts";
 import {
   addMixer,
+  clampMixerDb,
   deleteFilterEverywhere,
   deleteProcessorEverywhere,
   duplicateFilter,
@@ -55,7 +69,7 @@ import {
   toggleMixerSource,
   uniqueName,
 } from "../pipeline/edit.ts";
-import { applyStructural, clearError, redo, undo, useEq } from "../state/eq.ts";
+import { applyStructural, clearError, commitParameters, redo, undo, useEq } from "../state/eq.ts";
 import { activeConfigName, effectiveMeta, setMetaDraft, useConfigFiles } from "../state/configFiles.ts";
 import { useChannelLabels } from "../state/labels.ts";
 import { useStudio } from "../state/store.ts";
@@ -80,9 +94,15 @@ type Selection =
   | { type: "cable"; id: string }
   | { type: "mix"; mixer: string; dest: number; channel: number };
 
+/** Casella di un nodo Mixer colpita dal puntatore. */
+interface MixHit {
+  dest: number;
+  channel: number;
+}
+
 type Gesture =
   | { kind: "pan"; sx: number; sy: number; ox: number; oy: number; moved: boolean; clickNode: string | null; clickCable: string | null; clickMix: Selection | null }
-  | { kind: "node"; id: string; sx: number; sy: number; orig: Point; moved: boolean; alt: boolean }
+  | { kind: "node"; id: string; sx: number; sy: number; orig: Point; moved: boolean; alt: boolean; cell: MixHit | null }
   | { kind: "wire"; from: PortRef; side: "in" | "out" }
   | { kind: "reconnect"; cableId: string; end: "from" | "to" };
 
@@ -118,6 +138,10 @@ function blockDetail(config: CamillaConfig, node: GraphNode): string {
     const filter = config.filters![node.filter!] as Filter;
     if (filter.type === "Gain") return formatSignedDb(gainDb(filter.parameters as GainParameters));
     if (filter.type === "Delay") return formatDelay(filter.parameters as DelayParameters);
+    if (filter.type === "Limiter" || filter.type === "Loudness") {
+      const pd = primaryDef(filter.type);
+      if (pd) return primaryText(filter.type, pd, filter.parameters as Params);
+    }
     if (filter.type === "Biquad" || filter.type === "BiquadCombo") {
       const eq = nodeFromFilter(node.filter!, filter);
       if (eq) return `${subtypeLabel(eq.subtype)} ${formatFreq(eq.freq)}`;
@@ -127,6 +151,61 @@ function blockDetail(config: CamillaConfig, node: GraphNode): string {
 }
 
 const blockTitle = (node: GraphNode) => node.filter ?? node.processor ?? "";
+
+/** Valore principale di un blocco filtro, se ne ha uno modificabile dal nodo. */
+function primaryOfNode(config: CamillaConfig, node: GraphNode): { def: PrimaryDef; params: Params; name: string; type: string } | null {
+  if (node.kind !== "block" || node.filter === undefined) return null;
+  const f = config.filters?.[node.filter];
+  if (!f) return null;
+  const params = f.parameters as Params;
+  const def = primaryDef(f.type, params);
+  return def ? { def, params, name: node.filter, type: f.type } : null;
+}
+
+/** Il valore principale scritto sul nodo (con `override` durante la rotella). */
+function primaryText(type: string, def: PrimaryDef, params: Params, override?: number): string {
+  const v = override ?? primaryNumber(def, params);
+  if (type === "Volume") return `Fader ${String(params.fader ?? "")}`;
+  if (v === null) return typeLabel(type, params);
+  if (type === "Delay") return formatDelay({ delay: v, unit: (params.unit as DelayParameters["unit"]) ?? "ms" });
+  if (type === "Gain" && def.unit === "") return `× ${String(v).replace(".", ",")}`;
+  if (type === "Loudness") return `Rif. ${formatSignedDb(v)}`;
+  return formatSignedDb(v);
+}
+
+/** Campo di testo che applica con Invio o uscendo, annulla con Esc. */
+function InlineNumber({ initial, unit, className, onDone }: { initial: string; unit?: string; className?: string; onDone: (value: number | null) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+  const finish = (apply: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    onDone(apply ? parsePrimary(ref.current?.value ?? "") : null);
+  };
+  return (
+    <span className={`gr-inline ${className ?? ""}`} data-ui>
+      <input
+        ref={ref}
+        defaultValue={initial}
+        inputMode="decimal"
+        aria-label="Valore"
+        onKeyDown={(e) => {
+          if (e.key === "Enter") finish(true);
+          else if (e.key === "Escape") {
+            e.stopPropagation();
+            finish(false);
+          }
+        }}
+        onBlur={() => finish(true)}
+      />
+      {unit && <small>{unit}</small>}
+    </span>
+  );
+}
 
 /** Il nodo sta a valle di un mixer (i suoi canali sono quelli di uscita). */
 function afterMixer(graph: Graph, id: string): boolean {
@@ -159,6 +238,8 @@ interface Ctx {
   pos: (id: string) => Point;
   select: (s: Selection | null) => void;
   toast: (text: string) => void;
+  /** Pipeline bloccata: niente modifiche alla struttura. */
+  locked: boolean;
 }
 
 function NameField({ value, onCommit }: { value: string; onCommit: (v: string) => void }) {
@@ -225,6 +306,7 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
           <div className="pl-editor">
             <NumberField
               label="Ingressi"
+              disabled={ctx.locked}
               value={mixer.channels.in}
               min={1}
               step={1}
@@ -235,6 +317,7 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
             />
             <NumberField
               label="Uscite"
+              disabled={ctx.locked}
               value={mixer.channels.out}
               min={1}
               step={1}
@@ -246,8 +329,8 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
           </div>
         )}
         <p className="gr-note">
-          Il routing interno (quale ingresso va a quale uscita) è dato dalle linee dentro il nodo: clicca una linea per
-          guadagno, fase e mute. Si cambia anche dalla vista Matrice.
+          Il routing interno è la tabella nel nodo (colonne = ingressi, righe = uscite): clic su una casella vuota per
+          collegare a 0 dB, clic sul valore per modificarlo (o la rotella), tasto destro per fase, mute e scollega.
         </p>
         <div className="gr-actions">
           {confirm ? (
@@ -268,7 +351,7 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
               </button>
             </span>
           ) : (
-            <button type="button" className="ghost-button danger" onClick={() => setConfirm(true)}>
+            <button type="button" className="ghost-button danger" disabled={ctx.locked} onClick={() => setConfirm(true)}>
               Elimina
             </button>
           )}
@@ -336,11 +419,11 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
       <div className="gr-ports-row">
         <span className="gr-label">Numero di canali</span>
         <div className="gr-stepper" role="group" aria-label="Numero di canali">
-          <button type="button" className="ghost-button" disabled={ports <= 1} aria-label="Un canale in meno" onClick={() => setPorts(ports - 1)}>
+          <button type="button" className="ghost-button" disabled={ctx.locked || ports <= 1} aria-label="Un canale in meno" onClick={() => setPorts(ports - 1)}>
             −
           </button>
           <output aria-live="polite">{ports}</output>
-          <button type="button" className="ghost-button" disabled={ports >= maxPorts} aria-label="Un canale in più" onClick={() => setPorts(ports + 1)}>
+          <button type="button" className="ghost-button" disabled={ctx.locked || ports >= maxPorts} aria-label="Un canale in più" onClick={() => setPorts(ports + 1)}>
             +
           </button>
         </div>
@@ -378,7 +461,7 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
         >
           {node.bypassed ? "Riattiva" : "Bypass"}
         </button>
-        <button type="button" className="ghost-button" onClick={duplicate}>
+        <button type="button" className="ghost-button" disabled={ctx.locked} onClick={duplicate}>
           Duplica
         </button>
         {confirm ? (
@@ -392,7 +475,7 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
             </button>
           </span>
         ) : (
-          <button type="button" className="ghost-button danger" onClick={() => setConfirm(true)}>
+          <button type="button" className="ghost-button danger" disabled={ctx.locked} onClick={() => setConfirm(true)}>
             Elimina
           </button>
         )}
@@ -405,7 +488,7 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
 // Editor di un cavo interno al mixer
 // ---------------------------------------------------------------------------
 
-function MixCableEditor({ sel, at, config, onClose }: { sel: Extract<Selection, { type: "mix" }>; at: Point; config: CamillaConfig; onClose: () => void }) {
+function MixCableEditor({ sel, at, config, locked, onClose }: { sel: Extract<Selection, { type: "mix" }>; at: Point; config: CamillaConfig; locked: boolean; onClose: () => void }) {
   const { mixer, dest, channel } = sel;
   const source = findSource(config.mixers?.[mixer] ?? { channels: { in: 0, out: 0 }, mapping: [] }, dest, channel);
   if (!source) return null;
@@ -430,12 +513,13 @@ function MixCableEditor({ sel, at, config, onClose }: { sel: Extract<Selection, 
       <button
         type="button"
         className="ghost-button danger"
+        disabled={locked}
         onClick={() => {
           applyStructural(toggleMixerSource(config, mixer, dest, channel));
           onClose();
         }}
       >
-        Elimina
+        Scollega
       </button>
     </div>
   );
@@ -446,6 +530,18 @@ function MixCableEditor({ sel, at, config, onClose }: { sel: Extract<Selection, 
 // ---------------------------------------------------------------------------
 
 /** Distanza minima tra un punto e la curva del cavo (campionata). */
+const SNAP_KEY = "camilla-studio.pipeline-snap";
+function loadSnap(): boolean {
+  try {
+    return localStorage.getItem(SNAP_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+const LOCKED_TEXT = "Pipeline bloccata: sblocca il lucchetto per cambiare blocchi e collegamenti.";
+const WHEEL_DEBOUNCE_MS = 400;
+
 function distanceToCable(a: Point, b: Point, p: Point): number {
   const dx = Math.max(36, Math.abs(b.x - a.x) / 2);
   let best = Infinity;
@@ -479,6 +575,19 @@ export function PipelineGraphView() {
   const [dropCable, setDropCable] = useState<string | null>(null);
   const [palette, setPalette] = useState<{ sx: number; sy: number; at: Point } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [panel, setPanel] = useState<string | null>(null);
+  const [locked, setLocked] = useState(false);
+  const [snap, setSnap] = useState(loadSnap);
+  const [guides, setGuides] = useState<{ x: number[]; y: number[] } | null>(null);
+  const [pulse, setPulse] = useState(0);
+  const [edit, setEdit] = useState<{ key: string; initial: string } | null>(null);
+  const [preview, setPreview] = useState<{ key: string; value: number } | null>(null);
+  const [eqOverlay, setEqOverlay] = useState<{ channel: number; filter: string | null } | null>(null);
+  const lockedRef = useRef(false);
+  lockedRef.current = locked;
+  const eqOpenRef = useRef(false);
+  eqOpenRef.current = eqOverlay !== null;
+  const wheelRef = useRef<{ key: string; value: number; timer: number; apply: (v: number) => void } | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
   const viewRef = useRef(view);
@@ -519,9 +628,12 @@ export function PipelineGraphView() {
     savedLayout.current = null;
     if (!layoutName) return;
     let alive = true;
-    layoutApi.get(layoutName).then(
-      (saved) => {
-        if (!alive || !saved) return;
+    setLocked(false);
+    layoutApi.getState(layoutName).then(
+      ({ nodes: saved, locked: wasLocked }) => {
+        if (!alive) return;
+        setLocked(wasLocked);
+        if (!saved) return;
         savedLayout.current = saved;
         const c = useStudio.getState().config;
         setGraph((g) => {
@@ -540,7 +652,53 @@ export function PipelineGraphView() {
   const scheduleSave = (next: Layout) => {
     if (!layoutName) return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => void layoutApi.save(layoutName, next).catch(() => undefined), 600);
+    saveTimer.current = setTimeout(() => void layoutApi.save(layoutName, next, lockedRef.current).catch(() => undefined), 600);
+  };
+  const toggleLock = () => {
+    const next = !locked;
+    setLocked(next);
+    lockedRef.current = next;
+    if (layoutName) void layoutApi.save(layoutName, positionsRef.current, next).catch(() => undefined);
+  };
+  const toggleSnap = () => {
+    const next = !snap;
+    setSnap(next);
+    try {
+      localStorage.setItem(SNAP_KEY, next ? "1" : "0");
+    } catch {
+      /* ignorato */
+    }
+  };
+  /** Rotella su un valore: anteprima locale e un solo invio dopo l'ultimo scatto. */
+  const nudge = (key: string, base: number, next: (cur: number) => number, apply: (v: number) => void) => {
+    const w = wheelRef.current;
+    if (w && w.key !== key) {
+      window.clearTimeout(w.timer);
+      w.apply(w.value);
+    }
+    const cur = w && w.key === key ? w.value : base;
+    if (w && w.key === key) window.clearTimeout(w.timer);
+    const value = next(cur);
+    const timer = window.setTimeout(() => {
+      wheelRef.current = null;
+      setPreview(null);
+      apply(value);
+    }, WHEEL_DEBOUNCE_MS);
+    wheelRef.current = { key, value, timer, apply };
+    setPreview({ key, value });
+  };
+  useEffect(
+    () => () => {
+      if (wheelRef.current) window.clearTimeout(wheelRef.current.timer);
+    },
+    [],
+  );
+  /** Rifiuta un'azione strutturale quando la Pipeline è bloccata. */
+  const refuseIfLocked = (): boolean => {
+    if (!lockedRef.current) return false;
+    setToast(LOCKED_TEXT);
+    setPulse((n) => n + 1);
+    return true;
   };
   useEffect(
     () => () => {
@@ -640,7 +798,7 @@ export function PipelineGraphView() {
   }, [list]);
 
   const rearrange = () => {
-    if (!graph || !config) return;
+    if (!graph || !config || refuseIfLocked()) return;
     const next = autoLayout(graph, config);
     positionsRef.current = next;
     setPositions(next);
@@ -655,6 +813,37 @@ export function PipelineGraphView() {
     const onWheel = (e: WheelEvent) => {
       if ((e.target as Element).closest("[data-ui]")) return;
       e.preventDefault();
+      // la rotella su un valore (nodo con valore principale, casella del Mixer) lo regola
+      const nodeEl = (e.target as Element).closest<HTMLElement>("[data-node]");
+      if (nodeEl && graph && config) {
+        const node = graph.nodes.find((n) => n.id === nodeEl.dataset.node);
+        const dir: 1 | -1 = e.deltaY < 0 ? 1 : -1;
+        const cellEl = (e.target as Element).closest<HTMLElement>("[data-mxcell]");
+        if (node?.kind === "mixer" && cellEl) {
+          const [dest, channel] = cellEl.dataset.mxcell!.split("|").map(Number);
+          const cell = patchCells(config.mixers![node.mixer!])[dest]?.[channel];
+          if (cell?.connected) {
+            const mixer = node.mixer!;
+            nudge(`m:${mixer}|${dest}|${channel}`, Number.isFinite(cell.db) ? cell.db : PATCH_MIN_DB, (cur) => clampMixerDb(cur + dir * (e.shiftKey ? 0.1 : 0.5)), (v) => {
+              const c = useStudio.getState().config;
+              if (c) applyStructural(setMixerSourceGain(c, mixer, dest, channel, v));
+            });
+            return;
+          }
+        }
+        const prim = primaryOfNode(config, node ?? ({} as GraphNode));
+        if (node && prim && !prim.def.readonly) {
+          const base = primaryNumber(prim.def, prim.params);
+          if (base !== null) {
+            nudge(`p:${node.id}`, base, (cur) => stepPrimary(prim.def, cur, dir, e.shiftKey), (v) => {
+              const c = useStudio.getState().config;
+              const f = c?.filters?.[prim.name];
+              if (f) commitParameters(prim.name, withPrimary(prim.def, f.parameters as Params, v) as never);
+            });
+            return;
+          }
+        }
+      }
       const rect = el.getBoundingClientRect();
       const v = viewRef.current;
       const k = Math.min(MAX_K, Math.max(MIN_K, v.k * Math.exp(-e.deltaY * 0.0015)));
@@ -671,7 +860,7 @@ export function PipelineGraphView() {
   const deleteSelectedCable = useRef<() => void>(() => undefined);
   deleteSelectedCable.current = () => {
     const sel = selectionRef.current;
-    if (!graph || !config || sel?.type !== "cable") return;
+    if (!graph || !config || sel?.type !== "cable" || refuseIfLocked()) return;
     commit(removeCable(graph, sel.id), config);
     setSelection(null);
   };
@@ -682,8 +871,10 @@ export function PipelineGraphView() {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
+      if (eqOpenRef.current) return; // la finestra EQ gestisce i suoi tasti
       if (e.key === "Escape") {
         setSelection(null);
+        setPanel(null);
         setPalette(null);
       } else if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
@@ -737,13 +928,21 @@ export function PipelineGraphView() {
     return { x: (cx - rect.left - view.x) / view.k, y: (cy - rect.top - view.y) / view.k };
   };
 
-  const ctx: Ctx = { graph, config, capture, playback, commit, remap, place, pos, select: setSelection, toast: setToast };
+  const selectAndOpen = (s: Selection | null) => {
+    setSelection(s);
+    setPanel(s?.type === "node" ? s.id : null);
+  };
+  const ctx: Ctx = { graph, config, capture, playback, commit, remap, place, pos, select: selectAndOpen, toast: setToast, locked };
 
-  const selNode = selection?.type === "node" ? nodeById.get(selection.id) : undefined;
+  const selNode = panel ? nodeById.get(panel) : undefined;
   const selCable = selection?.type === "cable" ? graph.cables.find((c) => c.id === selection.id) : undefined;
 
   // ---- creazione di blocchi ----
   const createBlock = (entry: PaletteEntry, at: Point) => {
+    if (refuseIfLocked()) {
+      setPalette(null);
+      return;
+    }
     let cfg = config;
     let g = graph;
     let node: GraphNode;
@@ -774,11 +973,12 @@ export function PipelineGraphView() {
     const size = nodeSize(node, cfg);
     place(node.id, { x: at.x - size.w / 2, y: at.y - size.h / 2 });
     commit(g, cfg, true);
-    setSelection({ type: "node", id: node.id });
+    selectAndOpen({ type: "node", id: node.id });
     setPalette(null);
   };
 
   const openPalette = (clientX: number, clientY: number) => {
+    if (refuseIfLocked()) return;
     const rect = stage.current!.getBoundingClientRect();
     const sx = Math.min(Math.max(8, clientX - rect.left), Math.max(8, rect.width - 260));
     const sy = Math.min(Math.max(8, clientY - rect.top), Math.max(8, rect.height - 380));
@@ -816,9 +1016,11 @@ export function PipelineGraphView() {
     const t = e.target as Element;
     if (t.closest("[data-ui]")) return;
     setPalette(null);
-    stage.current!.setPointerCapture(e.pointerId);
     const p = toCanvas(e.clientX, e.clientY);
     const portEl = t.closest<HTMLElement>("[data-port]");
+    if (portEl && refuseIfLocked()) return;
+    if (t.closest("[data-cable-end]") && refuseIfLocked()) return;
+    stage.current!.setPointerCapture(e.pointerId);
     if (portEl) {
       const side = portEl.dataset.side as "in" | "out";
       const from: PortRef = { node: portEl.dataset.node!, port: Number(portEl.dataset.index) };
@@ -839,7 +1041,18 @@ export function PipelineGraphView() {
     const nodeEl = t.closest<HTMLElement>("[data-node]");
     const node = nodeEl ? nodeById.get(nodeEl.dataset.node!) : undefined;
     if (node) {
-      gesture.current = { kind: "node", id: node.id, sx: e.clientX, sy: e.clientY, orig: pos(node.id), moved: false, alt: e.altKey };
+      const cellEl = t.closest<HTMLElement>("[data-mxcell]");
+      const [cd, cc] = cellEl ? cellEl.dataset.mxcell!.split("|").map(Number) : [];
+      gesture.current = {
+        kind: "node",
+        id: node.id,
+        sx: e.clientX,
+        sy: e.clientY,
+        orig: pos(node.id),
+        moved: false,
+        alt: e.altKey,
+        cell: cellEl ? { dest: cd, channel: cc } : null,
+      };
       return;
     }
     const cableEl = t.closest<SVGElement>("[data-cable]");
@@ -871,12 +1084,31 @@ export function PipelineGraphView() {
     } else if (g.kind === "node") {
       if (!g.moved && Math.abs(e.clientX - g.sx) + Math.abs(e.clientY - g.sy) < 5) return;
       const node = nodeById.get(g.id);
+      if (lockedRef.current) {
+        // bloccata: il trascinamento è rifiutato (una sola volta per gesto)
+        if (!g.moved) {
+          g.moved = true;
+          refuseIfLocked();
+        }
+        return;
+      }
       if (!g.moved && g.alt && node?.kind === "block" && !isFree(graph, g.id)) {
         // Alt: il blocco esce dalla catena e i vicini si ricollegano
         commit(liftBlock(graph, g.id), config);
       }
       g.moved = true;
-      const at = { x: g.orig.x + (e.clientX - g.sx) / view.k, y: g.orig.y + (e.clientY - g.sy) / view.k };
+      let at = { x: g.orig.x + (e.clientX - g.sx) / view.k, y: g.orig.y + (e.clientY - g.sy) / view.k };
+      if (snap && !e.altKey && node) {
+        const size = nodeSize(node, config);
+        const others = graph.nodes
+          .filter((n) => n.id !== g.id)
+          .map((n) => ({ ...pos(n.id), ...nodeSize(n, config) }));
+        const s = snapPosition({ ...at, w: size.w, h: size.h }, others);
+        at = { x: s.x, y: s.y };
+        setGuides(s.guides.x.length || s.guides.y.length ? s.guides : null);
+      } else if (guides) {
+        setGuides(null);
+      }
       const next = { ...positionsRef.current, [g.id]: at };
       positionsRef.current = next;
       setPositions(next);
@@ -899,6 +1131,39 @@ export function PipelineGraphView() {
       if (!g.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
       g.moved = true;
       setView({ ...view, x: g.ox + dx, y: g.oy + dy });
+    }
+  };
+
+  /** Clic sinistro (senza spostamento) su un nodo: EQ, valore principale, casella del Mixer o selezione. */
+  const onNodeClick = (id: string, cell: MixHit | null) => {
+    const node = nodeById.get(id);
+    setSelection({ type: "node", id });
+    if (!node) return;
+    if (node.kind === "mixer" && cell) {
+      const mixer = config.mixers?.[node.mixer ?? ""];
+      const c = mixer ? patchCells(mixer)[cell.dest]?.[cell.channel] : undefined;
+      if (!mixer || !c) return;
+      if (c.connected) {
+        const db = Number.isFinite(c.db) ? c.db : PATCH_MIN_DB;
+        setEdit({ key: `m:${node.mixer}|${cell.dest}|${cell.channel}`, initial: String(Math.round(db * 10) / 10).replace(".", ",") });
+      } else if (!refuseIfLocked()) {
+        applyStructural(toggleMixerSource(config, node.mixer!, cell.dest, cell.channel));
+      }
+      return;
+    }
+    if (node.kind !== "block") return;
+    const def = definitionOf(config, node);
+    if (def?.kind === "filter" && EQ_TYPES.has(def.type)) {
+      const chans = channelsInto(graph, node.id);
+      const outs = outputChannelCount(config);
+      const channel = afterMixer(graph, node.id) && outs > 1 && chans.length >= outs ? MAIN_CHANNEL : (chans[0] ?? 0);
+      setEqOverlay({ channel, filter: node.filter ?? null });
+      return;
+    }
+    const prim = primaryOfNode(config, node);
+    if (prim && !prim.def.readonly) {
+      const v = primaryNumber(prim.def, prim.params);
+      if (v !== null) setEdit({ key: `p:${node.id}`, initial: String(v).replace(".", ",") });
     }
   };
 
@@ -932,10 +1197,12 @@ export function PipelineGraphView() {
         setToast(r.reason);
       }
     } else if (g.kind === "node") {
+      setGuides(null);
       if (!g.moved) {
-        setSelection({ type: "node", id: g.id });
+        onNodeClick(g.id, g.cell);
         return;
       }
+      if (lockedRef.current) return;
       scheduleSave(positionsRef.current);
       // un blocco libero lasciato su un cavo ci si inserisce
       const lifted = nodeById.get(g.id);
@@ -946,7 +1213,10 @@ export function PipelineGraphView() {
     } else if (!g.moved) {
       if (g.clickMix) setSelection(g.clickMix);
       else if (g.clickCable) setSelection({ type: "cable", id: g.clickCable });
-      else setSelection(null);
+      else {
+        setSelection(null);
+        setPanel(null);
+      }
     }
   };
 
@@ -956,11 +1226,29 @@ export function PipelineGraphView() {
     e.preventDefault();
     const cableEl = t.closest<SVGElement>("[data-cable]");
     if (cableEl) {
+      if (refuseIfLocked()) return;
       commit(removeCable(graph, cableEl.dataset.cable!), config);
       setSelection(null);
       return;
     }
-    if (t.closest("[data-node]")) return;
+    const nodeEl = t.closest<HTMLElement>("[data-node]");
+    if (nodeEl) {
+      // tasto destro: impostazioni. Su una casella del Mixer collegata: fase, mute, scollega.
+      const node = nodeById.get(nodeEl.dataset.node!);
+      if (!node) return;
+      const cellEl = t.closest<HTMLElement>("[data-mxcell]");
+      if (node.kind === "mixer" && cellEl) {
+        const [dest, channel] = cellEl.dataset.mxcell!.split("|").map(Number);
+        const mixer = config.mixers?.[node.mixer ?? ""];
+        if (mixer && findSource(mixer, dest, channel)) {
+          setPanel(null);
+          setSelection({ type: "mix", mixer: node.mixer!, dest, channel });
+        }
+        return;
+      }
+      selectAndOpen({ type: "node", id: node.id });
+      return;
+    }
     openPalette(e.clientX, e.clientY);
   };
 
@@ -974,25 +1262,16 @@ export function PipelineGraphView() {
   const cableColor = (c: Cable) => (cableErrors.has(c.id) ? RED : nodeColor(c.channel));
   const wireEnds = wire ? (wire.reverse ? { a: { x: wire.x, y: wire.y }, b: wire.anchor } : { a: wire.anchor, b: { x: wire.x, y: wire.y } }) : null;
 
-  const mixerLines = graph.nodes.flatMap((n) => {
-    if (n.kind !== "mixer") return [];
-    const mixer = config.mixers?.[n.mixer ?? ""];
-    if (!mixer) return [];
-    return mixer.mapping.flatMap((m) =>
-      m.sources
-        .filter((s) => s.channel < mixer.channels.in && m.dest < mixer.channels.out)
-        .map((s) => ({
-          key: `${n.mixer}|${m.dest}|${s.channel}`,
-          node: n,
-          from: portPoint(n, config, pos(n.id), "in", s.channel),
-          to: portPoint(n, config, pos(n.id), "out", m.dest),
-          source: s,
-          dest: m.dest,
-          muted: s.mute === true || m.mute === true,
-        })),
-    );
-  });
-  const selMix = selection?.type === "mix" ? mixerLines.find((l) => l.key === `${selection.mixer}|${selection.dest}|${selection.channel}`) : undefined;
+  // editor di una casella del Mixer (tasto destro): posizione sotto la casella
+  const selMixNode = selection?.type === "mix" ? graph.nodes.find((n) => n.kind === "mixer" && n.mixer === selection.mixer) : undefined;
+  const selMixAt = selMixNode && selection?.type === "mix"
+    ? {
+        x: pos(selMixNode.id).x + MIXER_GUTTER + (selection.channel + 0.5) * MIXER_CELL_W,
+        y: pos(selMixNode.id).y + MIXER_PAD + (selection.dest + 1) * MIXER_ROW,
+      }
+    : undefined;
+  const editing = (key: string) => edit?.key === key;
+  const shown = (key: string, value: number) => (preview?.key === key ? preview.value : value);
 
   return (
     <div className="gr-view">
@@ -1003,14 +1282,32 @@ export function PipelineGraphView() {
         <button type="button" className="ghost-button" disabled={future === 0} onClick={redo} title="Ripristina (Ctrl+Y)">
           ↷
         </button>
-        <button type="button" className="ghost-button cfg-primary" onClick={openPaletteFromButton}>
+        <button type="button" className="ghost-button cfg-primary" disabled={locked} onClick={openPaletteFromButton}>
           + Blocco
         </button>
         <button type="button" className="ghost-button" onClick={fit}>
           Adatta alla finestra
         </button>
-        <button type="button" className="ghost-button" onClick={rearrange}>
+        <button type="button" className="ghost-button" disabled={locked} onClick={rearrange}>
           Disposizione automatica
+        </button>
+        <button
+          type="button"
+          className="ghost-button"
+          aria-pressed={locked}
+          onClick={toggleLock}
+          title="Blocca spostamenti, collegamenti e blocchi: restano modificabili i valori"
+        >
+          {locked ? "Bloccata" : "Blocca"}
+        </button>
+        <button
+          type="button"
+          className="ghost-button"
+          aria-pressed={snap}
+          onClick={toggleSnap}
+          title={`Snap alla griglia di ${GRID} px e alle guide di allineamento (Alt = temporaneamente disattivato)`}
+        >
+          Snap
         </button>
         <label className="gr-meta">
           <span>Titolo</span>
@@ -1021,6 +1318,7 @@ export function PipelineGraphView() {
           <input className="eq-input" value={meta.description ?? ""} onChange={(e) => setMetaDraft({ description: e.target.value })} />
         </label>
         <span className="gr-spacer" />
+        <span className="gr-hint">Clic: modifica · Tasto destro: impostazioni · Tieni premuto: sposta</span>
         <button type="button" className="ghost-button" aria-pressed="false" onClick={() => setList(true)}>
           Vista elenco
         </button>
@@ -1040,6 +1338,8 @@ export function PipelineGraphView() {
       )}
       <div
         className="gr-stage"
+        data-locked={locked}
+        style={{ backgroundSize: `${GRID * view.k}px ${GRID * view.k}px`, backgroundPosition: `${view.x}px ${view.y}px` }}
         ref={stage}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -1049,23 +1349,8 @@ export function PipelineGraphView() {
       >
         <div className="gr-canvas" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
           <svg className="gr-cables" aria-hidden="true">
-            {mixerLines.map((l) => {
-              const sel = selection?.type === "mix" && `${selection.mixer}|${selection.dest}|${selection.channel}` === l.key;
-              const db = gainDb(l.source);
-              const mid = cableMid(l.from, l.to);
-              return (
-                <g key={l.key} className="gr-cg" data-kind="mixer" data-selected={sel} data-muted={l.muted}>
-                  <path className="gr-cable" d={cablePath(l.from, l.to)} stroke={nodeColor(l.dest)} />
-                  <path className="gr-cable-hit" d={cablePath(l.from, l.to)} data-mix={l.key} />
-                  {(sel || Math.abs(db) > 0.05 || l.source.inverted) && (
-                    <text className="gr-cable-label" x={mid.x} y={mid.y - 4} textAnchor="middle">
-                      {l.source.inverted ? "Ø " : ""}
-                      {Number.isFinite(db) ? formatSignedDb(db) : "−∞ dB"}
-                    </text>
-                  )}
-                </g>
-              );
-            })}
+            {guides?.x.map((x) => <line key={`gx${x}`} className="gr-guide" x1={x} x2={x} y1={-4000} y2={4000} />)}
+            {guides?.y.map((y) => <line key={`gy${y}`} className="gr-guide" x1={-4000} x2={4000} y1={y} y2={y} />)}
             {graph.cables.map((c) => {
               if (!nodeById.has(c.from.node) || !nodeById.has(c.to.node)) return null;
               const a = portAt(c.from, "out");
@@ -1100,6 +1385,7 @@ export function PipelineGraphView() {
             const style: CSSProperties = { left: at.x, top: at.y, width: size.w, height: size.h };
             const counts = portCounts(n, config);
             const def = n.kind === "block" ? definitionOf(config, n) : null;
+            const prim = primaryOfNode(config, n);
             return (
               <div
                 key={n.id}
@@ -1113,8 +1399,86 @@ export function PipelineGraphView() {
                 style={style}
                 title={errs?.join("\n")}
               >
-                {n.kind === "mixer" && <span className="gr-node-title">Mixer · {n.mixer}</span>}
-                {n.kind === "mixer" && free && <span className="gr-free-tag">non collegato</span>}
+                {n.kind === "mixer" && (
+                  <>
+                    <span className="gr-node-title">Mixer · {n.mixer}</span>
+                    {free && <span className="gr-free-tag">non collegato</span>}
+                    {config.mixers?.[n.mixer ?? ""] && (() => {
+                      const mixer = config.mixers![n.mixer!];
+                      const cells = patchCells(mixer);
+                      return (
+                        <div className="gr-mx">
+                          {Array.from({ length: mixer.channels.in }, (_, c) => (
+                            <span key={`h${c}`} className="gr-mx-head" style={{ left: MIXER_GUTTER + c * MIXER_CELL_W, width: MIXER_CELL_W }}>
+                              {c + 1}
+                            </span>
+                          ))}
+                          {Array.from({ length: mixer.channels.in }, (_, c) => {
+                            const t = tracePortChannel(graph, n.id, "in", c);
+                            return t ? (
+                              <span key={`im${c}`} className="gr-mx-inmeter" style={{ top: MIXER_PAD + c * MIXER_ROW }}>
+                                <NodeMeter side={t.side} channel={t.channel} size="mini" />
+                              </span>
+                            ) : null;
+                          })}
+                          {cells.map((row, dest) => {
+                            const t = tracePortChannel(graph, n.id, "out", dest);
+                            return (
+                              <div key={`r${dest}`} className="gr-mx-row" data-muted={row[0]?.rowMute === true} style={{ top: MIXER_PAD + dest * MIXER_ROW, height: MIXER_ROW }}>
+                                {row.map((cell) => {
+                                  const key = `m:${n.mixer}|${dest}|${cell.channel}`;
+                                  const db = shown(key, cell.db);
+                                  const muted = cell.mute || cell.rowMute;
+                                  return (
+                                    <span
+                                      key={cell.channel}
+                                      className="gr-mx-cell"
+                                      data-mxcell={`${dest}|${cell.channel}`}
+                                      data-on={cell.connected}
+                                      data-muted={muted}
+                                      style={{ left: MIXER_GUTTER + cell.channel * MIXER_CELL_W, width: MIXER_CELL_W }}
+                                      title={cell.connected ? "Clic: modifica · rotella: ±0,5 dB · tasto destro: Ø, mute, scollega" : "Clic: collega a 0 dB"}
+                                    >
+                                      {editing(key) ? (
+                                        <InlineNumber
+                                          initial={edit!.initial}
+                                          className="gr-mx-input"
+                                          onDone={(v) => {
+                                            setEdit(null);
+                                            if (v === null) return;
+                                            const c = useStudio.getState().config;
+                                            if (c) applyStructural(setMixerSourceGain(c, n.mixer!, dest, cell.channel, clampMixerDb(v)));
+                                          }}
+                                        />
+                                      ) : cell.connected ? (
+                                        <>
+                                          <b>{readableDb(db)}</b>
+                                          {(cell.inverted || muted) && (
+                                            <i>
+                                              {cell.inverted ? "Ø" : ""}
+                                              {muted ? "M" : ""}
+                                            </i>
+                                          )}
+                                        </>
+                                      ) : (
+                                        <em>—</em>
+                                      )}
+                                    </span>
+                                  );
+                                })}
+                                {t && (
+                                  <span className="gr-mx-outmeter" style={{ left: MIXER_GUTTER + mixer.channels.in * MIXER_CELL_W + 6 }}>
+                                    <NodeMeter side={t.side} channel={t.channel} size="mini" />
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
+                  </>
+                )}
                 {n.kind === "block" && (
                   <>
                     <span className="gr-glyph">
@@ -1122,11 +1486,35 @@ export function PipelineGraphView() {
                     </span>
                     <span className="gr-node-text">
                       <span className="gr-node-label">{blockTitle(n)}</span>
-                      <span className="gr-node-detail">{free ? "non collegato" : blockDetail(config, n)}</span>
+                      {editing(`p:${n.id}`) && prim ? (
+                        <InlineNumber
+                          initial={edit!.initial}
+                          unit={prim.def.unit}
+                          onDone={(v) => {
+                            setEdit(null);
+                            if (v === null) return;
+                            const f = useStudio.getState().config?.filters?.[prim.name];
+                            if (f) commitParameters(prim.name, withPrimary(prim.def, f.parameters as Params, v) as never);
+                          }}
+                        />
+                      ) : (
+                        <span className="gr-node-detail" data-editable={prim !== null && !prim.def.readonly}>
+                          {free
+                            ? "non collegato"
+                            : prim && preview?.key === `p:${n.id}`
+                              ? primaryText(prim.type, prim.def, prim.params, preview.value)
+                              : blockDetail(config, n)}
+                        </span>
+                      )}
                     </span>
                   </>
                 )}
-                {(n.kind === "input" || n.kind === "output") && <span className="gr-node-label">{labelOf(n)}</span>}
+                {(n.kind === "input" || n.kind === "output") && (
+                  <>
+                    <span className="gr-node-label">{labelOf(n)}</span>
+                    <NodeMeter side={n.kind === "input" ? "capture" : "playback"} channel={n.channel ?? 0} className="gr-io-meter" />
+                  </>
+                )}
                 {Array.from({ length: counts.inputs }, (_, i) => {
                   const p = portPoint(n, config, at, "in", i);
                   const cable = graph.cables.find((c) => c.to.node === n.id && c.to.port === i);
@@ -1173,7 +1561,7 @@ export function PipelineGraphView() {
             );
           })}
 
-          {selMix && <MixCableEditor sel={selection as Extract<Selection, { type: "mix" }>} at={cableMid(selMix.from, selMix.to)} config={config} onClose={() => setSelection(null)} />}
+          {selMixAt && selection?.type === "mix" && <MixCableEditor sel={selection} at={{ x: selMixAt.x, y: selMixAt.y - 14 }} config={config} locked={locked} onClose={() => setSelection(null)} />}
           {selCable && nodeById.has(selCable.from.node) && nodeById.has(selCable.to.node) && (
             <div className="gr-cable-editor" data-ui style={{ left: cableMid(portAt(selCable.from, "out"), portAt(selCable.to, "in")).x, top: cableMid(portAt(selCable.from, "out"), portAt(selCable.to, "in")).y + 12 }}>
               <span className="gr-cable-info">
@@ -1196,8 +1584,49 @@ export function PipelineGraphView() {
             </button>
           </div>
         )}
-        {selNode && <NodePanel node={selNode} ctx={ctx} onClose={() => setSelection(null)} />}
+        {locked && (
+          <div className="gr-lock-badge" key={pulse} data-pulse={pulse > 0} aria-label="Pipeline bloccata">
+            <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+              <rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" />
+              <path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+            </svg>
+            Bloccata
+          </div>
+        )}
+        {selNode && <NodePanel node={selNode} ctx={ctx} onClose={() => setPanel(null)} />}
       </div>
+      {eqOverlay && (
+        <div className="gr-eq-backdrop" onPointerDown={(e) => e.target === e.currentTarget && setEqOverlay(null)}>
+          <div className="gr-eq-card" role="dialog" aria-label="Editor EQ">
+            <header className="gr-eq-head">
+              <strong>EQ</strong>
+              <span className="gr-eq-spacer" />
+              <button
+                type="button"
+                className="ghost-button"
+                onClick={() => {
+                  const { channel, filter } = eqOverlay;
+                  setEqOverlay(null);
+                  openEq(channel, filter ?? undefined);
+                }}
+              >
+                Apri pagina EQ
+              </button>
+              <button type="button" className="ghost-button" onClick={() => setEqOverlay(null)} aria-label="Chiudi">
+                ×
+              </button>
+            </header>
+            <div className="eq-view">
+              <EqEditor
+                channel={eqOverlay.channel}
+                onChannelChange={(channel) => setEqOverlay({ channel, filter: null })}
+                initialSelected={eqOverlay.filter}
+                onEscape={() => setEqOverlay(null)}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
