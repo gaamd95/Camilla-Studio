@@ -3,7 +3,12 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { PinGate } from "./components/PinGate.tsx";
 import { startSession } from "./state/session.ts";
+import { installGestureGuards, installTouchContextMenu } from "./lib/touchContext.ts";
 import "./styles.css";
+import "./tablet.css";
+
+installTouchContextMenu();
+installGestureGuards();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

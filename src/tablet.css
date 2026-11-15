@@ -1,0 +1,202 @@
+/* Ottimizzazioni per tablet / touch (iPad). Caricato dopo styles.css. */
+
+/* safe area (iPad in app a schermo intero) */
+.app {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+  height: 100dvh;
+}
+.topbar { padding-top: env(safe-area-inset-top); }
+html, body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+button, .nav-item, .fader-input, .ch-fader-rail { -webkit-tap-highlight-color: transparent; }
+button { touch-action: manipulation; }
+
+/* anello di pressione lunga */
+.press-ring {
+  position: fixed;
+  z-index: 200;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  border-radius: 50%;
+  border: 3px solid var(--accent);
+  pointer-events: none;
+  animation: press-ring 0.45s ease-out forwards;
+}
+@keyframes press-ring { from { transform: scale(0.4); opacity: 1; } to { transform: scale(1.25); opacity: 0; } }
+
+.nav-toggle { display: none; }
+.gr-view, .gr-stage, .eq-graph, .mx-cables, .ch-fader-rail, .fader-input { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
+/* ---------- barra laterale: icone sole (rail) ---------- */
+@media (min-width: 701px) {
+  .nav-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    flex: none;
+    border: 1px solid var(--panel-edge);
+    border-radius: 8px;
+    background: var(--bg-raised);
+    color: var(--text-dim);
+    cursor: pointer;
+    font-size: 18px;
+  }
+  .topbar { justify-content: flex-start; }
+  .topbar h1 { flex: 1; }
+  .app[data-nav="rail"] { grid-template-columns: 64px minmax(0, 1fr); }
+  .app[data-nav="rail"] .sidebar { padding: 14px 6px; align-items: center; }
+  .app[data-nav="rail"] .brand { padding: 0; }
+  .app[data-nav="rail"] .brand-name,
+  .app[data-nav="rail"] .nav-label,
+  .app[data-nav="rail"] .nav-soon { display: none; }
+  .app[data-nav="rail"] .nav-item { justify-content: center; padding: 12px; }
+  .app[data-nav="full"] { grid-template-columns: 216px minmax(0, 1fr); }
+  /* a 768 px il menu largo non deve schiacciare il contenuto */
+  .app[data-nav="rail"],
+  .app[data-nav="full"] {
+    grid-template-rows: 56px minmax(0, 1fr) auto;
+    grid-template-areas: "side top" "side main" "status status";
+  }
+  .app[data-nav="rail"] .sidebar,
+  .app[data-nav="full"] .sidebar {
+    flex-direction: column;
+    border-right: 1px solid var(--line);
+    border-bottom: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .app[data-nav="rail"] .nav,
+  .app[data-nav="full"] .nav { flex-direction: column; }
+  .app[data-nav="rail"] .brand,
+  .app[data-nav="full"] .brand { display: flex; }
+  .app[data-nav="rail"] .topbar,
+  .app[data-nav="full"] .topbar { height: auto; padding: 0 16px; }
+}
+
+/* ---------- barra di stato: mai sovrapposta, a capo ---------- */
+@media (max-width: 1200px) {
+  .statusbar { gap: 2px 14px; padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+  .status-spacer { display: none; }
+  .statusbar .cfg-switch { margin-left: auto; }
+  .cfg-switch-menu { right: 0; left: auto; max-height: min(50vh, 60dvh); max-width: calc(100vw - 24px); }
+}
+
+/* ---------- Pipeline: pannello laterale, EQ, dialoghi ---------- */
+.gr-panel { max-height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; }
+.bp-menu { max-width: calc(100vw - 24px); max-height: min(370px, 70dvh); }
+.eq-menu { max-width: calc(100vw - 24px); max-height: 70dvh; overflow: auto; }
+.gr-stepper-float {
+  position: absolute;
+  z-index: 9;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  background: var(--bg-raised);
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+}
+.gr-stepper-float .ghost-button { min-width: 48px; min-height: 44px; font-size: 20px; }
+.gr-stepper-float .ghost-button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.gr-stepper-float .ghost-button:nth-child(2) { font-size: 13px; }
+.gr-pending-hint {
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  transform: translateX(-50%);
+  max-width: 90%;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  color: var(--bg);
+  background: var(--accent);
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: 10;
+}
+.gr-port[data-pending="true"] { background: var(--accent); border-color: #fff; box-shadow: 0 0 0 5px var(--accent-soft), 0 0 10px var(--accent); }
+
+@media (min-width: 701px) and (max-width: 1400px) {
+  .gr-view { height: calc(100dvh - 160px); }
+  .gr-panel { top: 0; right: 0; bottom: 0; width: min(340px, 45%); border-radius: 0 var(--radius) var(--radius) 0; }
+  .gr-eq-backdrop { padding: 8px; }
+  .gr-eq-card { width: 100%; height: 100%; max-height: 100%; }
+}
+
+/* ---------- puntatore grosso (dita, penna) ---------- */
+@media (pointer: coarse) {
+  .gr-port { width: 16px; height: 16px; margin: -8px 0 0 -8px; }
+  .gr-port::after { inset: -16px; }
+  .gr-cable-hit { stroke-width: 30; }
+  .gr-handle { r: 12; }
+  .gr-mx-cell { min-height: 28px; }
+  .gr-node { min-height: 44px; }
+  .gr-node[data-kind="mixer"] .gr-node-title { padding: 10px 14px 12px 0; }
+  .ghost-button, .nav-item, .chips button, .conn, .lock-toggle, .cfg-switch-btn { min-height: 44px; }
+  .cfg-switch-menu button, .eq-menu button, .bp-item { min-height: 44px; }
+  .gr-add-menu button { min-height: 44px; }
+  .gr-mx-input input, .gr-inline input { min-height: 28px; font-size: 16px; }
+  input.eq-input, .select, select { min-height: 44px; font-size: 16px; }
+  .fader-input { width: 56px; }
+  .fader-cap { height: 26px; }
+  .ch-fader-rail { width: 40px; }
+  .ch-fader-cap { height: 26px; left: -4px; right: -4px; }
+  .ch-mute { width: 44px; height: 44px; }
+  .mx-cell, .mx-badge, .mx-cable-hit { cursor: pointer; }
+  .mx-cable-hit { stroke-width: 28px; }
+  .eq-input, .nf-input { font-size: 16px; } /* evita lo zoom automatico di Safari sui campi */
+}
+
+/* ---------- Ascolto: meter + fader senza scroll ---------- */
+.meters-view { --avail: calc(100dvh - 56px - 52px - 40px); }
+.panel-faders .panel-note { margin: 0; }
+
+/* orizzontale: meter a sinistra (Ingressi sopra, Uscite sotto), fader a destra */
+@media (min-width: 900px) and (orientation: landscape) and (max-width: 1500px) {
+  .content:has(> .meters-view) { overflow: hidden; padding: 12px; }
+  .meters-view {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 40%);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 12px;
+    height: 100%;
+    --meter-height: clamp(70px, calc((100dvh - 56px - 52px - 24px - 2 * 112px - 76px) / 2), 400px);
+    --fader-height: clamp(160px, calc(100dvh - 56px - 52px - 24px - 190px), 640px);
+  }
+  .meters-view .panel { padding: 10px 14px 12px; gap: 8px; }
+  .meters-view .panel-meters:nth-child(1) { grid-column: 1; grid-row: 1; }
+  .meters-view .panel-meters:nth-child(2) { grid-column: 1; grid-row: 2; }
+  .meters-view .panel-faders { grid-column: 2; grid-row: 1 / span 2; flex: none; min-height: 0; }
+  .meters-view .panel-faders .panel-note { display: none; }
+  .meters-view .fader-row { flex: 1; min-height: 0; }
+  .meters-view .fader-slot { height: var(--fader-height); }
+  .meters-view .fader:first-child { flex: 1.5 0 96px; background: rgba(245, 165, 36, 0.06); border-color: var(--accent); }
+  .meters-view .meter-bank { justify-content: center; }
+  .meters-view .clip-counter { margin-top: 0; }
+}
+
+/* verticale: meter affiancati e compatti sopra, fader sotto */
+@media (min-width: 700px) and (orientation: portrait) and (max-width: 1100px) {
+  .content:has(> .meters-view) { overflow: hidden; padding: 12px; }
+  .meters-view {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 12px;
+    height: 100%;
+    --meter-height: clamp(90px, calc((100dvh - 504px) * 0.45), 300px);
+    --fader-height: clamp(140px, calc((100dvh - 504px) * 0.55), 520px);
+  }
+  .meters-view .panel { flex: none; padding: 10px 12px 12px; gap: 8px; }
+  .meters-view .panel-faders { grid-column: 1 / span 2; min-height: 0; flex: none; }
+  .meters-view .panel-faders .panel-note { display: none; }
+  .meters-view .fader-slot { height: var(--fader-height); }
+  .meters-view .fader:first-child { flex: 1.6 0 110px; background: rgba(245, 165, 36, 0.06); border-color: var(--accent); }
+  .meters-view .meter-bank { justify-content: center; }
+}
+
+/* ---------- Canali, Matrice: niente scroll accidentale durante i gesti ---------- */
+.ch-fader, .ch-fader-rail, .mx-cell, .mx-cables, .fader-slot, .fader-rail { touch-action: none; }

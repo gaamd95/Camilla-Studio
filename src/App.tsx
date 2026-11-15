@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { setView, useUi } from "./state/ui.ts";
 import type { ViewId } from "./state/ui.ts";
 import { ChannelsView } from "./views/ChannelsView.tsx";
@@ -39,7 +40,28 @@ const MAIN_VIEWS: ViewDef[] = [
 
 const VIEWS = MAIN_VIEWS;
 
+const NAV_KEY = "camilla.nav";
+function initialNav(): "rail" | "full" {
+  try {
+    const v = localStorage.getItem(NAV_KEY);
+    if (v === "rail" || v === "full") return v;
+  } catch {
+    /* ignorato */
+  }
+  return window.innerWidth <= 1200 ? "rail" : "full";
+}
+
 export function App() {
+  const [nav, setNav] = useState(initialNav);
+  const toggleNav = () => {
+    const next = nav === "rail" ? "full" : "rail";
+    setNav(next);
+    try {
+      localStorage.setItem(NAV_KEY, next);
+    } catch {
+      /* ignorato */
+    }
+  };
   const viewId = useUi((s) => s.view);
   const view = VIEWS.find((v) => v.id === viewId) ?? VIEWS[0];
   const unsaved = useUnsaved();
@@ -52,6 +74,7 @@ export function App() {
       key={v.id}
       type="button"
       className="nav-item"
+      title={v.label}
       aria-current={v.id === viewId ? "page" : undefined}
       onClick={() => setView(v.id)}
     >
@@ -62,7 +85,7 @@ export function App() {
   );
 
   return (
-    <div className="app">
+    <div className="app" data-nav={nav}>
       <aside className="sidebar">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">
@@ -80,6 +103,9 @@ export function App() {
       </aside>
 
       <header className="topbar">
+        <button type="button" className="nav-toggle" onClick={toggleNav} aria-label={nav === "rail" ? "Espandi il menu" : "Comprimi il menu"} aria-expanded={nav === "full"}>
+          ☰
+        </button>
         <h1>{view.label}</h1>
         <div className="topbar-right">
           {unsaved && (

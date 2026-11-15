@@ -16,6 +16,9 @@ import { PATCH_MIN_DB, patchCells } from "../mixer/patch.ts";
 import { EQ_TYPES, glyphFor, parsePrimary, primaryDef, primaryNumber, stepPrimary, typeLabel, withPrimary } from "../filters/catalog.ts";
 import type { PaletteEntry, Params, PrimaryDef } from "../filters/catalog.ts";
 import { readableDb } from "./MixerView.tsx";
+import { LONG_PRESS_MS, TAP_MOVE_PX, createTapTracker, pinchStart, pinchView, tapPort } from "../lib/gestures.ts";
+import type { PendingPort, PinchStart } from "../lib/gestures.ts";
+import { isCoarsePointer, showPressRing } from "../lib/touchContext.ts";
 import { applyCompiled, compileGraph, compiledStructureSig, configStructureSig, graphFromConfig } from "../graph/compile.ts";
 import {
   channelsInto,
@@ -104,7 +107,7 @@ interface MixHit {
 type Gesture =
   | { kind: "pan"; sx: number; sy: number; ox: number; oy: number; moved: boolean; clickNode: string | null; clickCable: string | null; clickMix: Selection | null }
   | { kind: "node"; id: string; sx: number; sy: number; orig: Point; moved: boolean; alt: boolean; cell: MixHit | null }
-  | { kind: "wire"; from: PortRef; side: "in" | "out" }
+  | { kind: "wire"; from: PortRef; side: "in" | "out"; sx: number; sy: number; moved: boolean }
   | { kind: "reconnect"; cableId: string; end: "from" | "to" };
 
 interface Wire {
@@ -598,6 +601,19 @@ export function PipelineGraphView() {
   const gesture = useRef<Gesture | null>(null);
   const viewRef = useRef(view);
   viewRef.current = view;
+  // touch: puntatori attivi, pizzico, pressione lunga, doppio tap
+  const pointers = useRef(new Map<number, Point>());
+  const pinch = useRef<PinchStart | null>(null);
+  const pressTimer = useRef<number | null>(null);
+  const taps = useRef(createTapTracker());
+  const [pending, setPending] = useState<PendingPort>(null);
+  const [touchUi, setTouchUi] = useState(false);
+  const [fine, setFine] = useState(false);
+  const clearPress = () => {
+    if (pressTimer.current !== null) window.clearTimeout(pressTimer.current);
+    pressTimer.current = null;
+  };
+  useEffect(() => clearPress, []);
   const fitted = useRef(false);
   const lastSig = useRef<string | null>(null);
   const appliedSig = useRef<string | null>(null);
@@ -690,6 +706,20 @@ export function PipelineGraphView() {
     },
     [],
   );
+  /** Passo del valore principale di un blocco (rotella, o −/+ su touch). */
+  const stepNodeValue = (node: GraphNode, dir: 1 | -1, fineStep: boolean) => {
+    if (!config) return;
+    const prim = primaryOfNode(config, node);
+    if (!prim || prim.def.readonly) return;
+    if (refuseIfLocked()) return;
+    const base = primaryNumber(prim.def, prim.params);
+    if (base === null) return;
+    nudge(`p:${node.id}`, base, (cur) => stepPrimary(prim.def, cur, dir, fineStep), (v) => {
+      const c = useStudio.getState().config;
+      const f = c?.filters?.[prim.name];
+      if (f) commitParameters(prim.name, withPrimary(prim.def, f.parameters as Params, v) as never);
+    });
+  };
   /** Rifiuta un'azione strutturale quando la Pipeline è bloccata. */
   const refuseIfLocked = (): boolean => {
     if (!lockedRef.current) return false;
@@ -880,6 +910,7 @@ export function PipelineGraphView() {
         setSelection(null);
         setPanel(null);
         setPalette(null);
+        setPending(null);
       } else if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
         deleteSelectedCable.current();
@@ -927,6 +958,10 @@ export function PipelineGraphView() {
   };
   const labelOf = (n: GraphNode) => (n.kind === "input" ? capture[n.channel ?? 0] : playback[n.channel ?? 0]);
 
+  const rel = (p: Point): Point => {
+    const rect = stage.current!.getBoundingClientRect();
+    return { x: p.x - rect.left, y: p.y - rect.top };
+  };
   const toCanvas = (cx: number, cy: number): Point => {
     const rect = stage.current!.getBoundingClientRect();
     return { x: (cx - rect.left - view.x) / view.k, y: (cy - rect.top - view.y) / view.k };
@@ -1019,6 +1054,22 @@ export function PipelineGraphView() {
     if (e.button !== 0) return;
     const t = e.target as Element;
     if (t.closest("[data-ui]")) return;
+    const touchLike = e.pointerType !== "mouse";
+    if (touchLike !== touchUi) setTouchUi(touchLike);
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touchLike && pointers.current.size === 2) {
+      // due dita: pizzico (zoom) e pan; ogni gesto a un dito si annulla
+      clearPress();
+      gesture.current = null;
+      setWire(null);
+      setDropCable(null);
+      setGuides(null);
+      stage.current!.setPointerCapture(e.pointerId);
+      const [a, b] = [...pointers.current.values()].map(rel);
+      pinch.current = pinchStart(a, b, viewRef.current);
+      return;
+    }
+    if (pointers.current.size > 1) return;
     setPalette(null);
     const p = toCanvas(e.clientX, e.clientY);
     const portEl = t.closest<HTMLElement>("[data-port]");
@@ -1028,7 +1079,7 @@ export function PipelineGraphView() {
     if (portEl) {
       const side = portEl.dataset.side as "in" | "out";
       const from: PortRef = { node: portEl.dataset.node!, port: Number(portEl.dataset.index) };
-      gesture.current = { kind: "wire", from, side };
+      gesture.current = { kind: "wire", from, side, sx: e.clientX, sy: e.clientY, moved: false };
       setWire({ anchor: portAt(from, side), x: p.x, y: p.y, reverse: side === "in" });
       return;
     }
@@ -1057,6 +1108,7 @@ export function PipelineGraphView() {
         alt: e.altKey,
         cell: cellEl ? { dest: cd, channel: cc } : null,
       };
+      startPress(e, t);
       return;
     }
     const cableEl = t.closest<SVGElement>("[data-cable]");
@@ -1077,12 +1129,37 @@ export function PipelineGraphView() {
       clickCable: cableEl?.dataset.cable ?? null,
       clickMix,
     };
+    startPress(e, t);
+  };
+
+  /** Pressione lunga (touch/penna): stesse azioni del tasto destro, con un anello di feedback. */
+  const startPress = (e: ReactPointerEvent<HTMLDivElement>, target: Element) => {
+    if (e.pointerType === "mouse") return;
+    clearPress();
+    const { clientX, clientY } = e;
+    pressTimer.current = window.setTimeout(() => {
+      pressTimer.current = null;
+      const g = gesture.current;
+      if (!g || (g.kind !== "node" && g.kind !== "pan") || g.moved) return;
+      gesture.current = null;
+      showPressRing(clientX, clientY);
+      contextAt(target, clientX, clientY);
+    }, LONG_PRESS_MS);
   };
 
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch.current) {
+      if (pointers.current.size >= 2) {
+        const [a, b] = [...pointers.current.values()].map(rel);
+        setView(pinchView(pinch.current, a, b, MIN_K, MAX_K));
+      }
+      return;
+    }
     const g = gesture.current;
     if (!g) return;
     if (g.kind === "wire" || g.kind === "reconnect") {
+      if (g.kind === "wire" && !g.moved && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) > TAP_MOVE_PX) g.moved = true;
       const p = toCanvas(e.clientX, e.clientY);
       setWire((w) => (w ? { ...w, x: p.x, y: p.y } : w));
     } else if (g.kind === "node") {
@@ -1123,7 +1200,7 @@ export function PipelineGraphView() {
         for (const c of graph.cables) {
           if (c.from.node === g.id || c.to.node === g.id) continue;
           const d = distanceToCable(portAt(c.from, "out"), portAt(c.to, "in"), centre);
-          if (d < 26 && (!best || d < best.d)) best = { id: c.id, d };
+          if (d < (isCoarsePointer() ? 42 : 26) && (!best || d < best.d)) best = { id: c.id, d };
         }
         setDropCable(best?.id ?? null);
       } else if (dropCable) {
@@ -1143,6 +1220,14 @@ export function PipelineGraphView() {
     const node = nodeById.get(id);
     setSelection({ type: "node", id });
     if (!node) return;
+    if (pending && !lockedRef.current) {
+      // collegamento a tocchi: il tocco sul corpo di un blocco con una sola porta utile collega
+      const want = pending.side === "out" ? "in" : "out";
+      const counts = portCounts(node, config);
+      if ((want === "in" ? counts.inputs : counts.outputs) === 1) tapConnect({ node: id, port: 0, side: want });
+      else setToast("Tocca una porta del blocco");
+      return;
+    }
     // bloccato: il clic seleziona soltanto (niente EQ, niente modifica sul posto)
     if (lockedRef.current) {
       refuseIfLocked();
@@ -1178,7 +1263,31 @@ export function PipelineGraphView() {
     }
   };
 
+  const doConnect = (from: PortRef, to: PortRef) => {
+    const r = connectPorts(graph, config, from, to);
+    if (r.ok) {
+      commit(r.graph, config);
+      setSelection({ type: "cable", id: r.added[0].id });
+    } else {
+      setToast(r.reason);
+    }
+  };
+  /** Collegamento a tocchi: tocca un'uscita e poi un ingresso (o viceversa). */
+  const tapConnect = (tapped: { node: string; port: number; side: "in" | "out" }) => {
+    const r = tapPort(pending, tapped);
+    setPending(r.next);
+    if (r.connect) doConnect(r.connect.from, r.connect.to);
+  };
+
   const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    clearPress();
+    const had = pointers.current.delete(e.pointerId);
+    if (pinch.current) {
+      if (pointers.current.size < 2) pinch.current = null;
+      gesture.current = null;
+      return;
+    }
+    if (!had && e.pointerType !== "mouse") return;
     const g = gesture.current;
     gesture.current = null;
     setWire(null);
@@ -1186,6 +1295,10 @@ export function PipelineGraphView() {
     setDropCable(null);
     if (!g) return;
     if (g.kind === "wire") {
+      if (!g.moved && e.pointerType !== "mouse" && e.type === "pointerup") {
+        tapConnect({ node: g.from.node, port: g.from.port, side: g.side });
+        return;
+      }
       const target = dropTarget(e, g.side === "out" ? "in" : "out", g.from.node);
       if (!target) return;
       const from = g.side === "out" ? g.from : target;
@@ -1227,6 +1340,9 @@ export function PipelineGraphView() {
       else {
         setSelection(null);
         setPanel(null);
+        setPending(null);
+        // doppio tap sullo sfondo: adatta alla finestra
+        if (e.pointerType !== "mouse" && e.type === "pointerup" && taps.current.tap({ t: e.timeStamp, x: e.clientX, y: e.clientY })) fit();
       }
     }
   };
@@ -1235,6 +1351,9 @@ export function PipelineGraphView() {
     const t = e.target as Element;
     if (t.closest("[data-ui]")) return;
     e.preventDefault();
+    contextAt(t, e.clientX, e.clientY);
+  };
+  const contextAt = (t: Element, clientX: number, clientY: number) => {
     const cableEl = t.closest<SVGElement>("[data-cable]");
     if (cableEl) {
       if (refuseIfLocked()) return;
@@ -1260,7 +1379,7 @@ export function PipelineGraphView() {
       selectAndOpen({ type: "node", id: node.id });
       return;
     }
-    openPalette(e.clientX, e.clientY);
+    openPalette(clientX, clientY);
   };
 
   // ---- rendering ----
@@ -1343,6 +1462,8 @@ export function PipelineGraphView() {
         data-locked={locked}
         style={{ backgroundSize: `${GRID * view.k}px ${GRID * view.k}px`, backgroundPosition: `${view.x}px ${view.y}px` }}
         ref={stage}
+        data-own-press
+        data-no-zoom
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -1527,6 +1648,7 @@ export function PipelineGraphView() {
                       className="gr-port gr-port-in"
                       data-port
                       data-side="in"
+                      data-pending={pending?.node === n.id && pending.side === "in" && pending.port === i}
                       data-node={n.id}
                       data-index={i}
                       data-filled={cable !== undefined}
@@ -1548,6 +1670,7 @@ export function PipelineGraphView() {
                       className="gr-port gr-port-out"
                       data-port
                       data-side="out"
+                      data-pending={pending?.node === n.id && pending.side === "out" && pending.port === i}
                       data-node={n.id}
                       data-index={i}
                       data-filled={cable !== undefined}
@@ -1593,6 +1716,31 @@ export function PipelineGraphView() {
               <path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" />
             </svg>
             Bloccata
+          </div>
+        )}
+        {touchUi && selection?.type === "node" && !panel && (() => {
+          const sn = nodeById.get(selection.id);
+          const prim = sn ? primaryOfNode(config, sn) : null;
+          if (!sn || !prim || prim.def.readonly) return null;
+          const at = pos(sn.id);
+          const size = nodeSize(sn, config);
+          return (
+            <div className="gr-stepper-float" data-ui style={{ left: view.x + (at.x + size.w / 2) * view.k, top: view.y + (at.y + size.h) * view.k + 8 }}>
+              <button type="button" className="ghost-button" aria-label="Diminuisci" onClick={() => stepNodeValue(sn, -1, fine)}>
+                −
+              </button>
+              <button type="button" className="ghost-button" aria-pressed={fine} onClick={() => setFine(!fine)} title="Passo fine">
+                Fine
+              </button>
+              <button type="button" className="ghost-button" aria-label="Aumenta" onClick={() => stepNodeValue(sn, 1, fine)}>
+                +
+              </button>
+            </div>
+          );
+        })()}
+        {pending && (
+          <div className="gr-pending-hint" data-ui>
+            {pending.side === "out" ? "Tocca un ingresso per collegare" : "Tocca un'uscita per collegare"} · tocca il vuoto per annullare
           </div>
         )}
         {selNode && <NodePanel node={selNode} ctx={ctx} onClose={() => setPanel(null)} />}

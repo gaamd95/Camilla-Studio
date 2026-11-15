@@ -446,7 +446,7 @@ export function EqGraph(props: EqGraphProps) {
 
   return (
     <div className="eq-graph">
-      <canvas ref={canvasRef} aria-label="Risposta in frequenza del canale selezionato" />
+      <canvas ref={canvasRef} data-own-press data-no-zoom aria-label="Risposta in frequenza del canale selezionato" />
     </div>
   );
 }
