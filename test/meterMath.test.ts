@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { PeakHold, channelLabel, dbToFraction, formatDb } from "../src/lib/meterMath.ts";
 
 describe("dbToFraction", () => {
-  it("mappa -80…0 dB su 0…1", () => {
+  it("mappa -100…0 dB su 0…1", () => {
     expect(dbToFraction(0)).toBe(1);
-    expect(dbToFraction(-40)).toBe(0.5);
-    expect(dbToFraction(-80)).toBe(0);
+    expect(dbToFraction(-50)).toBe(0.5);
+    expect(dbToFraction(-100)).toBe(0);
   });
 
   it("satura fuori scala, silenzio compreso", () => {

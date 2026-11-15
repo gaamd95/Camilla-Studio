@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { METER_MIN_DB, PeakHold, dbToFraction, formatDb } from "../lib/meterMath.ts";
 import { levels } from "../state/store.ts";
 
-const TICKS = [0, -6, -12, -18, -24, -36, -48, -60, -80];
+const TICKS = [0, -6, -12, -24, -36, -48, -60, -80, -100];
 
 /** Discesa della barra tra un aggiornamento e l'altro, in dB al secondo. */
 const RELEASE_DB_PER_SEC = 45;
