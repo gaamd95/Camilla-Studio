@@ -63,6 +63,8 @@ $itemOpen.Font = New-Object System.Drawing.Font($itemOpen.Font, [System.Drawing.
 $itemSync = New-Object System.Windows.Forms.ToolStripMenuItem 'Sincronizza volume di Windows'
 $itemSync.CheckOnClick = $false
 [void]$menu.Items.Add($itemSync)
+$itemUnmute = $menu.Items.Add('Togli mute (volume di Windows non letto)')
+$itemUnmute.Visible = $false
 $itemRestart = $menu.Items.Add('Riavvia CamillaDSP')
 [void]$menu.Items.Add('-')
 $itemQuit = $menu.Items.Add('Esci (lascia acceso CamillaDSP)')
@@ -91,7 +93,10 @@ function Update-Status {
   $cam = $s.camilladsp
   $vs = $s.volume_sync
   $running = $cam.state -eq 'managed' -or $cam.state -eq 'attached'
-  $notify.Icon = if ($running) { $iconOk } else { $iconOff }
+  # Sicurezza: finche' il suono e' in mute in attesa del volume di Windows, icona grigia
+  $safety = if ($vs.enabled) { [string]$vs.safety } else { 'off' }
+  $muted = $safety -eq 'muted-waiting' -or $safety -eq 'timeout'
+  $notify.Icon = if ($running -and -not $muted) { $iconOk } else { $iconOff }
   $camText = switch ($cam.state) {
     'managed' { 'CamillaDSP attivo' }
     'attached' { 'CamillaDSP attivo (esterno)' }
@@ -100,6 +105,9 @@ function Update-Status {
   }
   $syncText = if ($vs.enabled) { 'sync volume ON' } else { 'sync volume OFF' }
   $text = "Camilla Studio - $camText, $syncText"
+  if ($safety -eq 'timeout') { $text = 'Camilla Studio - IN MUTE: volume di Windows non letto' }
+  elseif ($safety -eq 'muted-waiting') { $text = 'Camilla Studio - in mute, attendo il volume di Windows' }
+  $itemUnmute.Visible = ($safety -eq 'timeout')
   if ($text.Length -gt 63) { $text = $text.Substring(0, 63) }
   $notify.Text = $text
   $itemSync.Checked = [bool]$vs.enabled
@@ -126,6 +134,14 @@ $itemOpen.add_Click({ Open-Studio })
 $itemSync.add_Click({
   $enable = -not $itemSync.Checked
   [void](Invoke-Studio '/api/system/volume-sync' @{ enabled = $enable })
+  Update-Status
+})
+$itemUnmute.add_Click({
+  $answer = [System.Windows.Forms.MessageBox]::Show(
+    "Togliere il mute? Il volume di Windows non e' stato letto: il suono potrebbe partire forte.",
+    'Camilla Studio', 'YesNo', 'Warning')
+  if ($answer -ne 'Yes') { return }
+  [void](Invoke-Studio '/api/system/volume-sync/unmute' @{})
   Update-Status
 })
 $itemRestart.add_Click({

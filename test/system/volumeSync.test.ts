@@ -100,7 +100,7 @@ describe("VolumeSync", () => {
   const make = (overrides: Partial<ConstructorParameters<typeof VolumeSync>[0]> = {}) => {
     sync = new VolumeSync({
       camillaUrl: camilla.url,
-      settings: { ...DEFAULT_VOLUME_SYNC, enabled: true },
+      settings: { ...DEFAULT_VOLUME_SYNC, enabled: true, mute_until_synced: false },
       state: new StateStore(dir),
       platform: "win32",
       spawnReader: () => {
@@ -173,7 +173,7 @@ describe("VolumeSync", () => {
   });
 
   it("accensione a caldo, cambio di range e salvataggio in state.json", async () => {
-    const s = make({ settings: DEFAULT_VOLUME_SYNC });
+    const s = make({ settings: { ...DEFAULT_VOLUME_SYNC, mute_until_synced: false } });
     s.start();
     s.configure({ enabled: true });
     await waitFor(() => s.status().camilla_connected && readers.length === 1);
@@ -274,7 +274,7 @@ describe("VolumeSync", () => {
     async () => {
       const s = new VolumeSync({
         camillaUrl: camilla.url,
-        settings: { ...DEFAULT_VOLUME_SYNC, enabled: true },
+        settings: { ...DEFAULT_VOLUME_SYNC, enabled: true, mute_until_synced: false },
         platform: "win32",
       });
       sync = s;

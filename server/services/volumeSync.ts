@@ -67,6 +67,16 @@ export class VolumeSyncError extends Error {}
 
 export type ReaderState = "stopped" | "running" | "restarting";
 
+/**
+ * Sicurezza all'avvio:
+ * - off:          nessun mute automatico (sync spento o mute_until_synced spento)
+ * - muted-waiting: fader in mute, si attende il volume di Windows
+ * - synced:       volume inviato e mute allineato a Windows
+ * - timeout:      volume di Windows non arrivato in tempo: il fader RESTA in mute
+ * - manual:       mute tolto a mano dall'utente (volume non ancora sincronizzato)
+ */
+export type SafetyState = "off" | "muted-waiting" | "synced" | "timeout" | "manual";
+
 export interface VolumeSyncStatus {
   /** false fuori da Windows: la funzione non esiste. */
   available: boolean;
@@ -74,6 +84,8 @@ export interface VolumeSyncStatus {
   db_min: number;
   db_max: number;
   target: VolumeTarget;
+  mute_until_synced: boolean;
+  safety: SafetyState;
   reader: ReaderState;
   /** Ultima lettura del volume di Windows, null se il lettore non ha ancora risposto. */
   windows: { scalar: number; percent: number; muted: boolean; device: string | null } | null;
@@ -100,9 +112,12 @@ export interface VolumeSyncTimings {
   watchMs: number;
   /** Senza righe per questo tempo il lettore è considerato bloccato e viene riavviato. */
   silenceMs: number;
+  /** Dopo una (ri)connessione, attesa massima della prima lettura valida prima di dichiarare il timeout. */
+  readingTimeoutMs: number;
 }
 
 const DEFAULT_TIMINGS: VolumeSyncTimings = {
+  readingTimeoutMs: 10_000,
   restartMinMs: 1000,
   restartMaxMs: 30_000,
   stableMs: 30_000,
@@ -150,6 +165,12 @@ export class VolumeSync {
   private dbMin: number;
   private dbMax: number;
   private readonly target: VolumeTarget;
+  private muteUntilSynced: boolean;
+
+  /** Sequenza di sicurezza della connessione corrente: waiting → volume-sent → off (finita). */
+  private phase: "off" | "waiting" | "volume-sent" = "off";
+  private safety: SafetyState = "off";
+  private safetyTimer: NodeJS.Timeout | null = null;
 
   private started = false;
   private watchUntil = 0;
@@ -190,6 +211,35 @@ export class VolumeSync {
       this.dbMax = saved.db_max ?? this.dbMax;
     }
     this.target = options.settings.target;
+    this.muteUntilSynced = saved.mute_until_synced ?? options.settings.mute_until_synced;
+  }
+
+  /** true se all'avvio di CamillaDSP il fader di sicurezza va messo in mute (statefile). */
+  wantsStartupMute(): boolean {
+    return this.available && this.enabled && this.muteUntilSynced;
+  }
+
+  /** Indice del fader pilotato (0 = Main). */
+  get faderIndex(): number {
+    return VOLUME_TARGETS.indexOf(this.target);
+  }
+
+  /**
+   * "Togli mute" a mano: solo con la sequenza di sicurezza ancora aperta (in attesa o in timeout).
+   * Il volume di Windows, se arriva dopo, viene comunque sincronizzato.
+   */
+  unmute(): void {
+    const waiting = this.safety === "muted-waiting" || this.safety === "timeout";
+    if (!this.socket || !this.socketOpen || !waiting) {
+      throw new VolumeSyncError("Nessun mute di sicurezza da togliere");
+    }
+    this.clearSafetyTimer();
+    this.socket.send(JSON.stringify(muteCommand(this.target, false)));
+    this.sentMuted = false;
+    this.safety = "manual";
+    this.phase = "waiting";
+    this.lastSent = { db: this.sentDb, muted: false, at: Date.now() };
+    this.log.warn("Sincronizzazione volume: mute tolto a mano prima della sincronizzazione");
   }
 
   /** Da chiamare una volta, a server avviato. */
@@ -220,9 +270,17 @@ export class VolumeSync {
   }
 
   /** Cambia interruttore e/o range a caldo e li salva in data/state.json. */
-  configure(patch: { enabled?: boolean; db_min?: number; db_max?: number }): void {
+  configure(patch: {
+    enabled?: boolean;
+    db_min?: number;
+    db_max?: number;
+    mute_until_synced?: boolean;
+  }): void {
     if (patch.enabled !== undefined && typeof patch.enabled !== "boolean") {
       throw new VolumeSyncError(`"enabled" deve essere true o false`);
+    }
+    if (patch.mute_until_synced !== undefined && typeof patch.mute_until_synced !== "boolean") {
+      throw new VolumeSyncError(`"mute_until_synced" deve essere true o false`);
     }
     if (patch.enabled && !this.available) {
       throw new VolumeSyncError("La sincronizzazione del volume è disponibile solo su Windows");
@@ -235,8 +293,14 @@ export class VolumeSync {
     this.dbMin = dbMin;
     this.dbMax = dbMax;
     if (patch.enabled !== undefined) this.enabled = patch.enabled;
+    if (patch.mute_until_synced !== undefined) this.muteUntilSynced = patch.mute_until_synced;
     this.state?.update({
-      volume_sync: { enabled: this.enabled, db_min: this.dbMin, db_max: this.dbMax },
+      volume_sync: {
+        enabled: this.enabled,
+        db_min: this.dbMin,
+        db_max: this.dbMax,
+        ...(patch.mute_until_synced !== undefined ? { mute_until_synced: this.muteUntilSynced } : {}),
+      },
     });
     this.apply();
     this.push();
@@ -251,6 +315,8 @@ export class VolumeSync {
       db_min: this.dbMin,
       db_max: this.dbMax,
       target: this.target,
+      mute_until_synced: this.muteUntilSynced,
+      safety: this.currentSafety(),
       reader: this.reader ? "running" : this.readerTimer ? "restarting" : "stopped",
       windows: hasVolume
         ? {
@@ -265,6 +331,42 @@ export class VolumeSync {
       last_sent: this.lastSent,
       error: this.error ?? (reading?.error ? this.describeReaderError(reading.error) : null),
     };
+  }
+
+  private currentSafety(): SafetyState {
+    if (!this.started || !this.available || !this.enabled) return "off";
+    // Senza connessione la sequenza ripartirà all'apertura: nel frattempo CamillaDSP, se è
+    // stato avviato da Studio, nasce già muto.
+    if (!this.socketOpen) return this.muteUntilSynced ? "muted-waiting" : "off";
+    return this.safety;
+  }
+
+  private clearSafetyTimer(): void {
+    if (this.safetyTimer) clearTimeout(this.safetyTimer);
+    this.safetyTimer = null;
+  }
+
+  /** Inizio sequenza a ogni nuova connessione: mute subito, poi si aspetta Windows. */
+  private beginSafety(socket: WebSocket): void {
+    this.clearSafetyTimer();
+    if (!this.muteUntilSynced) {
+      this.phase = "off";
+      this.safety = "off";
+      return;
+    }
+    socket.send(JSON.stringify(muteCommand(this.target, true)));
+    this.sentMuted = true;
+    this.phase = "waiting";
+    this.safety = "muted-waiting";
+    this.lastSent = { db: this.sentDb, muted: true, at: Date.now() };
+    this.safetyTimer = setTimeout(() => {
+      this.safetyTimer = null;
+      if (this.phase !== "waiting" || this.safety !== "muted-waiting") return;
+      this.safety = "timeout";
+      this.error = "Volume di Windows non letto: il suono resta in mute";
+      this.log.warn(this.error);
+    }, this.timings.readingTimeoutMs);
+    this.safetyTimer.unref?.();
   }
 
   private describeReaderError(error: string): string {
@@ -403,6 +505,7 @@ export class VolumeSync {
       this.sentDb = null;
       this.sentMuted = null;
       this.log.info("Sincronizzazione volume: collegato a CamillaDSP");
+      this.beginSafety(socket);
       this.push();
     });
     socket.on("message", (data) => {
@@ -416,6 +519,7 @@ export class VolumeSync {
       if (this.socket !== socket) return;
       this.socket = null;
       this.socketOpen = false;
+      this.resetSafety();
       const delay = this.socketDelay;
       this.socketDelay = Math.min(this.timings.reconnectMaxMs, this.socketDelay * 2);
       this.socketTimer = setTimeout(() => {
@@ -435,9 +539,31 @@ export class VolumeSync {
     this.socketOpen = false;
     this.sentDb = null;
     this.sentMuted = null;
+    this.resetSafety();
     if (!socket) return;
     if (socket.readyState === WebSocket.CONNECTING) socket.terminate();
     else socket.close();
+  }
+
+  private resetSafety(): void {
+    this.clearSafetyTimer();
+    this.phase = "off";
+    this.safety = "off";
+  }
+
+  /** Volume confermato: solo ora si allinea il mute a quello di Windows. */
+  private finishSafety(): void {
+    const socket = this.socket;
+    const reading = this.reading;
+    if (!socket || !this.socketOpen) return;
+    this.phase = "off";
+    this.safety = "synced";
+    if (this.error?.startsWith("Volume di Windows non letto")) this.error = null;
+    const muted = reading?.muted ?? false;
+    socket.send(JSON.stringify(muteCommand(this.target, muted)));
+    this.sentMuted = muted;
+    this.lastSent = { db: this.sentDb, muted, at: Date.now() };
+    this.push(); // eventuale volume cambiato nel frattempo
   }
 
   private onReply(text: string): void {
@@ -450,11 +576,19 @@ export class VolumeSync {
     if (!reply || typeof reply !== "object") return;
     for (const [command, body] of Object.entries(reply as Record<string, unknown>)) {
       const result = (body as { result?: unknown } | null)?.result;
+      const awaited = this.phase === "volume-sent" && command === Object.keys(volumeCommand(this.target, 0))[0];
       if (result === "Ok") {
         if (this.error?.startsWith("CamillaDSP ha rifiutato")) this.error = null;
+        if (awaited) this.finishSafety();
       } else if (result !== undefined) {
         this.error = `CamillaDSP ha rifiutato ${command}: ${JSON.stringify(result)}`;
         this.log.warn(this.error);
+        if (awaited) {
+          // volume non accettato: si resta in mute e si riprova alla prossima lettura
+          this.phase = "waiting";
+          this.safety = "timeout";
+          this.sentDb = null;
+        }
       }
     }
   }
@@ -466,6 +600,16 @@ export class VolumeSync {
     if (!this.enabled || !socket || !this.socketOpen || !reading || reading.scalar === null) return;
     const db = scalarToDb(reading.scalar, this.dbMin, this.dbMax);
     const muted = reading.muted ?? false;
+    if (this.phase === "volume-sent") return; // si attende l'Ok del volume
+    if (this.phase === "waiting") {
+      // Primo volume valido: lo si invia ancora in mute; il mute di Windows segue all'Ok.
+      this.clearSafetyTimer();
+      socket.send(JSON.stringify(volumeCommand(this.target, db)));
+      this.sentDb = db;
+      this.phase = "volume-sent";
+      this.lastSent = { db, muted: this.sentMuted, at: Date.now() };
+      return;
+    }
     let sent = false;
     if (db !== this.sentDb) {
       socket.send(JSON.stringify(volumeCommand(this.target, db)));
