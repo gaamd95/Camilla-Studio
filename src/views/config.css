@@ -1,0 +1,233 @@
+/* Vista "Config": usa i token e i pannelli di styles.css. */
+
+.config-view {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  max-width: 1100px;
+  align-items: start;
+}
+
+.cfg-wide {
+  grid-column: 1 / -1;
+}
+
+.cfg-panel .panel-head {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.cfg-push {
+  margin-left: auto;
+}
+
+.cfg-error {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--red);
+  border-radius: 8px;
+  color: var(--red);
+  font-size: 13px;
+}
+
+.cfg-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 12px;
+}
+
+.cfg-input {
+  width: 100%;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 14px;
+}
+
+.cfg-actions,
+.cfg-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cfg-primary,
+.dialog-primary {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.cfg-pill {
+  margin-left: auto;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cfg-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cfg-scroll {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.cfg-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 9px 4px;
+  border-top: 1px solid var(--line);
+}
+
+.cfg-row:first-child {
+  border-top: 0;
+}
+
+.cfg-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.cfg-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.cfg-meta {
+  color: var(--text-faint);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.cfg-badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(43, 214, 123, 0.14);
+  color: var(--green);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.cfg-bad {
+  background: rgba(255, 77, 79, 0.14);
+  color: var(--red);
+}
+
+.cfg-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+@media (max-width: 800px) {
+  .config-view {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cfg-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- Pillola nell'intestazione ---------- */
+
+.unsaved-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.unsaved-pill button {
+  padding: 2px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #1a1204;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* ---------- Dialoghi ---------- */
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(440px, 100%);
+  padding: 20px;
+  border: 1px solid var(--panel-edge);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+}
+
+.dialog h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.dialog p {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 13.5px;
+}
+
+.dialog-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.dialog-field .eq-input {
+  width: 100%;
+  font-size: 14px;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

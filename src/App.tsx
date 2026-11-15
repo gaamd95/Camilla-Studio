@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { ConnectionBadge } from "./components/ConnectionBadge.tsx";
+import { DialogHost } from "./components/DialogHost.tsx";
 import { Icon } from "./components/Icon.tsx";
 import type { IconName } from "./components/Icon.tsx";
 import { StatusBar } from "./components/StatusBar.tsx";
+import { saveToActive, useBaselineSync, useUnsaved } from "./state/configFiles.ts";
+import { ConfigView } from "./views/ConfigView.tsx";
 import { EqView } from "./views/EqView.tsx";
 import { MetersView } from "./views/MetersView.tsx";
 import { PlaceholderView } from "./views/PlaceholderView.tsx";
@@ -43,10 +46,6 @@ const VIEWS: ViewDef[] = [
     id: "configs",
     label: "Config",
     icon: "configs",
-    soon: {
-      milestone: "M4",
-      text: "Elenco delle config: carica, salva con nome, duplica, rinomina, imposta come attiva, backup e file dei coefficienti.",
-    },
   },
   {
     id: "devices",
@@ -63,6 +62,8 @@ const VIEWS: ViewDef[] = [
 export function App() {
   const [viewId, setViewId] = useState<ViewId>("meters");
   const view = VIEWS.find((v) => v.id === viewId) ?? VIEWS[0];
+  const unsaved = useUnsaved();
+  useBaselineSync();
 
   return (
     <div className="app">
@@ -96,7 +97,17 @@ export function App() {
 
       <header className="topbar">
         <h1>{view.label}</h1>
-        <ConnectionBadge />
+        <div className="topbar-right">
+          {unsaved && (
+            <span className="unsaved-pill" role="status">
+              Modifiche non salvate
+              <button type="button" onClick={() => void saveToActive()}>
+                Salva
+              </button>
+            </span>
+          )}
+          <ConnectionBadge />
+        </div>
       </header>
 
       <main className="content">
@@ -109,6 +120,8 @@ export function App() {
           />
         ) : view.id === "eq" ? (
           <EqView />
+        ) : view.id === "configs" ? (
+          <ConfigView />
         ) : view.id === "system" ? (
           <SystemView />
         ) : (
@@ -117,6 +130,7 @@ export function App() {
       </main>
 
       <StatusBar />
+      <DialogHost />
     </div>
   );
 }
