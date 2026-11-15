@@ -5,6 +5,8 @@ import type { IconName } from "./components/Icon.tsx";
 import { StatusBar } from "./components/StatusBar.tsx";
 import { EqView } from "./views/EqView.tsx";
 import { MetersView } from "./views/MetersView.tsx";
+import { MixerView } from "./views/MixerView.tsx";
+import { PipelineView } from "./views/PipelineView.tsx";
 import { PlaceholderView } from "./views/PlaceholderView.tsx";
 import { SystemView } from "./views/SystemView.tsx";
 
@@ -25,19 +27,11 @@ const VIEWS: ViewDef[] = [
     id: "mixer",
     label: "Mixer",
     icon: "mixer",
-    soon: {
-      milestone: "M5",
-      text: "Matrice ingressi × uscite con guadagno, inversione di fase, mute ed etichette dei canali.",
-    },
   },
   {
     id: "pipeline",
     label: "Pipeline",
     icon: "pipeline",
-    soon: {
-      milestone: "M5",
-      text: "La catena di elaborazione a blocchi: riordino, bypass e assegnazione dei canali, con Gain e Delay a fader.",
-    },
   },
   {
     id: "configs",
@@ -109,6 +103,10 @@ export function App() {
           />
         ) : view.id === "eq" ? (
           <EqView />
+        ) : view.id === "mixer" ? (
+          <MixerView />
+        ) : view.id === "pipeline" ? (
+          <PipelineView />
         ) : view.id === "system" ? (
           <SystemView />
         ) : (
