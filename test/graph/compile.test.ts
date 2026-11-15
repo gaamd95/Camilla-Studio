@@ -60,6 +60,20 @@ describe("graphFromConfig + compileGraph", () => {
     expect(Object.keys(rebuilt.filters!).sort()).toEqual(Object.keys(config.filters!).sort());
   });
 
+  it("conserva descrizione e campi sconosciuti degli step originali", () => {
+    const config = sampleConfig();
+    const steps = config.pipeline as unknown as Array<Record<string, unknown>>;
+    steps[0].description = "mix iniziale";
+    const fi = steps.findIndex((s) => s.type === "Filter");
+    steps[fi].description = "nota filtro";
+    steps[fi].custom = 42;
+    const compiled = compileGraph(graphFromConfig(config), config);
+    expect(compiled.pipeline[0]).toMatchObject({ type: "Mixer", description: "mix iniziale" });
+    const name = (steps[fi].names as string[])[0];
+    const out = compiled.pipeline.find((s) => s.type === "Filter" && s.names[0] === name) as unknown as Record<string, unknown>;
+    expect(out).toMatchObject({ description: "nota filtro", custom: 42 });
+  });
+
   it("l'ordine degli step segue quello originale quando possibile", () => {
     const config = sampleConfig();
     const compiled = compileGraph(graphFromConfig(config), config);

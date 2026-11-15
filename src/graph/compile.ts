@@ -342,17 +342,28 @@ export function compileGraph(graph: Graph, config: CamillaConfig): CompileResult
     if (n.kind === "mixer" && n.mixer !== undefined && config.mixers?.[n.mixer]) mixers[n.mixer] = config.mixers[n.mixer];
   }
 
+  // Campi dello step originale (descrizione e altri sconosciuti) da conservare, per nome del nodo.
+  const originalSteps = config.pipeline ?? [];
+  const extras = (type: PipelineStep["type"], name: string): Record<string, unknown> => {
+    const step = originalSteps.find((s) =>
+      s.type !== type ? false : s.type === "Filter" ? s.names.includes(name) : (s as { name: string }).name === name,
+    );
+    if (!step) return {};
+    const { type: _t, channels: _c, names: _n, name: _m, bypassed: _b, ...rest } = step as unknown as Record<string, unknown>;
+    return rest;
+  };
+
   const pipeline: PipelineStep[] = [];
   if (errors.length === 0 && !cyclic) {
     for (const n of order) {
       const bypassed = n.bypassed === true;
       if (n.kind === "mixer") {
-        pipeline.push({ type: "Mixer", name: n.mixer!, description: null, bypassed });
+        pipeline.push({ description: null, ...extras("Mixer", n.mixer!), type: "Mixer", name: n.mixer!, bypassed } as PipelineStep);
       } else if (n.kind === "block" && n.filter !== undefined) {
         const channels = [...new Set((incoming.get(n.id) ?? []).map((c) => c.channel))].sort((a, b) => a - b);
-        pipeline.push({ type: "Filter", channels, names: [n.filter], description: null, bypassed });
+        pipeline.push({ description: null, ...extras("Filter", n.filter), type: "Filter", channels, names: [n.filter], bypassed } as PipelineStep);
       } else if (n.kind === "block" && n.processor !== undefined) {
-        pipeline.push({ type: "Processor", name: n.processor, description: null, bypassed });
+        pipeline.push({ description: null, ...extras("Processor", n.processor), type: "Processor", name: n.processor, bypassed } as PipelineStep);
       }
     }
   }

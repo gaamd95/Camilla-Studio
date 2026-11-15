@@ -62,6 +62,21 @@ export function activeConfigName(configPath: string | null): string | null {
   return configPath ? baseName(configPath) : null;
 }
 
+const normPath = (p: string) =>
+  (p.startsWith(LONG_PREFIX) ? p.slice(4) : p).replace(/[\\/]+/g, "/").replace(/\/+$/, "").toLowerCase();
+
+/**
+ * true se il file attivo sta direttamente dentro config_dir (confronto sul percorso completo,
+ * non sul solo nome). I percorsi relativi sono relativi a config_dir. Senza config_dir noto: true.
+ */
+export function isInConfigDir(configPath: string | null, configDir: string | null): boolean {
+  if (!configPath) return false;
+  if (!configDir) return true;
+  const clean = normPath(configPath);
+  if (!/^([a-z]:)?\//.test(clean)) return !clean.includes("/");
+  return clean.slice(0, clean.lastIndexOf("/")) === normPath(configDir);
+}
+
 /**
  * Forma per il confronto: senza titolo, descrizione ed etichette (che hanno la
  * loro bozza) e con i file dei FIR ridotti al solo nome (nel file sono relativi).
@@ -200,6 +215,8 @@ export function useBaselineSync(): void {
   const configPath = useStudio((s) => s.configPath);
   useEffect(() => {
     if (connection !== "open" || !configPath) return;
+    // una config fuori da config_dir non ha un file di confronto in cartella
+    if (!isInConfigDir(configPath, useConfigFiles.getState().configDir)) return;
     const name = activeConfigName(configPath)!;
     const { baselineName, baseline } = useConfigFiles.getState();
     if (baselineName === name && baseline) return;
@@ -230,7 +247,7 @@ export function workingForSave(): CamillaConfig | null {
     delete copy.devices.playback.labels;
     const lastMixer = [...(copy.pipeline ?? [])].reverse().find((s: any) => s.type === "Mixer")?.name;
     const mixer = lastMixer ? copy.mixers?.[lastMixer] : undefined;
-    if (mixer && !empty) mixer.labels = chosen.slice(0, mixer.channels?.out ?? chosen.length);
+    if (mixer) mixer.labels = empty ? null : chosen!.slice(0, mixer.channels?.out ?? chosen!.length);
   }
   copy.title = text(meta.title) === "" ? null : text(meta.title);
   copy.description = text(meta.description) === "" ? null : text(meta.description);
@@ -287,8 +304,16 @@ async function writeConfig(name: string, overwrite: boolean): Promise<boolean> {
 
 /** "Salva": sulla config attiva, con conferma. Senza config attiva in cartella diventa "Salva con nome". */
 export async function saveToActive(): Promise<void> {
-  const name = activeConfigName(useStudio.getState().configPath);
+  const configPath = useStudio.getState().configPath;
+  const name = activeConfigName(configPath);
   if (!name) return saveAs();
+  if (!isInConfigDir(configPath, useConfigFiles.getState().configDir)) {
+    await showMessage(
+      "Salvataggio sulla config attiva non possibile",
+      `La config attiva (${configPath}) è fuori dalla cartella delle config di Studio: "Salva" non la sovrascrive. Usa "Salva con nome" per salvare una copia nella cartella delle config.`,
+    );
+    return;
+  }
   const ok = await askConfirm({
     title: "Salvare le modifiche?",
     body: `La configurazione di lavoro sovrascrive "${name}". Prima viene fatta una copia di backup.`,
@@ -327,8 +352,13 @@ export async function switchConfig(name: string, unsaved: boolean): Promise<void
   const choice = await askChoice({ ...text, confirmLabel: "Salva prima", altLabel: "Carica senza salvare" });
   if (choice === null) return;
   if (choice === "ok") {
-    const active = activeConfigName(useStudio.getState().configPath);
-    if (!active || !(await writeConfig(active, true))) return;
+    const configPath = useStudio.getState().configPath;
+    const active = activeConfigName(configPath);
+    if (!active || !isInConfigDir(configPath, useConfigFiles.getState().configDir)) {
+      await showMessage("Salvataggio non possibile", 'La config attiva è fuori dalla cartella delle config: usa "Salva con nome".');
+      return;
+    }
+    if (!(await writeConfig(active, true))) return;
   }
   await applyLoad(name);
 }
