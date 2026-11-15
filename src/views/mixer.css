@@ -54,3 +54,22 @@
 .mx-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 .mx-btn-mute[aria-pressed="true"] { background: rgba(255, 77, 79, 0.16); color: var(--red); border-color: var(--red); }
 .mx-hint { text-align: center; }
+
+/* Tabella con numeri grandi (sostituisce i pallini) */
+.mixer-view { --mx-cell: 64px; --mx-col: 124px; }
+.mx-matrix { gap: 4px; }
+.mx-colhead { max-width: 120px; font-size: 12px; }
+.mx-cell { min-width: 0; padding: 0 10px; }
+.mx-cell[data-on="true"] { background: var(--accent-soft); border-color: rgba(245, 165, 36, 0.35); }
+.mx-none { font-size: 20px; color: var(--text-faint); }
+.mx-cell:hover .mx-none { color: var(--accent); }
+.mx-num { display: flex; align-items: baseline; gap: 4px; font-family: var(--mono); color: var(--text); }
+.mx-num b { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+.mx-num small { font-size: 11px; color: var(--text-dim); }
+.mx-num[data-muted="true"] b { color: var(--text-faint); text-decoration: line-through; }
+.mx-flags { display: inline-flex; gap: 3px; margin-left: 4px; align-self: center; }
+.mx-flag {
+  font-style: normal; font-size: 10px; font-weight: 800; padding: 1px 4px; border-radius: 4px;
+  background: var(--panel-edge); color: var(--text);
+}
+.mx-flag-mute { background: rgba(255, 77, 79, 0.18); color: var(--red); }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { NumberField } from "../components/NumberField.tsx";
-import { PATCH_MAX_DB, PATCH_MIN_DB, formatGain, gainBrightness, gainFraction, patchCells } from "../mixer/patch.ts";
+import { PATCH_MAX_DB, PATCH_MIN_DB, formatGain, patchCells } from "../mixer/patch.ts";
 import type { PatchCell } from "../mixer/patch.ts";
 import {
   clampMixerDb,
@@ -33,43 +33,31 @@ interface Sel {
   channel: number;
 }
 
-const R = 17;
-const CIRC = 2 * Math.PI * R;
+
+/** Valore leggibile: "−3,0 dB" con una cifra decimale e la virgola. */
+function readableDb(db: number): string {
+  if (!Number.isFinite(db)) return db > 0 ? "+∞" : "−∞";
+  const r = Math.round(db * 10) / 10;
+  const s = Math.abs(r).toFixed(1).replace(".", ",");
+  return r > 0 ? `+${s}` : r < 0 ? `−${s}` : s;
+}
 
 function Dot({ cell, db }: { cell: PatchCell; db: number }) {
   if (!cell.connected) {
-    return (
-      <svg viewBox="0 0 40 40" className="mx-dot" aria-hidden="true">
-        <circle cx="20" cy="20" r="3" className="mx-empty" />
-      </svg>
-    );
+    return <span className="mx-none" aria-hidden="true">—</span>;
   }
   const muted = cell.mute || cell.rowMute;
-  const frac = gainFraction(db);
   return (
-    <svg viewBox="0 0 40 40" className="mx-dot" data-muted={muted} aria-hidden="true">
-      {muted ? (
-        <circle cx="20" cy="20" r={R} className="mx-muted-ring" />
-      ) : (
-        <>
-          <circle cx="20" cy="20" r={R} className="mx-track" />
-          <circle
-            cx="20"
-            cy="20"
-            r={R}
-            className="mx-arc"
-            strokeDasharray={`${CIRC * frac} ${CIRC}`}
-            transform="rotate(-90 20 20)"
-          />
-          <circle cx="20" cy="20" r="11" className="mx-fill" opacity={gainBrightness(db)} />
-        </>
+    <span className="mx-num" data-muted={muted} aria-hidden="true">
+      <b>{readableDb(db)}</b>
+      <small>dB</small>
+      {(cell.inverted || muted) && (
+        <span className="mx-flags">
+          {cell.inverted && <i className="mx-flag">Ø</i>}
+          {muted && <i className="mx-flag mx-flag-mute">M</i>}
+        </span>
       )}
-      {cell.inverted && (
-        <text x="20" y="24.5" textAnchor="middle" className="mx-phase">
-          Ø
-        </text>
-      )}
-    </svg>
+    </span>
   );
 }
 
@@ -297,7 +285,7 @@ function MixerMatrix({ name, mixer, config }: { name: string; mixer: Mixer; conf
           tabIndex={0}
           role="grid"
           aria-label={`Matrice del mixer ${name}`}
-          style={{ gridTemplateColumns: `minmax(56px, auto) repeat(${ins.length}, var(--mx-cell)) 34px` }}
+          style={{ gridTemplateColumns: `minmax(56px, auto) repeat(${ins.length}, var(--mx-col)) 34px` }}
           onKeyDown={onKeyDown}
         >
           <div />
@@ -342,7 +330,6 @@ function MixerMatrix({ name, mixer, config }: { name: string; mixer: Mixer; conf
                       onDoubleClick={() => cell.connected && sendGain(dest, cell.channel, 0)}
                     >
                       <Dot cell={cell} db={db} />
-                      <span className="mx-val">{cell.connected ? formatGain(db) : ""}</span>
                     </div>
                   );
                 })}
