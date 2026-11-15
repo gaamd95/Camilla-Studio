@@ -28,13 +28,7 @@ const MAIN_VIEWS: ViewDef[] = [
   { id: "meters", label: "Ascolto", icon: "meters" },
   { id: "channels", label: "Canali", icon: "channels" },
   { id: "eq", label: "EQ", icon: "eq" },
-  { id: "configs", label: "Config", icon: "configs" },
-  { id: "system", label: "Sistema", icon: "system" },
-];
-
-const ADVANCED_VIEWS: ViewDef[] = [
-  { id: "mixer", label: "Mixer", icon: "mixer" },
-  { id: "pipeline", label: "Pipeline", icon: "pipeline" },
+  { id: "mixer", label: "Matrice", icon: "mixer" },
   {
     id: "devices",
     label: "Dispositivi",
@@ -44,7 +38,11 @@ const ADVANCED_VIEWS: ViewDef[] = [
       text: "Dispositivi di ingresso e uscita, frequenza di campionamento, resampler e tutte le altre impostazioni di CamillaDSP.",
     },
   },
+  { id: "configs", label: "Config", icon: "configs" },
+  { id: "system", label: "Sistema", icon: "system" },
 ];
+
+const ADVANCED_VIEWS: ViewDef[] = [{ id: "pipeline", label: "Pipeline", icon: "pipeline" }];
 
 const VIEWS: ViewDef[] = [...MAIN_VIEWS, ...ADVANCED_VIEWS];
 
