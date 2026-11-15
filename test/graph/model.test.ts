@@ -89,7 +89,7 @@ describe("planMove", () => {
     const r = planMove(sampleConfig(), 2, 2, 1, labels);
     expect(r).toEqual({
       ok: false,
-      reason: "Questo blocco è condiviso con Out 4: spostalo dalla vista Avanzata",
+      reason: "Questo blocco è condiviso con Out 4: spostalo dalla Vista elenco",
     });
     const r2 = planMove(sampleConfig(), 2, 1, 2, labels);
     expect(r2.ok).toBe(false);

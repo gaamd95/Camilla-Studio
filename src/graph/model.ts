@@ -483,13 +483,13 @@ function sharedReason(config: CamillaConfig, block: BlockModel, channel: number,
   for (const item of block.items) {
     const others = stepOutputs(config, item.stepIndex).filter((o) => o !== channel);
     if (others.length > 0) {
-      return `Questo blocco è condiviso con ${others.map((o) => outName(labels, o)).join(", ")}: spostalo dalla vista Avanzata`;
+      return `Questo blocco è condiviso con ${others.map((o) => outName(labels, o)).join(", ")}: spostalo dalla Vista elenco`;
     }
   }
   return null;
 }
 
-const GENERIC_REASON = "Questo spostamento non è possibile da qui: usa la vista Avanzata";
+const GENERIC_REASON = "Questo spostamento non è possibile da qui: usa la Vista elenco";
 
 /** Scambia due blocchi adiacenti (`i` e `i+1`) di una corsia. */
 function swapAdjacent(

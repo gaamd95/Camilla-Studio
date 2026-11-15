@@ -58,7 +58,7 @@ const KIND_NAMES: Record<string, string> = {
   other: "Filtro",
 };
 
-const BYPASS_UNAVAILABLE = "Non disponibile da qui: il filtro è in uno step con altri filtri (usa la vista Avanzata)";
+const BYPASS_UNAVAILABLE = "Non disponibile da qui: il filtro è in uno step con altri filtri (usa la Vista elenco)";
 
 function laneName(node: GNode, playback: readonly string[]): string {
   if (node.lane === MAIN_CHANNEL) return "Tutte le uscite";
@@ -107,7 +107,7 @@ function NodePanel({ node, playback, onClose }: { node: GNode; playback: readonl
     const p = first.parameters as ConvParameters;
     body = (
       <p className="gr-note">
-        Filtro di convoluzione{p.filename ? `: ${p.filename}` : ""}. I coefficienti si cambiano dalla vista Avanzata.
+        Filtro di convoluzione{p.filename ? `: ${p.filename}` : ""}. I coefficienti si cambiano dalla Vista elenco.
       </p>
     );
   } else if (node.kind === "mixer") {
