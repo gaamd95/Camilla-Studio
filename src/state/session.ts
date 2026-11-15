@@ -4,7 +4,7 @@ import { clearLiveValues, levels, useStudio } from "./store.ts";
 import type { PublicSettings } from "./store.ts";
 
 const LEVELS_INTERVAL_MS = 40; // 25 Hz
-const FADERS_INTERVAL_MS = 200;
+const FADERS_INTERVAL_MS = 60;
 const STATUS_INTERVAL_MS = 500;
 
 export { camilla };

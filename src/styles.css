@@ -1310,3 +1310,9 @@ code {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+/* Fader: movimento fluido tra una lettura e l'altra (il volume arriva a scatti di 60 ms). */
+.fader-level { transition: height 90ms linear; }
+.fader-cap { transition: bottom 90ms linear; }
+.fader:active .fader-level,
+.fader:active .fader-cap { transition: none; }

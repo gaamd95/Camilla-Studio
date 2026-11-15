@@ -65,6 +65,11 @@ If Not Healthy() Then
   End If
 End If
 
+' Icona nell'area di notifica (vicino all'orologio), senza finestre
+If fso.FileExists(root & "\scripts\tray.ps1") Then
+  shell.Run "powershell.exe -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File """ & root & "\scripts\tray.ps1"" -Port " & port, HIDDEN, False
+End If
+
 If openBrowser Then shell.Run url
 
 ' ---------------------------------------------------------------------------
