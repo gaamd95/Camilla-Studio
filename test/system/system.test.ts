@@ -262,7 +262,10 @@ describe("/api/system", () => {
             file: null,
           },
         });
-        const before = (await app.inject({ url: "/api/system" })).json().camilladsp;
+        const readStatus = async () => (await app.inject({ url: "/api/system" })).json().camilladsp;
+        // all'avvio lo stato passa da "waiting" (controllo della porta) a "managed"/"attached"
+        await waitFor(async () => (await readStatus()).state !== "waiting");
+        const before = await readStatus();
         if (!confirm) {
           expect(before).toMatchObject({ manage: true, state: "managed" });
           pids.push(before.pid);
@@ -298,6 +301,7 @@ describe("/api/system", () => {
           file: null,
         },
       });
+      await waitFor(async () => (await app.inject({ url: "/api/system" })).json().camilladsp.state !== "waiting");
       const managed = (await app.inject({ url: "/api/system" })).json().camilladsp;
       expect(managed.state).toBe("managed");
       pids.push(managed.pid);
