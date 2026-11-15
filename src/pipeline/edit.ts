@@ -245,3 +245,133 @@ export function availableFilters(config: CamillaConfig, index: number): string[]
     .filter((n) => !step?.names.includes(n))
     .sort((a, b) => a.localeCompare(b));
 }
+
+// ---------------------------------------------------------------------------
+// Definizioni (filtri, processor, mixer) e riferimenti
+// ---------------------------------------------------------------------------
+
+/** Nome libero a partire da `base` (aggiunge _2, _3, ... se serve). */
+export function uniqueName(taken: Record<string, unknown> | null | undefined, base: string): string {
+  const names = taken ?? {};
+  if (!(base in names)) return base;
+  for (let i = 2; ; i++) if (!(`${base}_${i}` in names)) return `${base}_${i}`;
+}
+
+function renameKey<T>(record: Record<string, T> | null | undefined, from: string, to: string): Record<string, T> {
+  return Object.fromEntries(Object.entries(record ?? {}).map(([k, v]) => [k === from ? to : k, v]));
+}
+
+export function isValidName(name: string): boolean {
+  return name.trim() !== "" && name === name.trim();
+}
+
+/** Rinomina un filtro e aggiorna i riferimenti negli step; null se il nome è già usato o non valido. */
+export function renameFilter(config: CamillaConfig, from: string, to: string): CamillaConfig | null {
+  if (from === to) return config;
+  if (!config.filters?.[from] || !isValidName(to) || config.filters[to] || config.processors?.[to]) return null;
+  return {
+    ...config,
+    filters: renameKey(config.filters, from, to),
+    pipeline: (config.pipeline ?? []).map((s) =>
+      s.type === "Filter" ? { ...s, names: s.names.map((n) => (n === from ? to : n)) } : s,
+    ),
+  };
+}
+
+export function renameProcessor(config: CamillaConfig, from: string, to: string): CamillaConfig | null {
+  if (from === to) return config;
+  if (!config.processors?.[from] || !isValidName(to) || config.processors[to] || config.filters?.[to]) return null;
+  return {
+    ...config,
+    processors: renameKey(config.processors, from, to),
+    pipeline: (config.pipeline ?? []).map((s) => (s.type === "Processor" && s.name === from ? { ...s, name: to } : s)),
+  };
+}
+
+/** Elimina il filtro dalle definizioni e da ogni step (gli step rimasti vuoti spariscono). */
+export function deleteFilterEverywhere(config: CamillaConfig, name: string): CamillaConfig {
+  if (!config.filters?.[name]) return config;
+  const { [name]: _removed, ...filters } = config.filters;
+  const pipeline = (config.pipeline ?? []).flatMap((s): PipelineStep[] => {
+    if (s.type !== "Filter" || !s.names.includes(name)) return [s];
+    const names = s.names.filter((n) => n !== name);
+    return names.length > 0 ? [{ ...s, names }] : [];
+  });
+  return { ...config, filters, pipeline };
+}
+
+export function deleteProcessorEverywhere(config: CamillaConfig, name: string): CamillaConfig {
+  if (!config.processors?.[name]) return config;
+  const { [name]: _removed, ...processors } = config.processors;
+  return {
+    ...config,
+    processors,
+    pipeline: (config.pipeline ?? []).filter((s) => !(s.type === "Processor" && s.name === name)),
+  };
+}
+
+export function deleteMixerEverywhere(config: CamillaConfig, name: string): CamillaConfig {
+  if (!config.mixers?.[name]) return config;
+  const { [name]: _removed, ...mixers } = config.mixers;
+  return {
+    ...config,
+    mixers,
+    pipeline: (config.pipeline ?? []).filter((s) => !(s.type === "Mixer" && s.name === name)),
+  };
+}
+
+/** Copia di un filtro con un nome nuovo (`<nome>_copia`); la definizione non è condivisa con l'originale. */
+export function duplicateFilter(config: CamillaConfig, name: string): { config: CamillaConfig; name: string } | null {
+  const filter = config.filters?.[name];
+  if (!filter) return null;
+  const copy = uniqueName({ ...config.filters, ...config.processors }, `${name}_copia`);
+  return {
+    name: copy,
+    config: { ...config, filters: { ...config.filters, [copy]: structuredClone(filter) } },
+  };
+}
+
+export function duplicateProcessor(config: CamillaConfig, name: string): { config: CamillaConfig; name: string } | null {
+  const processor = config.processors?.[name];
+  if (!processor) return null;
+  const copy = uniqueName({ ...config.filters, ...config.processors }, `${name}_copia`);
+  return {
+    name: copy,
+    config: { ...config, processors: { ...config.processors, [copy]: structuredClone(processor) } },
+  };
+}
+
+/** Cambia il numero di ingressi/uscite di un mixer; le mappature fuori range vengono tolte. */
+export function setMixerChannelCounts(
+  config: CamillaConfig,
+  mixerName: string,
+  inputs: number,
+  outputs: number,
+): CamillaConfig {
+  const mixer = config.mixers?.[mixerName];
+  const nin = Math.max(1, Math.round(inputs));
+  const nout = Math.max(1, Math.round(outputs));
+  if (!mixer || (mixer.channels.in === nin && mixer.channels.out === nout)) return config;
+  const mapping = mixer.mapping
+    .filter((m) => m.dest < nout)
+    .map((m) => ({ ...m, sources: m.sources.filter((s) => s.channel < nin) }));
+  return withMixer(config, mixerName, { ...mixer, channels: { in: nin, out: nout }, mapping });
+}
+
+/** Mixer nuovo con le prime min(in, out) uscite collegate agli ingressi omonimi. */
+export function addMixer(
+  config: CamillaConfig,
+  inputs: number,
+  outputs: number,
+): { config: CamillaConfig; name: string } {
+  const name = uniqueName(config.mixers, "Mixer");
+  const base: CamillaConfig = withMixer(config, name, {
+    description: null,
+    labels: null,
+    channels: { in: Math.max(1, inputs), out: Math.max(1, outputs) },
+    mapping: [],
+  });
+  let next = base;
+  for (let c = 0; c < Math.min(inputs, outputs); c++) next = toggleMixerSource(next, name, c, c);
+  return { config: next, name };
+}
