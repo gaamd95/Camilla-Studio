@@ -17,11 +17,11 @@ export interface CableLayoutOpts {
 }
 
 export const CABLE_OPTS: CableLayoutOpts = {
-  width: 720,
+  width: 900,
   nodeW: 132,
-  nodeH: 44,
-  pitch: 58,
-  pad: 16,
+  nodeH: 48,
+  pitch: 92,
+  pad: 24,
   badgeW: 78,
   badgeH: 24,
 };

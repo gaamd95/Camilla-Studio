@@ -80,7 +80,7 @@
 .mx-seg button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
 .mx-scroll { outline: none; }
 .mx-scroll:focus-visible { outline: 1px solid var(--panel-edge); border-radius: 6px; }
-.mx-cables { display: block; width: min(720px, 100%); min-width: 520px; height: auto; margin: 0 auto; touch-action: none; user-select: none; overflow: visible; }
+.mx-cables { display: block; width: min(1000px, 100%); min-width: 560px; height: auto; margin: 0 auto; touch-action: none; user-select: none; overflow: visible; }
 .mx-cable { fill: none; stroke-width: 3; stroke-linecap: round; opacity: 0.85; transition: opacity 0.12s; pointer-events: none; }
 .mx-cable[data-muted="true"] { stroke-dasharray: 6 6; opacity: 0.4; }
 .mx-cable-drag { stroke-dasharray: 2 6; opacity: 0.9; }
@@ -108,3 +108,4 @@ g[data-sel="true"] > .mx-cable { stroke-width: 5; opacity: 1; }
 .mx-badge[data-muted="true"] .mx-badge-flag { fill: var(--red); }
 .mx-badge[data-active="false"] { opacity: 0.15; }
 .mx-badge[data-sel="true"] rect { fill: var(--accent-soft); stroke: var(--accent); }
+.mx-scroll:has(> .mx-cables) { flex: 1 1 100%; }
