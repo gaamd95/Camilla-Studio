@@ -90,3 +90,16 @@ export const configsApi = {
     call<CoeffInfo>("POST", `/api/coeffs?name=${enc(file.name)}${overwrite ? "&overwrite=1" : ""}`, undefined, file),
   removeCoeff: (name: string) => call<{ ok: boolean }>("DELETE", `/api/coeffs/${enc(name)}`),
 };
+
+/** Posizioni dei nodi della Pipeline, salvate dal server in data/layout/. */
+export const layoutApi = {
+  get: async (config: string): Promise<Record<string, { x: number; y: number }> | null> => {
+    const body = await call<{ nodes: Record<string, { x: number; y: number }> | null }>(
+      "GET",
+      `/api/layout/${encodeURIComponent(config)}`,
+    );
+    return body.nodes;
+  },
+  save: (config: string, nodes: Record<string, { x: number; y: number }>) =>
+    call<{ ok: boolean }>("PUT", `/api/layout/${encodeURIComponent(config)}`, { nodes }),
+};

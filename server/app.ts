@@ -8,6 +8,7 @@ import { registerFirRoute } from "./firRoute.ts";
 import { camillaUrl, publicSettings } from "./settings.ts";
 import type { LoadedSettings } from "./settings.ts";
 import { registerConfigFiles } from "./services/configRoutes.ts";
+import { registerLayout } from "./services/layoutRoutes.ts";
 import { registerSystem } from "./services/system.ts";
 import { registerWsProxy } from "./wsProxy.ts";
 
@@ -52,6 +53,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   registerFirRoute(app, loaded.settings);
 
   registerConfigFiles(app, loaded, rootDir);
+  registerLayout(app, rootDir);
   registerSystem(app, { loaded, rootDir, version, requestExit: options.requestExit });
 
   const distDir = path.join(rootDir, "dist");
