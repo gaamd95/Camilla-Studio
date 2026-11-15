@@ -12,6 +12,8 @@ import type { PaletteEntry, Params } from "../filters/catalog.ts";
 import { applyCompiled, compileGraph, compiledStructureSig, configStructureSig, graphFromConfig } from "../graph/compile.ts";
 import {
   channelsInto,
+  portChannels,
+  setBlockPorts,
   connectPorts,
   deleteNode,
   dropInvalidPorts,
@@ -35,6 +37,7 @@ import {
   portPoint,
   resolveLayout,
 } from "../graph/model.ts";
+import { blockPorts } from "../graph/model.ts";
 import type { Cable, Graph, GraphNode, Layout, Point, PortRef } from "../graph/model.ts";
 import {
   addMixer,
@@ -280,6 +283,10 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
   const names = afterMixer(graph, node.id) ? ctx.playback : ctx.capture;
   const sharedWith = graph.nodes.filter((n) => n.id !== node.id && n.filter === node.filter && node.filter !== undefined).length;
   const free = isFree(graph, node.id);
+  const ports = blockPorts(node);
+  const maxPorts = Math.max(ctx.config.devices.playback.channels, ctx.config.devices.capture.channels, ports);
+  const portCh = portChannels(graph, node);
+  const setPorts = (n: number) => ctx.commit(setBlockPorts(graph, node.id, Math.min(maxPorts, Math.max(1, n))), config);
 
   const rename = (to: string) => {
     const kind = node.filter !== undefined ? "filter" : "processor";
@@ -297,7 +304,7 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
   const duplicate = () => {
     const r = node.filter !== undefined ? duplicateFilter(config, name) : duplicateProcessor(config, name);
     if (!r) return;
-    const placed = freeBlock(graph, node.filter !== undefined ? { filter: r.name } : { processor: r.name });
+    const placed = freeBlock(graph, node.filter !== undefined ? { filter: r.name } : { processor: r.name }, ports);
     const at = ctx.pos(node.id);
     ctx.place(placed.node.id, { x: at.x + 30, y: at.y + 70 });
     ctx.commit(placed.graph, r.config, true);
@@ -326,14 +333,33 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
         </button>
       </header>
       <NameField value={name} onCommit={rename} />
+      <div className="gr-ports-row">
+        <span className="gr-label">Numero di canali</span>
+        <div className="gr-stepper" role="group" aria-label="Numero di canali">
+          <button type="button" className="ghost-button" disabled={ports <= 1} aria-label="Un canale in meno" onClick={() => setPorts(ports - 1)}>
+            −
+          </button>
+          <output aria-live="polite">{ports}</output>
+          <button type="button" className="ghost-button" disabled={ports >= maxPorts} aria-label="Un canale in più" onClick={() => setPorts(ports + 1)}>
+            +
+          </button>
+        </div>
+        {ports < maxPorts && ports > 1 && portCh.some((c, i) => i === ports - 1 && c !== null) && <span className="gr-note">Togliere l'ultima porta stacca i suoi cavi.</span>}
+      </div>
       {sharedWith > 0 && (
         <p className="gr-note gr-shared-note">Questo filtro è usato anche da altri {sharedWith} blocchi: una modifica vale per tutti.</p>
       )}
       {def && <FilterForm name={name} kind={def.kind} type={def.type} parameters={def.parameters} />}
       <div className="gr-channels">
-        <span className="gr-label">Canali</span>
+        <span className="gr-label">Canali sulle porte</span>
         {channels.length > 0 ? (
-          <span>{channels.map((c) => names[c] ?? `Canale ${c + 1}`).join(", ")}</span>
+          <ol className="gr-port-list">
+            {portCh.map((c, i) => (
+              <li key={i}>
+                Porta {i + 1}: {c === null ? <em>vuota</em> : names[c] ?? `Canale ${c + 1}`}
+              </li>
+            ))}
+          </ol>
         ) : (
           <span className="gr-note">Nessuno: i canali si decidono con i cavi.</span>
         )}
@@ -538,6 +564,11 @@ export function PipelineGraphView() {
     for (const e of compiled?.errors ?? []) if (e.cableId && !map.has(e.cableId)) map.set(e.cableId, e.message);
     return map;
   }, [compiled]);
+  const portErrors = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const e of compiled?.errors ?? []) if (e.nodeId && e.port !== undefined) map.set(`${e.nodeId}#${e.port}`, e.message);
+    return map;
+  }, [compiled]);
   const nodeErrors = useMemo(() => {
     const map = new Map<string, string[]>();
     for (const e of compiled?.errors ?? []) if (e.nodeId) map.set(e.nodeId, [...(map.get(e.nodeId) ?? []), e.message]);
@@ -735,7 +766,7 @@ export function PipelineGraphView() {
       } else {
         if ("channels" in parameters) parameters.channels = cfg.devices.playback.channels;
         cfg = { ...cfg, processors: { ...cfg.processors, [name]: { type: spec.type, description: null, parameters } } };
-        const free = freeBlock(g, { processor: name });
+        const free = freeBlock(g, { processor: name }, cfg.devices.playback.channels);
         g = free.graph;
         node = free.node;
       }
@@ -1098,16 +1129,42 @@ export function PipelineGraphView() {
                 {(n.kind === "input" || n.kind === "output") && <span className="gr-node-label">{labelOf(n)}</span>}
                 {Array.from({ length: counts.inputs }, (_, i) => {
                   const p = portPoint(n, config, at, "in", i);
+                  const cable = graph.cables.find((c) => c.to.node === n.id && c.to.port === i);
+                  const perr = portErrors.get(`${n.id}#${i}`);
                   return (
-                    <i key={`i${i}`} className="gr-port gr-port-in" data-port data-side="in" data-node={n.id} data-index={i} style={{ left: 0, top: p.y - at.y }}>
+                    <i
+                      key={`i${i}`}
+                      className="gr-port gr-port-in"
+                      data-port
+                      data-side="in"
+                      data-node={n.id}
+                      data-index={i}
+                      data-filled={cable !== undefined}
+                      data-error={perr !== undefined}
+                      title={perr}
+                      style={{ left: 0, top: p.y - at.y, ...(cable ? { background: nodeColor(cable.channel) } : {}) }}
+                    >
                       {n.kind === "mixer" && <b>{i + 1}</b>}
                     </i>
                   );
                 })}
                 {Array.from({ length: counts.outputs }, (_, i) => {
                   const p = portPoint(n, config, at, "out", i);
+                  const cable = graph.cables.find((c) => c.from.node === n.id && c.from.port === i);
+                  const perr = portErrors.get(`${n.id}#${i}`);
                   return (
-                    <i key={`o${i}`} className="gr-port gr-port-out" data-port data-side="out" data-node={n.id} data-index={i} style={{ left: size.w, top: p.y - at.y }}>
+                    <i
+                      key={`o${i}`}
+                      className="gr-port gr-port-out"
+                      data-port
+                      data-side="out"
+                      data-node={n.id}
+                      data-index={i}
+                      data-filled={cable !== undefined}
+                      data-error={perr !== undefined}
+                      title={perr}
+                      style={{ left: size.w, top: p.y - at.y, ...(cable ? { background: nodeColor(cable.channel) } : {}) }}
+                    >
                       {n.kind === "mixer" && <b>{i + 1}</b>}
                     </i>
                   );

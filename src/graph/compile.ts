@@ -8,7 +8,7 @@
 import { channelCounts, stepChannels } from "../eq/chain.ts";
 import { canonical } from "../eq/edit.ts";
 import type { CamillaConfig, Filter, Mixer, PipelineStep, Processor } from "../types/camilla.ts";
-import { makeCable, portCounts } from "./model.ts";
+import { blockPorts, makeCable, portCounts } from "./model.ts";
 import type { Cable, Graph, GraphNode, PortRef } from "./model.ts";
 
 // ---------------------------------------------------------------------------
@@ -58,25 +58,25 @@ export function graphFromConfig(config: CamillaConfig): Graph {
       for (let i = 0; i < mixer.channels.in; i++) connect(cur[i], { node: id, port: i }, i);
       cur = Array.from({ length: mixer.channels.out }, (_, j) => ({ node: id, port: j }));
     } else if (step.type === "Filter") {
-      const channels = stepChannels(step, counts[stepIndex]).filter((c) => c >= 0 && c < cur.length);
+      const channels = [...new Set(stepChannels(step, counts[stepIndex]).filter((c) => c >= 0 && c < cur.length))].sort((a, b) => a - b);
       step.names.forEach((name, k) => {
         if (!config.filters?.[name]) return;
         referenced.filters.add(name);
         const id = uniqueId(`f:${name}`, used);
-        nodes.push({ id, kind: "block", filter: name, bypassed, order: stepIndex * 1000 + k });
-        for (const c of channels) {
-          connect(cur[c], { node: id, port: 0 }, c);
-          cur[c] = { node: id, port: 0 };
-        }
+        nodes.push({ id, kind: "block", filter: name, ports: Math.max(1, channels.length), bypassed, order: stepIndex * 1000 + k });
+        channels.forEach((c, p) => {
+          connect(cur[c], { node: id, port: p }, c);
+          cur[c] = { node: id, port: p };
+        });
       });
     } else {
       if (!config.processors?.[step.name]) return;
       referenced.processors.add(step.name);
       const id = uniqueId(`p:${step.name}`, used);
-      nodes.push({ id, kind: "block", processor: step.name, bypassed, order: stepIndex * 1000 });
+      nodes.push({ id, kind: "block", processor: step.name, ports: Math.max(1, cur.length), bypassed, order: stepIndex * 1000 });
       for (let c = 0; c < cur.length; c++) {
-        connect(cur[c], { node: id, port: 0 }, c);
-        cur[c] = { node: id, port: 0 };
+        connect(cur[c], { node: id, port: c }, c);
+        cur[c] = { node: id, port: c };
       }
     }
   });
@@ -108,6 +108,8 @@ export interface GraphError {
   message: string;
   cableId?: string;
   nodeId?: string;
+  /** Porta del blocco a cui si riferisce l'errore. */
+  port?: number;
 }
 
 export interface CompileResult {
@@ -144,7 +146,7 @@ export function compileGraph(graph: Graph, config: CamillaConfig): CompileResult
     }
     const pa = portCounts(a, config);
     const pb = portCounts(b, config);
-    if (cable.from.port < 0 || cable.from.port >= pa.outputs || cable.to.port < 0 || cable.to.port >= pb.inputs) {
+    if (!Number.isInteger(cable.from.port) || !Number.isInteger(cable.to.port) || cable.from.port < 0 || cable.from.port >= pa.outputs || cable.to.port < 0 || cable.to.port >= pb.inputs) {
       errors.push({ message: "Il cavo usa una porta che non esiste", cableId: cable.id });
       continue;
     }
@@ -175,14 +177,14 @@ export function compileGraph(graph: Graph, config: CamillaConfig): CompileResult
   for (const cable of cables) {
     if (seenPair.has(cable.id)) continue;
     seenPair.add(cable.id);
-    const ko = `${portKey(cable.from)}@${cable.channel}`;
-    const ki = `${portKey(cable.to)}@${cable.channel}`;
+    const ko = portKey(cable.from);
+    const ki = portKey(cable.to);
     if (seenOut.has(ko)) {
       errors.push({ message: `Il ${chName(cable.channel)} non si può dividere senza un mixer`, cableId: cable.id });
       continue;
     }
     if (seenIn.has(ki)) {
-      errors.push({ message: `Due cavi del ${chName(cable.channel)} si uniscono nella stessa porta: serve un mixer`, cableId: cable.id });
+      errors.push({ message: `Una porta accetta un solo cavo: per unire più canali serve un mixer`, cableId: cable.id });
       continue;
     }
     seenOut.add(ko);
@@ -215,16 +217,27 @@ export function compileGraph(graph: Graph, config: CamillaConfig): CompileResult
         errors.push({ message: `Il processor "${n.processor}" non è definito`, nodeId: n.id });
       }
       if (ins.length + outs.length === 0) continue;
-      const inCh = new Set(ins.map((c) => c.channel));
-      const outCh = new Set(outs.map((c) => c.channel));
-      for (const c of ins) {
-        if (!outCh.has(c.channel)) {
-          errors.push({ message: `Il ${chName(c.channel)} entra in ${describe(n)} ma non ne esce: collega l'uscita`, cableId: c.id });
-        }
-      }
-      for (const c of outs) {
-        if (!inCh.has(c.channel)) {
-          errors.push({ message: `Il ${chName(c.channel)} esce da ${describe(n)} ma non vi entra: collega l'ingresso`, cableId: c.id });
+      const seenCh = new Map<number, number>();
+      for (let i = 0; i < blockPorts(n); i++) {
+        const cin = ins.find((c) => c.to.port === i);
+        const cout = outs.find((c) => c.from.port === i);
+        if (cin && !cout) {
+          errors.push({ message: `${describe(n)}, porta ${i + 1}: il ${chName(cin.channel)} entra ma non esce, collega l'uscita`, cableId: cin.id, nodeId: n.id, port: i });
+        } else if (cout && !cin) {
+          errors.push({ message: `${describe(n)}, porta ${i + 1}: il ${chName(cout.channel)} esce ma non vi entra, collega l'ingresso`, cableId: cout.id, nodeId: n.id, port: i });
+        } else if (cin && cout) {
+          if (cin.channel !== cout.channel) {
+            errors.push({ message: `${describe(n)}, porta ${i + 1}: entra il ${chName(cin.channel)} ma esce il ${chName(cout.channel)}`, cableId: cout.id, nodeId: n.id, port: i });
+          }
+          if (seenCh.has(cin.channel)) {
+            errors.push({
+              message: `${describe(n)}: il ${chName(cin.channel)} è su due porte (${seenCh.get(cin.channel)! + 1} e ${i + 1})`,
+              cableId: cin.id,
+              nodeId: n.id,
+              port: i,
+            });
+          }
+          seenCh.set(cin.channel, i);
         }
       }
     } else if (n.kind === "mixer") {

@@ -9,8 +9,9 @@ import {
   moveCableEnd,
   removeCable,
   renameRef,
+  setBlockPorts,
 } from "../../src/graph/edit.ts";
-import { autoLayout, makeCable } from "../../src/graph/model.ts";
+import { autoLayout, makeCable, nodeSize, portCounts, portPoint } from "../../src/graph/model.ts";
 import type { Graph } from "../../src/graph/model.ts";
 import { computeChannelChain, outputChannelCount, stepChannels, channelCounts } from "../../src/eq/chain.ts";
 import { deleteFilterEverywhere, duplicateFilter, renameFilter, setMixerChannelCounts } from "../../src/pipeline/edit.ts";
@@ -75,14 +76,15 @@ describe("graphFromConfig + compileGraph", () => {
     const mixer = graph.nodes.find((n) => n.kind === "mixer")!;
     // inserito sul cavo del canale 0 (mixer -> Left_fir)
     const cableL = graph.cables.find((c) => c.from.node === mixer.id && c.channel === 0)!;
+    graph = setBlockPorts(graph, delay.id, 2);
     graph = insertOnCable(graph, delay.id, cableL.id)!;
     // il cavo del canale 1 viene spostato sul delay, poi il delay torna su Right_Fir
     const cableR = graph.cables.find((c) => c.from.node === mixer.id && c.channel === 1)!;
     const right = firstFilter(graph, "Right_Fir");
-    const moved = moveCableEnd(graph, config, cableR.id, "to", { node: delay.id, port: 0 });
+    const moved = moveCableEnd(graph, config, cableR.id, "to", { node: delay.id, port: 1 });
     expect(moved.ok).toBe(true);
     if (!moved.ok) return;
-    const back = connectPorts(moved.graph, config, { node: delay.id, port: 0 }, { node: right.id, port: 0 });
+    const back = connectPorts(moved.graph, config, { node: delay.id, port: 1 }, { node: right.id, port: 0 });
     expect(back.ok).toBe(true);
     if (!back.ok) return;
     expect(channelsInto(back.graph, delay.id)).toEqual([0, 1]);
@@ -164,8 +166,8 @@ describe("graphFromConfig + compileGraph", () => {
       nodes: [
         { id: "in:0", kind: "input", channel: 0 },
         { id: "in:1", kind: "input", channel: 1 },
-        { id: "f:A", kind: "block", filter: "A" },
-        { id: "f:B", kind: "block", filter: "B" },
+        { id: "f:A", kind: "block", filter: "A", ports: 2 },
+        { id: "f:B", kind: "block", filter: "B", ports: 2 },
         { id: "out:0", kind: "output", channel: 0 },
         { id: "out:1", kind: "output", channel: 1 },
       ],
@@ -173,9 +175,9 @@ describe("graphFromConfig + compileGraph", () => {
         makeCable({ node: "in:0", port: 0 }, { node: "f:A", port: 0 }, 0),
         makeCable({ node: "f:A", port: 0 }, { node: "f:B", port: 0 }, 0),
         makeCable({ node: "f:B", port: 0 }, { node: "out:0", port: 0 }, 0),
-        makeCable({ node: "in:1", port: 0 }, { node: "f:B", port: 0 }, 1),
-        makeCable({ node: "f:B", port: 0 }, { node: "f:A", port: 0 }, 1),
-        makeCable({ node: "f:A", port: 0 }, { node: "out:1", port: 0 }, 1),
+        makeCable({ node: "in:1", port: 0 }, { node: "f:B", port: 1 }, 1),
+        makeCable({ node: "f:B", port: 1 }, { node: "f:A", port: 1 }, 1),
+        makeCable({ node: "f:A", port: 1 }, { node: "out:1", port: 0 }, 1),
       ],
     };
     const small: CamillaConfig = { ...config, devices: { ...config.devices, playback: { ...config.devices.playback, channels: 2 } }, mixers: {}, pipeline: [] };
@@ -343,5 +345,113 @@ describe("firme di struttura", () => {
     const a = compiledStructureSig(compileGraph(graphFromConfig(config), config));
     const b = compiledStructureSig(compileGraph(graphFromConfig(tweaked), tweaked));
     expect(a).toBe(b);
+  });
+});
+
+describe("blocchi multicanale", () => {
+  const twoPort = () => {
+    const config = sampleConfig();
+    config.filters!.dl = { type: "Delay", description: null, parameters: { delay: 2, unit: "ms", subsample: false } };
+    let graph = graphFromConfig(config);
+    const node = graph.nodes.find((n) => n.filter === "dl")!;
+    graph = setBlockPorts(graph, node.id, 2);
+    return { config, graph, node };
+  };
+
+  it("graphFromConfig dà a ogni blocco tante porte quanti i canali dello step", () => {
+    const config = sampleConfig();
+    const graph = graphFromConfig(config);
+    expect(firstFilter(graph, "low_Boost").ports).toBe(4);
+    expect(firstFilter(graph, "Sub_Tot_GAIN").ports).toBe(2);
+    expect(graphFromConfig(config).nodes.map((n) => n.id)).toEqual(graph.nodes.map((n) => n.id));
+    const node = firstFilter(graph, "low_Boost");
+    expect(portCounts(node, config)).toEqual({ inputs: 4, outputs: 4 });
+    expect(nodeSize(node, config).h).toBeGreaterThan(56);
+    expect(portPoint(node, config, { x: 0, y: 0 }, "in", 1).y).toBeLessThan(portPoint(node, config, { x: 0, y: 0 }, "in", 2).y);
+  });
+
+  it("un blocco a 2 porte con L e R diventa uno step su [0,1]", () => {
+    const { config, graph, node } = twoPort();
+    const lc = graph.cables.find((c) => c.channel === 0 && c.to.node === firstFilter(graph, "Left_fir").id)!;
+    const rc = graph.cables.find((c) => c.channel === 1 && c.to.node === firstFilter(graph, "Right_Fir").id)!;
+    let g = insertOnCable(graph, node.id, lc.id)!;
+    const moved = moveCableEnd(g, config, rc.id, "to", { node: node.id, port: 1 });
+    expect(moved.ok).toBe(true);
+    if (!moved.ok) return;
+    // porta 1 entra ma non esce: da completare
+    const partial = compileGraph(moved.graph, config);
+    expect(partial.ok).toBe(false);
+    expect(partial.errors.some((e) => e.nodeId === node.id && e.port === 1)).toBe(true);
+    const done = connectPorts(moved.graph, config, { node: node.id, port: 1 }, { node: firstFilter(graph, "Right_Fir").id, port: 0 });
+    expect(done.ok).toBe(true);
+    if (!done.ok) return;
+    const result = compileGraph(done.graph, config);
+    expect(result.errors).toEqual([]);
+    expect(result.pipeline.find((s) => s.type === "Filter" && s.names[0] === "dl")).toMatchObject({ channels: [0, 1] });
+  });
+
+  it("lo stesso canale su due porte di un blocco è un errore", () => {
+    const { config, graph, node } = twoPort();
+    const cables = [
+      makeCable({ node: "in:0", port: 0 }, { node: node.id, port: 0 }, 0),
+      makeCable({ node: "in:0", port: 0 }, { node: node.id, port: 1 }, 0),
+      makeCable({ node: node.id, port: 0 }, { node: "out:0", port: 0 }, 0),
+      makeCable({ node: node.id, port: 1 }, { node: "out:1", port: 0 }, 0),
+    ];
+    const base = { nodes: graph.nodes, cables: [] };
+    const result = compileGraph({ ...base, cables }, config);
+    expect(result.ok).toBe(false);
+    expect(result.errors.length).toBeGreaterThan(0);
+    // via connectPorts non si può nemmeno creare
+    const g = { ...base, cables: cables.slice(0, 1) };
+    expect(connectPorts(g, config, { node: "in:0", port: 0 }, { node: node.id, port: 1 }).ok).toBe(false);
+    // stesso canale su due porte, ma collegate singolarmente
+    const dup = compileGraph(
+      {
+        ...base,
+        cables: [
+          makeCable({ node: "in:0", port: 0 }, { node: node.id, port: 0 }, 0),
+          makeCable({ node: node.id, port: 0 }, { node: "out:0", port: 0 }, 0),
+          makeCable({ node: "in:1", port: 0 }, { node: node.id, port: 1 }, 1),
+          makeCable({ node: node.id, port: 1 }, { node: "out:0", port: 0 }, 1),
+        ],
+      },
+      config,
+    );
+    expect(dup.ok).toBe(false);
+  });
+
+  it("setBlockPorts: aggiunge porte vuote, toglie le ultime con i loro cavi", () => {
+    const { graph, node } = twoPort();
+    const wired = {
+      ...graph,
+      cables: [
+        makeCable({ node: "in:0", port: 0 }, { node: node.id, port: 1 }, 0),
+        makeCable({ node: node.id, port: 1 }, { node: "out:0", port: 0 }, 0),
+      ],
+    };
+    const grown = setBlockPorts(wired, node.id, 4);
+    expect(grown.nodes.find((n) => n.id === node.id)?.ports).toBe(4);
+    expect(grown.cables).toHaveLength(2);
+    const shrunk = setBlockPorts(grown, node.id, 1);
+    expect(shrunk.nodes.find((n) => n.id === node.id)?.ports).toBe(1);
+    expect(shrunk.cables).toHaveLength(0);
+    expect(setBlockPorts(shrunk, node.id, 0).nodes.find((n) => n.id === node.id)?.ports).toBe(1);
+  });
+
+  it("insertOnCable usa la prima coppia di porte libere di un blocco multiporta", () => {
+    const { config, graph, node } = twoPort();
+    const l = graph.cables.find((c) => c.to.node === "out:0")!;
+    const r = graph.cables.find((c) => c.to.node === "out:1")!;
+    const first = insertOnCable(graph, node.id, l.id)!;
+    expect(first.cables.some((c) => c.to.node === node.id && c.to.port === 0 && c.channel === 0)).toBe(true);
+    const second = insertOnCable(first, node.id, r.id)!;
+    expect(second.cables.some((c) => c.to.node === node.id && c.to.port === 1 && c.channel === 1)).toBe(true);
+    expect(compileGraph(second, config).errors).toEqual([]);
+    // pieno
+    const extra = graph.cables.find((c) => c.to.node === "out:2")!;
+    expect(insertOnCable(second, node.id, extra.id)).toBeNull();
+    // liftBlock ricollega per porta
+    expect(compileGraph(liftBlock(second, node.id), config).ok).toBe(true);
   });
 });

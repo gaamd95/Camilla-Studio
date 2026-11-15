@@ -2,7 +2,7 @@
 // inserire un blocco su un cavo, estrarlo, rinominare.
 
 import type { CamillaConfig } from "../types/camilla.ts";
-import { makeCable, portCounts } from "./model.ts";
+import { blockPorts, makeCable, portCounts } from "./model.ts";
 import type { Cable, Graph, GraphNode, PortRef } from "./model.ts";
 
 export function uniqueNodeId(graph: Graph, base: string): string {
@@ -37,56 +37,69 @@ export function updateNode(graph: Graph, id: string, patch: Partial<GraphNode>):
   return { ...graph, nodes: graph.nodes.map((n) => (n.id === id ? { ...n, ...patch } : n)) };
 }
 
+/** Canale che passa per ogni porta di un blocco (null = porta senza cavo d'ingresso). */
+export function portChannels(graph: Graph, node: GraphNode): Array<number | null> {
+  return Array.from({ length: blockPorts(node) }, (_, i) => ins(graph, node.id).find((c) => c.to.port === i)?.channel ?? null);
+}
+
 /** Canali che escono da una porta di uscita, se si dovesse trascinare un cavo da lì. */
 export function channelsAt(graph: Graph, from: PortRef): number[] {
   const node = graph.nodes.find((n) => n.id === from.node);
   if (!node) return [];
   if (node.kind === "input") return [node.channel ?? 0];
   if (node.kind === "mixer") return [from.port];
-  if (node.kind === "block") return channelsInto(graph, node.id);
+  if (node.kind === "block") {
+    const c = ins(graph, node.id).find((k) => k.to.port === from.port);
+    return c ? [c.channel] : [];
+  }
   return [];
 }
 
 export type ConnectResult = { ok: true; graph: Graph; added: Cable[] } | { ok: false; reason: string };
 
-/**
- * Collega una porta di uscita a una d'ingresso: un cavo per ogni canale che
- * passa dalla porta di partenza (e che la destinazione può accettare).
- * Su uscite e ingressi del mixer un cavo già presente viene sostituito.
- */
-export function connectPorts(graph: Graph, config: CamillaConfig, from: PortRef, to: PortRef): ConnectResult {
-  const a = graph.nodes.find((n) => n.id === from.node);
-  const b = graph.nodes.find((n) => n.id === to.node);
+/** Mette un cavo nel grafo `rest` (senza di esso): controlla le porte, sostituisce il cavo già sulla porta d'ingresso. */
+function place(rest: Graph, config: CamillaConfig, from: PortRef, to: PortRef, channel: number): ConnectResult {
+  const a = rest.nodes.find((n) => n.id === from.node);
+  const b = rest.nodes.find((n) => n.id === to.node);
   if (!a || !b || a.id === b.id) return { ok: false, reason: "Collegamento non possibile" };
-  if (from.port >= portCounts(a, config).outputs || to.port >= portCounts(b, config).inputs) {
+  if (from.port < 0 || to.port < 0 || from.port >= portCounts(a, config).outputs || to.port >= portCounts(b, config).inputs) {
     return { ok: false, reason: "Collega una porta di uscita a una porta di ingresso" };
   }
-  let channels = channelsAt(graph, from);
-  if (a.kind === "block") {
-    // un blocco su più canali: i canali già in uscita non si duplicano
-    const fresh = channels.filter(
-      (c) => !graph.cables.some((k) => k.from.node === from.node && k.from.port === from.port && k.channel === c),
-    );
-    if (fresh.length > 0) channels = fresh;
+  if (b.kind === "output" && b.channel !== channel) return { ok: false, reason: "Questa uscita accetta un altro canale" };
+  if (b.kind === "mixer" && to.port !== channel) return { ok: false, reason: "Questo ingresso del mixer accetta un altro canale" };
+  if (a.kind === "mixer" && from.port !== channel) return { ok: false, reason: "Da questa uscita del mixer esce un altro canale" };
+  if (a.kind === "input" && a.channel !== channel) return { ok: false, reason: "Questo ingresso porta un altro canale" };
+  if (a.kind === "block" && !channelsAt(rest, from).includes(channel)) {
+    return { ok: false, reason: "Il blocco non riceve questo canale su questa porta: collega prima il suo ingresso" };
   }
-  if (channels.length === 0) return { ok: false, reason: "Il blocco non riceve ancora nessun canale: collega prima il suo ingresso" };
-  if (b.kind === "output") channels = channels.filter((c) => c === b.channel);
-  if (b.kind === "mixer") channels = channels.filter((c) => c === to.port);
-  if (channels.length === 0) return { ok: false, reason: "Il canale che passa da qui non corrisponde alla porta di destinazione" };
+  if (rest.cables.some((c) => c.from.node === from.node && c.from.port === from.port)) {
+    return { ok: false, reason: "Questa uscita è già collegata: un canale non si divide senza un mixer" };
+  }
+  if (b.kind === "block" && rest.cables.some((c) => c.to.node === b.id && c.to.port !== to.port && c.channel === channel)) {
+    return { ok: false, reason: "Questo canale entra già in un'altra porta del blocco" };
+  }
+  const cable = makeCable(from, to, channel);
+  let cables = rest.cables.filter((c) => !(c.to.node === to.node && c.to.port === to.port));
+  if (b.kind === "block") {
+    // la corsia cambia canale: il cavo in uscita di quella porta non vale più
+    const old = rest.cables.find((c) => c.to.node === to.node && c.to.port === to.port);
+    if (old && old.channel !== channel) cables = cables.filter((c) => !(c.from.node === to.node && c.from.port === to.port));
+  }
+  return { ok: true, graph: { ...rest, cables: [...cables, cable] }, added: [cable] };
+}
 
-  let cables = graph.cables;
-  const added: Cable[] = [];
-  for (const channel of channels) {
-    const cable = makeCable(from, to, channel);
-    if (cables.some((c) => c.id === cable.id)) continue;
-    if (b.kind === "output" || b.kind === "mixer") {
-      cables = cables.filter((c) => !(c.to.node === to.node && c.to.port === to.port && c.channel === channel));
-    }
-    cables = [...cables, cable];
-    added.push(cable);
+/**
+ * Collega una porta di uscita a una d'ingresso con un cavo (il canale è quello che
+ * passa dalla porta di partenza). Il cavo già presente sulla porta d'ingresso
+ * viene sostituito.
+ */
+export function connectPorts(graph: Graph, config: CamillaConfig, from: PortRef, to: PortRef): ConnectResult {
+  const [channel] = channelsAt(graph, from);
+  if (channel === undefined) return { ok: false, reason: "Questa porta non riceve ancora nessun canale: collega prima il suo ingresso" };
+  if (graph.cables.some((c) => c.from.node === from.node && c.from.port === from.port && c.to.node === to.node && c.to.port === to.port)) {
+    return { ok: false, reason: "Questi nodi sono già collegati" };
   }
-  if (added.length === 0) return { ok: false, reason: "Questi nodi sono già collegati" };
-  return { ok: true, graph: { ...graph, cables }, added };
+  return place(graph, config, from, to, channel);
 }
 
 /** Sposta un'estremità di un cavo su un'altra porta (stesso canale). */
@@ -102,45 +115,40 @@ export function moveCableEnd(
   const rest = removeCable(graph, cableId);
   const from = end === "from" ? target : cable.from;
   const to = end === "to" ? target : cable.to;
-  const a = rest.nodes.find((n) => n.id === from.node);
-  const b = rest.nodes.find((n) => n.id === to.node);
-  if (!a || !b || a.id === b.id) return { ok: false, reason: "Collegamento non possibile" };
-  if (from.port >= portCounts(a, config).outputs || to.port >= portCounts(b, config).inputs) {
-    return { ok: false, reason: "Collega una porta di uscita a una porta di ingresso" };
-  }
-  if (b.kind === "output" && b.channel !== cable.channel) {
-    return { ok: false, reason: "Questa uscita accetta un altro canale" };
-  }
-  if (b.kind === "mixer" && to.port !== cable.channel) {
-    return { ok: false, reason: "Questo ingresso del mixer accetta un altro canale" };
-  }
-  if (a.kind === "mixer" && from.port !== cable.channel) {
-    return { ok: false, reason: "Da questa uscita del mixer esce un altro canale" };
-  }
-  if (a.kind === "input" && a.channel !== cable.channel) {
-    return { ok: false, reason: "Questo ingresso porta un altro canale" };
-  }
-  if (a.kind === "block" && !channelsInto(rest, a.id).includes(cable.channel)) {
-    return { ok: false, reason: "Il blocco non riceve questo canale" };
-  }
-  const moved = makeCable(from, to, cable.channel);
-  if (rest.cables.some((c) => c.id === moved.id)) return { ok: false, reason: "Questi nodi sono già collegati" };
-  let cables = rest.cables;
-  if (b.kind === "output" || b.kind === "mixer") {
-    cables = cables.filter((c) => !(c.to.node === to.node && c.to.port === to.port && c.channel === cable.channel));
-  }
-  return { ok: true, graph: { ...rest, cables: [...cables, moved] }, added: [moved] };
+  return place(rest, config, from, to, cable.channel);
 }
 
-/** Mette un blocco libero in mezzo a un cavo (per il canale di quel cavo). */
+/**
+ * Mette un blocco in mezzo a un cavo (per il canale di quel cavo): nella porta 0 di
+ * un blocco libero a una porta, altrimenti nella prima coppia di porte libere.
+ */
 export function insertOnCable(graph: Graph, nodeId: string, cableId: string): Graph | null {
   const cable = graph.cables.find((c) => c.id === cableId);
   const node = graph.nodes.find((n) => n.id === nodeId);
-  if (!cable || node?.kind !== "block" || !isFree(graph, nodeId)) return null;
-  const into: PortRef = { node: nodeId, port: 0 };
+  if (!cable || node?.kind !== "block") return null;
+  const taken = new Set(ins(graph, nodeId).map((c) => c.channel));
+  if (taken.has(cable.channel)) return null;
+  let port = -1;
+  for (let i = 0; i < blockPorts(node) && port < 0; i++) {
+    if (!graph.cables.some((c) => (c.to.node === nodeId && c.to.port === i) || (c.from.node === nodeId && c.from.port === i))) port = i;
+  }
+  if (port < 0) return null;
+  const into: PortRef = { node: nodeId, port };
   const cables = graph.cables.filter((c) => c.id !== cableId);
   cables.push(makeCable(cable.from, into, cable.channel), makeCable(into, cable.to, cable.channel));
   return { ...graph, cables };
+}
+
+/** Cambia il numero di porte di un blocco: le nuove sono vuote, quelle tolte (le ultime) perdono i cavi. */
+export function setBlockPorts(graph: Graph, nodeId: string, count: number): Graph {
+  const node = graph.nodes.find((n) => n.id === nodeId);
+  if (!node || node.kind !== "block") return graph;
+  const n = Math.max(1, Math.floor(count));
+  if (n === blockPorts(node)) return graph;
+  const cables = graph.cables.filter(
+    (c) => !((c.to.node === nodeId && c.to.port >= n) || (c.from.node === nodeId && c.from.port >= n)),
+  );
+  return { nodes: graph.nodes.map((k) => (k.id === nodeId ? { ...k, ports: n } : k)), cables };
 }
 
 /** Stacca un blocco e ricollega tra loro i suoi vicini, canale per canale. */
@@ -149,7 +157,7 @@ export function liftBlock(graph: Graph, nodeId: string): Graph {
   const outCables = outs(graph, nodeId);
   const rest = graph.cables.filter((c) => c.from.node !== nodeId && c.to.node !== nodeId);
   for (const i of inCables) {
-    const o = outCables.find((c) => c.channel === i.channel);
+    const o = outCables.find((c) => c.from.port === i.to.port && c.channel === i.channel);
     if (!o) continue;
     const joined = makeCable(i.from, o.to, i.channel);
     if (!rest.some((c) => c.id === joined.id)) rest.push(joined);
@@ -169,10 +177,14 @@ export function deleteNode(graph: Graph, nodeId: string): Graph {
 }
 
 /** Duplicato libero di un blocco (stesso tipo, riferimento diverso). */
-export function freeBlock(graph: Graph, ref: { filter: string } | { processor: string }): { graph: Graph; node: GraphNode } {
+export function freeBlock(
+  graph: Graph,
+  ref: { filter: string } | { processor: string },
+  ports = 1,
+): { graph: Graph; node: GraphNode } {
   const prefix = "filter" in ref ? "f" : "p";
   const id = uniqueNodeId(graph, `${prefix}:${"filter" in ref ? ref.filter : ref.processor}`);
-  const node: GraphNode = { id, kind: "block", ...ref };
+  const node: GraphNode = { id, kind: "block", ...ref, ports: Math.max(1, Math.floor(ports)) };
   return { graph: addNode(graph, node), node };
 }
 

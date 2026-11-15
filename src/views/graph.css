@@ -310,3 +310,13 @@
 .gr-node[data-kind="mixer"] { pointer-events: none; background: rgba(25, 29, 35, 0.25); }
 .gr-node[data-kind="mixer"] .gr-node-title, .gr-node[data-kind="mixer"] .gr-port { pointer-events: auto; }
 .gr-node[data-kind="mixer"] .gr-node-title { cursor: grab; padding: 2px 6px 6px 0; }
+
+.gr-ports-row { display: flex; flex-direction: column; gap: 4px; }
+.gr-stepper { display: inline-flex; align-items: center; gap: 8px; }
+.gr-stepper output { min-width: 22px; text-align: center; font: 600 14px var(--mono); }
+.gr-port-list { margin: 0; padding-left: 0; list-style: none; font-size: 12.5px; }
+.gr-port-list em { color: var(--text-faint); }
+.gr-port[data-filled="false"] { background: transparent; }
+.gr-port[data-error="true"] { border-color: var(--red); animation: gr-pulse 1s ease-in-out infinite; }
+@keyframes gr-pulse { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--red) 55%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .gr-port[data-error="true"] { animation: none; box-shadow: 0 0 0 3px var(--red); } }

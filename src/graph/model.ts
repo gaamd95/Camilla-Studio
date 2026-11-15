@@ -18,6 +18,8 @@ export interface GraphNode {
   filter?: string;
   /** Nome del processor (solo blocchi processor). */
   processor?: string;
+  /** Numero di porte (solo blocchi, almeno 1): la porta d'ingresso i è la corsia della porta d'uscita i. */
+  ports?: number;
   bypassed?: boolean;
   /** Suggerimento per l'ordine degli step a parità di vincoli (posizione nella pipeline originale). */
   order?: number;
@@ -51,6 +53,8 @@ export const makeCable = (from: PortRef, to: PortRef, channel: number): Cable =>
   channel,
 });
 
+export const blockPorts = (node: GraphNode): number => Math.max(1, Math.floor(node.ports ?? 1));
+
 /** Numero di porte (ingresso, uscita) di un nodo. */
 export function portCounts(node: GraphNode, config: CamillaConfig): { inputs: number; outputs: number } {
   switch (node.kind) {
@@ -59,7 +63,7 @@ export function portCounts(node: GraphNode, config: CamillaConfig): { inputs: nu
     case "output":
       return { inputs: 1, outputs: 0 };
     case "block":
-      return { inputs: 1, outputs: 1 };
+      return { inputs: blockPorts(node), outputs: blockPorts(node) };
     case "mixer": {
       const channels = config.mixers?.[node.mixer ?? ""]?.channels;
       return { inputs: channels?.in ?? 0, outputs: channels?.out ?? 0 };
@@ -78,6 +82,8 @@ export interface Point {
 
 export const NODE_W = 132;
 export const NODE_H = 56;
+export const BLOCK_ROW = 22;
+export const BLOCK_PAD = 34;
 export const IO_W = 96;
 export const IO_H = 40;
 export const MIXER_W = 150;
@@ -87,7 +93,10 @@ export const COL_GAP = 70;
 export const LANE_H = 88;
 
 export function nodeSize(node: GraphNode, config: CamillaConfig): { w: number; h: number } {
-  if (node.kind === "block") return { w: NODE_W, h: NODE_H };
+  if (node.kind === "block") {
+    const n = blockPorts(node);
+    return { w: NODE_W, h: n <= 1 ? NODE_H : Math.max(NODE_H, BLOCK_PAD + n * BLOCK_ROW + 8) };
+  }
   if (node.kind === "mixer") {
     const { inputs, outputs } = portCounts(node, config);
     return { w: MIXER_W, h: MIXER_PAD + Math.max(inputs, outputs, 1) * MIXER_ROW + 8 };
@@ -106,6 +115,7 @@ export function portPoint(
   const { w, h } = nodeSize(node, config);
   const x = side === "in" ? at.x : at.x + w;
   if (node.kind === "mixer") return { x, y: at.y + MIXER_PAD + (port + 0.5) * MIXER_ROW };
+  if (node.kind === "block" && blockPorts(node) > 1) return { x, y: at.y + BLOCK_PAD + (port + 0.5) * BLOCK_ROW };
   return { x, y: at.y + h / 2 };
 }
 
