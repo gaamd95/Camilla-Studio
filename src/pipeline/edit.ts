@@ -375,3 +375,14 @@ export function addMixer(
   for (let c = 0; c < Math.min(inputs, outputs); c++) next = toggleMixerSource(next, name, c, c);
   return { config: next, name };
 }
+
+/** Sostituisce i parametri di un processor. */
+export function setProcessorParameters(
+  config: CamillaConfig,
+  name: string,
+  parameters: Record<string, unknown>,
+): CamillaConfig {
+  const processor = config.processors?.[name];
+  if (!processor) return config;
+  return { ...config, processors: { ...config.processors, [name]: { ...processor, parameters } } };
+}
