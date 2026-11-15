@@ -1296,3 +1296,17 @@ code {
   .eq-node-actions { margin-left: 0; }
   .eq-input { width: 80px; }
 }
+
+/* ---- EQ: vista Main ---- */
+.chip.chip-main { font-weight: 600; letter-spacing: 0.03em; margin-right: 6px; }
+.chip.chip-main[aria-selected="true"] { background: var(--accent); color: #15181d; }
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

@@ -6,11 +6,11 @@ import { addStudioNode, removeFilter, setFilterKind, setNodeBypass } from "../eq
 import { NODE_TYPES, ORDERS, convertNode, freqMax, newPeaking, widthLabel, withFreqGain, withWidth, GAIN_LIMIT_DB, FREQ_MIN_HZ } from "../eq/nodes.ts";
 import type { FilterParameters } from "../eq/nodes.ts";
 import { EqGraph } from "../components/EqGraph.tsx";
-import { chainHasFir, computeChannelChain, gainFactor, outputChannelCount } from "../eq/chain.ts";
+import { chainHasFir, gainFactor, outputChannelCount } from "../eq/chain.ts";
 import type { ChainItem } from "../eq/chain.ts";
 import { linToDb } from "../eq/freq.ts";
 import { formatFreq, formatWidth, subtypeLabel } from "../eq/nodes.ts";
-import { DB_RANGES, buildNodeViews } from "../eq/plot.ts";
+import { DB_RANGES, MAIN_CHANNEL, buildNodeViews, computeViewChain } from "../eq/plot.ts";
 import type { NodeView } from "../eq/plot.ts";
 import { applyStructural, clearError, commitParameters, dismissExternalChange, ensureFirCurves, redo, undo, useEq } from "../state/eq.ts";
 import { useChannelLabels } from "../state/labels.ts";
@@ -69,7 +69,7 @@ function ChainStrip({ items, views }: { items: ChainItem[]; views: NodeView[] })
   );
 }
 
-function NodeTable({ views, labels }: { views: NodeView[]; labels: string[] }) {
+function NodeTable({ views, labels, onGoMain }: { views: NodeView[]; labels: string[]; onGoMain: () => void }) {
   if (views.length === 0) {
     return <p className="panel-note">Su questo canale non ci sono filtri parametrici.</p>;
   }
@@ -82,7 +82,14 @@ function NodeTable({ views, labels }: { views: NodeView[]; labels: string[] }) {
           </span>
           <span className="eq-row-name">
             <b>{view.node.name}</b>
-            {view.shared && (
+            {view.locked ? (
+              <small>
+                filtro del Main ·{" "}
+                <button type="button" className="link-button" onClick={onGoMain}>
+                  modifica nel Main
+                </button>
+              </small>
+            ) : view.shared && (
               <small title="Modificarlo cambia anche gli altri canali che lo usano">
                 condiviso · {outputsLabel(view.usedByOutputs, labels)}
               </small>
@@ -269,7 +276,9 @@ export function EqView() {
   const [showDelay, setShowDelay] = useState(false);
 
   const outputs = config ? outputChannelCount(config) : 0;
-  const shownChannel = Math.min(channel, Math.max(0, outputs - 1));
+  const isMain = channel === MAIN_CHANNEL;
+  const shownChannel = isMain ? MAIN_CHANNEL : Math.min(channel, Math.max(0, outputs - 1));
+  const channelName = isMain ? "Main · tutte le uscite" : labels[shownChannel];
   const range = DB_RANGES.find((r) => r.id === rangeId) ?? DB_RANGES[1];
 
   useEffect(() => {
@@ -277,7 +286,7 @@ export function EqView() {
   }, [config]);
 
   const chain = useMemo(
-    () => (config ? computeChannelChain(config, shownChannel, PROBE, { fir }) : null),
+    () => (config ? computeViewChain(config, shownChannel, PROBE, { fir }) : null),
     [config, shownChannel, fir],
   );
   const views = useMemo(() => (config && chain ? buildNodeViews(config, chain) : []), [config, chain]);
@@ -294,7 +303,11 @@ export function EqView() {
     onAdd: (freq, gain) => {
       const cfg = useStudio.getState().config;
       if (!cfg) return;
-      const { config: next, name } = addStudioNode(cfg, [shownChannel], newPeaking(freq, gain, cfg.devices.samplerate));
+      const channels =
+        shownChannel === MAIN_CHANNEL
+          ? Array.from({ length: outputChannelCount(cfg) }, (_, i) => i)
+          : [shownChannel];
+      const { config: next, name } = addStudioNode(cfg, channels, newPeaking(freq, gain, cfg.devices.samplerate));
       applyStructural(next);
       setSelected(name);
     },
@@ -355,13 +368,23 @@ export function EqView() {
       <section className="panel eq-panel">
         <header className="eq-toolbar">
           <div className="chips" role="tablist" aria-label="Canale di uscita">
+            <button
+              type="button"
+              role="tab"
+              className="chip chip-main"
+              aria-selected={isMain}
+              title="Filtri che agiscono su tutte le uscite"
+              onClick={() => setChannel(MAIN_CHANNEL)}
+            >
+              Main
+            </button>
             {labels.map((label, i) => (
               <button
                 key={i}
                 type="button"
                 role="tab"
                 className="chip"
-                aria-selected={i === shownChannel}
+                aria-selected={!isMain && i === shownChannel}
                 onClick={() => setChannel(i)}
               >
                 {label}
@@ -486,10 +509,10 @@ export function EqView() {
       <section className="panel eq-panel">
         <header className="panel-head">
           <h2>Filtri</h2>
-          <span className="panel-sub">{labels[shownChannel]}</span>
+          <span className="panel-sub">{channelName}</span>
           <LabelEditor side="playback" />
         </header>
-        <NodeTable views={views} labels={labels} />
+        <NodeTable views={views} labels={labels} onGoMain={() => setChannel(MAIN_CHANNEL)} />
       </section>
     </div>
   );

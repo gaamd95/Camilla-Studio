@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { chainHasFir, combineChain, computeChannelChain } from "../eq/chain.ts";
+import { chainHasFir, combineChain } from "../eq/chain.ts";
 import type { ChannelChain } from "../eq/chain.ts";
 import { MIN_DB, RAD_TO_DEG, linToDb, logFreqGrid } from "../eq/freq.ts";
 import type { ComplexResponse } from "../eq/freq.ts";
@@ -8,6 +8,7 @@ import {
   PLOT_F_MIN,
   PLOT_POINTS,
   buildNodeViews,
+  computeViewChain,
   dbTicks,
   displayFMax,
   freqTicks,
@@ -189,6 +190,8 @@ function drawNode(f: Frame, view: NodeView, selected: boolean, active: boolean):
   const x = xOfFreq(scale, view.node.freq);
   const y = yOfDb(scale, nodeDb(view.node, scale));
   const r = selected || active ? NODE_RADIUS + 2 : NODE_RADIUS;
+  ctx.save();
+  if (view.locked) ctx.globalAlpha = 0.35;
   if (selected || active) {
     ctx.beginPath();
     ctx.arc(x, y, r + 5, 0, Math.PI * 2);
@@ -220,6 +223,7 @@ function drawNode(f: Frame, view: NodeView, selected: boolean, active: boolean):
   ctx.textBaseline = "middle";
   ctx.fillStyle = view.bypassed ? view.color : "#0b0d10";
   ctx.fillText(String(view.index + 1), x, y + 0.5);
+  ctx.restore();
 }
 
 function drawTooltip(f: Frame, view: NodeView): void {
@@ -396,7 +400,7 @@ export function EqGraph(props: EqGraphProps) {
         grid = { samplerate, freqs: logFreqGrid(PLOT_F_MIN, displayFMax(samplerate), PLOT_POINTS) };
       }
       const p = propsRef.current;
-      const chain = computeChannelChain(config, p.channel, grid.freqs, { fir: useEq.getState().fir });
+      const chain = computeViewChain(config, p.channel, grid.freqs, { fir: useEq.getState().fir });
       const views = buildNodeViews(config, chain);
       const scale = draw(canvas, { ...p, config, chain, freqs: grid.freqs, views, ui });
       scene = scale ? { scale, views, config } : null;

@@ -1,7 +1,8 @@
 // Camilla Studio - geometria del grafico EQ (assi, tacche) e nodi da disegnare.
 
 import type { CamillaConfig } from "../types/camilla.ts";
-import type { ChannelChain } from "./chain.ts";
+import { computeChannelChain, outputChannelCount } from "./chain.ts";
+import type { ChainOptions, ChannelChain } from "./chain.ts";
 import { bypassState, parkedStudioFilters, parseStudioName } from "./edit.ts";
 import type { BypassState } from "./edit.ts";
 import { nodeFromFilter } from "./nodes.ts";
@@ -132,10 +133,43 @@ export interface NodeView {
   studio: boolean;
   /** Id dell'elemento della catena, null per i filtri parcheggiati. */
   itemId: string | null;
+  /** Filtro del Main (agisce su tutte le uscite): nelle viste Out si vede ma si modifica solo dal Main. */
+  locked: boolean;
+}
+
+/** Valore di `channel` per la vista Main dell'EQ. */
+export const MAIN_CHANNEL = -1;
+
+/** Un filtro "del Main": tocca tutte le uscite (con almeno 2 uscite). */
+export function coversAllOutputs(usedByOutputs: readonly number[], outputs: number): boolean {
+  return outputs > 1 && new Set(usedByOutputs).size >= outputs;
+}
+
+/**
+ * Catena da disegnare per una vista: un'uscita, oppure il Main
+ * (solo i contributi che agiscono su tutte le uscite, senza mixer).
+ */
+export function computeViewChain(
+  config: CamillaConfig,
+  channel: number,
+  freqs: ArrayLike<number>,
+  options: ChainOptions = {},
+): ChannelChain {
+  if (channel !== MAIN_CHANNEL) return computeChannelChain(config, channel, freqs, options);
+  const outputs = outputChannelCount(config);
+  const base = computeChannelChain(config, 0, freqs, options);
+  return {
+    ...base,
+    channel: MAIN_CHANNEL,
+    sourceChannel: null,
+    items: base.items.filter((item) => item.kind !== "mixer" && coversAllOutputs(item.usedByOutputs, outputs)),
+  };
 }
 
 /** I filtri trascinabili del canale: quelli nella catena più quelli di Studio in bypass. */
 export function buildNodeViews(config: CamillaConfig, chain: ChannelChain): NodeView[] {
+  const outputs = outputChannelCount(config);
+  const main = chain.channel === MAIN_CHANNEL;
   const views: NodeView[] = [];
   const seen = new Set<string>();
   const add = (
@@ -160,13 +194,15 @@ export function buildNodeViews(config: CamillaConfig, chain: ChannelChain): Node
       usedByOutputs,
       studio: parseStudioName(name) !== null,
       itemId,
+      locked: !main && coversAllOutputs(usedByOutputs, outputs),
     });
   };
   for (const item of chain.items) {
     if (item.kind === "eq") add(item.name, item.bypassed, item.shared, item.usedByOutputs, item.id);
   }
-  for (const name of parkedStudioFilters(config, chain.channel)) {
+  for (const name of parkedStudioFilters(config, main ? 0 : chain.channel)) {
     const channels = parseStudioName(name)?.channels ?? [chain.channel];
+    if (main && !coversAllOutputs(channels, outputs)) continue;
     add(name, true, channels.length > 1, channels, null);
   }
   return views;
@@ -183,6 +219,7 @@ export function nodeAt(
   let best: NodeView | null = null;
   let bestDistance = radius;
   for (const view of views) {
+    if (view.locked) continue;
     const d = Math.hypot(xOfFreq(scale, view.node.freq) - x, yOfDb(scale, nodeDb(view.node, scale)) - y);
     if (d <= bestDistance) {
       best = view;
