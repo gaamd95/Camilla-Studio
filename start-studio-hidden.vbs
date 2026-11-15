@@ -16,7 +16,7 @@ Const HIDDEN = 0
 Const MAX_LOG_BYTES = 1048576
 Const WAIT_SECONDS = 40
 
-Dim shell, fso, root, arg, openBrowser, quiet, port, url, i, started
+Dim shell, fso, root, arg, openBrowser, quiet, port, bindHost, url, i, started
 Set shell = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
 root = fso.GetParentFolderName(WScript.ScriptFullName)
@@ -34,7 +34,9 @@ For Each arg In WScript.Arguments
 Next
 
 port = ReadPort()
-url = "http://localhost:" & port
+' Con bind_address specifico (non 0.0.0.0) il server non ascolta su localhost: si usa quell'indirizzo.
+bindHost = ReadBindHost()
+url = "http://" & bindHost & ":" & port
 
 If Not Healthy() Then
   If shell.Run("cmd /c where node >nul 2>nul", HIDDEN, True) <> 0 Then
@@ -67,7 +69,7 @@ End If
 
 ' Icona nell'area di notifica (vicino all'orologio), senza finestre
 If fso.FileExists(root & "\scripts\tray.ps1") Then
-  shell.Run "powershell.exe -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File """ & root & "\scripts\tray.ps1"" -Port " & port, HIDDEN, False
+  shell.Run "powershell.exe -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File """ & root & "\scripts\tray.ps1"" -Port " & port & " -BindHost " & bindHost, HIDDEN, False
 End If
 
 If openBrowser Then shell.Run url
@@ -110,6 +112,30 @@ Function ReadPort()
   Next
 End Function
 
+' Indirizzo da contattare: "bind_address:" di studio.yml (studio.example.yml) se non e' 0.0.0.0, altrimenti 127.0.0.1.
+Function ReadBindHost()
+  Dim names, name, file, text, re, matches, value
+  ReadBindHost = "127.0.0.1"
+  names = Array("studio.yml", "studio.example.yml")
+  Set re = New RegExp
+  re.Pattern = "^bind_address\s*:\s*[""']?([^""'\s#]+)"
+  re.Multiline = True
+  For Each name In names
+    If fso.FileExists(root & "\" & name) Then
+      Set file = fso.OpenTextFile(root & "\" & name, 1)
+      text = ""
+      If Not file.AtEndOfStream Then text = file.ReadAll
+      file.Close
+      Set matches = re.Execute(text)
+      If matches.Count > 0 Then
+        value = matches(0).SubMatches(0)
+        If value <> "0.0.0.0" And value <> "::" Then ReadBindHost = value
+      End If
+      Exit Function
+    End If
+  Next
+End Function
+
 ' True se sulla porta risponde gia' Camilla Studio.
 Function Healthy()
   Dim http
@@ -117,7 +143,7 @@ Function Healthy()
   On Error Resume Next
   Set http = CreateObject("MSXML2.ServerXMLHTTP.6.0")
   http.setTimeouts 500, 500, 1500, 1500
-  http.open "GET", "http://127.0.0.1:" & port & "/api/health", False
+  http.open "GET", "http://" & bindHost & ":" & port & "/api/health", False
   http.send
   If Err.Number = 0 Then
     If http.status = 200 And InStr(http.responseText, "camilla-studio") > 0 Then Healthy = True

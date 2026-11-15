@@ -24,6 +24,15 @@ export interface AppOptions {
   hostSource?: HostSource;
   /** Solo per i test: porta attesa nell'header Host (default: `port` di studio.yml). */
   hostPort?: () => number;
+  /** Vedi SystemOptions.autoStart: index.ts lo mette a false e avvia i servizi dopo listen(). */
+  autoStart?: boolean;
+}
+
+declare module "fastify" {
+  interface FastifyInstance {
+    /** Avvia i servizi di sistema (solo se buildApp è stato chiamato con autoStart: false). */
+    startServices: () => Promise<void>;
+  }
 }
 
 function readVersion(rootDir: string): string {
@@ -79,7 +88,14 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   registerConfigFiles(app, loaded, rootDir);
   registerLayout(app, rootDir);
-  registerSystem(app, { loaded, rootDir, version, requestExit: options.requestExit });
+  const system = registerSystem(app, {
+    loaded,
+    rootDir,
+    version,
+    requestExit: options.requestExit,
+    autoStart: options.autoStart,
+  });
+  app.decorate("startServices", system.startServices);
 
   const distDir = path.join(rootDir, "dist");
   const hasBuild = existsSync(path.join(distDir, "index.html"));

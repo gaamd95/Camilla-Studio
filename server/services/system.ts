@@ -21,12 +21,20 @@ export interface SystemOptions {
   platform?: NodeJS.Platform;
   volumeSync?: Partial<VolumeSyncOptions>;
   camillaProcess?: Partial<CamillaProcessOptions>;
+  /**
+   * true (default, usato dai test): i servizi partono in onReady. index.ts usa false e chiama
+   * startServices() solo dopo listen(), così una seconda istanza che fallisce con EADDRINUSE
+   * non tocca mai CamillaDSP.
+   */
+  autoStart?: boolean;
 }
 
 export interface SystemServices {
   volumeSync: VolumeSync;
   camillaProcess: CamillaProcess;
   dataDir: string;
+  /** Avvia sincronizzazione volume e processo CamillaDSP (da chiamare dopo che la porta HTTP è legata). */
+  startServices: () => Promise<void>;
 }
 
 const AUTOSTART_SHORTCUT = "Camilla Studio.lnk";
@@ -88,10 +96,11 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
   /** Alla chiusura il CamillaDSP gestito viene fermato, salvo richiesta esplicita di lasciarlo acceso. */
   let stopCamillaOnClose = true;
 
-  app.addHook("onReady", async () => {
+  const startServices = async () => {
     volumeSync.start();
     await camillaProcess.init();
-  });
+  };
+  if (options.autoStart !== false) app.addHook("onReady", startServices);
   app.addHook("onClose", async () => {
     volumeSync.stop();
     await camillaProcess.shutdown(stopCamillaOnClose);
@@ -212,5 +221,5 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
     },
   );
 
-  return { volumeSync, camillaProcess, dataDir };
+  return { volumeSync, camillaProcess, dataDir, startServices };
 }

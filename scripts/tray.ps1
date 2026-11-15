@@ -5,7 +5,8 @@
 # Doppio clic sull'icona = apri Camilla Studio nel browser.
 # Si chiude da solo se Camilla Studio viene spento (per esempio dal pulsante "Spegni Studio").
 param(
-  [int]$Port = 5010
+  [int]$Port = 5010,
+  [string]$BindHost = 'localhost'
 )
 $ErrorActionPreference = 'Stop'
 
@@ -17,7 +18,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$base = "http://localhost:$Port"
+$base = "http://${BindHost}:$Port"
 
 function Invoke-Studio([string]$Path, $Body = $null) {
   try {
@@ -148,17 +149,25 @@ $itemRestart.add_Click({
   [void](Invoke-Studio '/api/system/camilladsp/restart' @{})
   Update-Status
 })
-$itemQuit.add_Click({
-  [void](Invoke-Studio '/api/system/shutdown' @{ stop_camilladsp = $false })
+function Request-Shutdown([bool]$StopCamilla) {
+  # L'icona se ne va solo se Studio ha risposto: altrimenti e' ancora acceso e lo si segnala.
+  $answer = Invoke-Studio '/api/system/shutdown' @{ stop_camilladsp = $StopCamilla }
+  if ($null -eq $answer) {
+    $notify.BalloonTipTitle = 'Camilla Studio'
+    $notify.BalloonTipText = 'Spegnimento non riuscito: Studio non ha risposto.'
+    $notify.BalloonTipIcon = 'Error'
+    $notify.ShowBalloonTip(5000)
+    return
+  }
   Stop-Tray
-})
+}
+$itemQuit.add_Click({ Request-Shutdown $false })
 $itemQuitAll.add_Click({
   $answer = [System.Windows.Forms.MessageBox]::Show(
     "Fermare anche CamillaDSP? L'audio si interrompe.",
     'Camilla Studio', 'YesNo', 'Warning')
   if ($answer -ne 'Yes') { return }
-  [void](Invoke-Studio '/api/system/shutdown' @{ stop_camilladsp = $true })
-  Stop-Tray
+  Request-Shutdown $true
 })
 $menu.add_Opening({ Update-Status })
 
