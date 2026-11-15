@@ -29,7 +29,7 @@ export function muteInStatefile(
   options: MuteOptions = {},
 ): StatefileMuteResult {
   const missing = !existsSync(file);
-  let doc: Record<string, unknown>;
+  let doc: Record<string, unknown> = {};
   if (missing) {
     doc = {
       ...(options.configPath ? { config_path: options.configPath } : {}),

@@ -3,11 +3,10 @@ import path from "node:path";
 import { processImageName } from "./procUtil.ts";
 
 export class InstanceLockError extends Error {
-  constructor(
-    message: string,
-    readonly pid: number | null,
-  ) {
+  readonly pid: number | null;
+  constructor(message: string, pid: number | null) {
     super(message);
+    this.pid = pid;
   }
 }
 

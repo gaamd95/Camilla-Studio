@@ -385,6 +385,28 @@ describe("/api/system", () => {
     expect(readers).toHaveLength(0);
   });
 
+  it("lo stato segnala l'esposizione in rete (bind_address non loopback)", async () => {
+    await start();
+    expect((await app.inject({ url: "/api/system" })).json().studio).toMatchObject({
+      bind_address: "127.0.0.1",
+      lan_exposed: false,
+    });
+    await app.close();
+    await start({
+      loaded: {
+        settings: {
+          ...DEFAULT_SETTINGS,
+          statefile_path: path.join(rootDir, "statefile.yml"),
+          camilla_port: camilla.port,
+          bind_address: "0.0.0.0",
+        },
+        source: "defaults",
+        file: null,
+      },
+    });
+    expect((await app.inject({ url: "/api/system" })).json().studio.lan_exposed).toBe(true);
+  });
+
   it("buildApp registra le rotte di Sistema", async () => {
     app = await buildApp({
       loaded: {

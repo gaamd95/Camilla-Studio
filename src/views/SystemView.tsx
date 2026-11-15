@@ -225,6 +225,19 @@ function VolumePanel({ status, onStatus }: PanelProps) {
               </button>
             )}
           </div>
+          {!sync.enabled && sync.muted_by_safety && (
+            <p className="sys-error">
+              La sincronizzazione è spenta ma il suono potrebbe essere rimasto in mute di sicurezza.{" "}
+              <button
+                type="button"
+                className="ghost-button"
+                disabled={busy}
+                onClick={() => run(() => systemApi.unmute())}
+              >
+                Togli mute
+              </button>
+            </p>
+          )}
           {sync.enabled && sync.safety === "timeout" && (
             <p className="sys-error">
               In mute: volume di Windows non letto. Il suono resta spento finché non arriva la lettura o
@@ -486,6 +499,18 @@ function PowerPanel({ status, onShutdown }: { status: SystemStatus; onShutdown: 
           Studio {studio.version} · PID {studio.pid} · acceso da {formatDuration(studio.uptime_s)}
         </span>
       </header>
+
+      {studio.lan_exposed && (
+        <p className="sys-error" role="alert">
+          <span className="sys-badge" data-tone="warn">
+            <span className="led" />
+            Accessibile in rete
+          </span>{" "}
+          Studio ascolta su <code>{studio.bind_address}</code> e non ha autenticazione: chiunque sulla rete
+          locale può pilotare CamillaDSP e leggere o modificare le config. Usa{" "}
+          <code>bind_address: 127.0.0.1</code> in <code>studio.yml</code> se non ti serve.
+        </p>
+      )}
 
       <div className="sys-columns">
         <div>

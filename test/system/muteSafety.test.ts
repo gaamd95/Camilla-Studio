@@ -144,6 +144,53 @@ describe("mute di sicurezza in VolumeSync", () => {
     }
   });
 
+  it("se l'Ok del volume non arriva entro il timeout si torna in attesa e si riprova", async () => {
+    const received: unknown[] = [];
+    let swallow = true;
+    const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+    await new Promise<void>((resolve) => server.on("listening", () => resolve()));
+    server.on("connection", (socket) => {
+      socket.on("message", (data) => {
+        const message = JSON.parse(data.toString()) as Record<string, unknown>;
+        received.push(message);
+        const command = Object.keys(message)[0];
+        if (command === "SetVolume" && swallow) return; // nessuna risposta
+        socket.send(JSON.stringify({ [command]: { result: "Ok" } }));
+      });
+    });
+    const url = `ws://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      const s = make({}, { camillaUrl: url, timings: { ...FAST, ackTimeoutMs: 100 } });
+      s.start();
+      await waitFor(() => s.status().camilla_connected && readers.length === 1);
+      readers[0].emitReading(0.5, false);
+      await waitFor(() => received.filter((m) => "SetVolume" in (m as object)).length === 2);
+      expect(received.some((m) => JSON.stringify(m) === JSON.stringify({ SetMute: false }))).toBe(false);
+      swallow = false;
+      await waitFor(() => s.status().safety === "synced");
+      expect(received[received.length - 1]).toEqual({ SetMute: false });
+    } finally {
+      for (const client of server.clients) client.terminate();
+      server.close();
+    }
+  });
+
+  it("sync spento mentre il suono è in mute di sicurezza: il mute si toglie comunque", async () => {
+    const s = make();
+    s.start();
+    await waitFor(() => s.status().camilla_connected);
+    await waitFor(() => s.status().safety === "timeout");
+    s.configure({ enabled: false });
+    await waitFor(() => !s.status().camilla_connected);
+    expect(s.status().muted_by_safety).toBe(true);
+    expect(s.canUnmuteOffline()).toBe(true);
+    expect(() => s.unmute()).toThrow(VolumeSyncError); // la via normale non c'è più
+    await s.unmuteOffline();
+    expect(camilla.received[camilla.received.length - 1]).toEqual({ SetMute: false });
+    expect(s.status().muted_by_safety).toBe(false);
+    await expect(s.unmuteOffline()).rejects.toThrow(VolumeSyncError);
+  });
+
   it("senza lettura valida entro il timeout il mute resta e lo stato è timeout", async () => {
     const s = make();
     s.start();

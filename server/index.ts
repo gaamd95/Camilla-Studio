@@ -40,7 +40,7 @@ async function main() {
     console.warn(
       `[attenzione] Studio è in ascolto su ${settings.bind_address}: chiunque sulla rete locale può ` +
         "pilotare CamillaDSP e leggere/scrivere le config (nessuna autenticazione). " +
-        'Usa bind_address: "127.0.0.1" in studio.yml se non ti serve l'accesso da altri dispositivi.',
+        "Usa bind_address: 127.0.0.1 in studio.yml se non ti serve l'accesso da altri dispositivi.",
     );
   }
   await app.startServices();

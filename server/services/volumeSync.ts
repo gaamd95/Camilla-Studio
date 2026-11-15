@@ -86,6 +86,8 @@ export interface VolumeSyncStatus {
   target: VolumeTarget;
   mute_until_synced: boolean;
   safety: SafetyState;
+  /** Il suono può essere rimasto in mute per la sicurezza: "Togli mute" è possibile anche a sync spenta. */
+  muted_by_safety: boolean;
   reader: ReaderState;
   /** Ultima lettura del volume di Windows, null se il lettore non ha ancora risposto. */
   windows: { scalar: number; percent: number; muted: boolean; device: string | null } | null;
@@ -114,10 +116,13 @@ export interface VolumeSyncTimings {
   silenceMs: number;
   /** Dopo una (ri)connessione, attesa massima della prima lettura valida prima di dichiarare il timeout. */
   readingTimeoutMs: number;
+  /** Attesa massima dell'Ok a SetVolume nella fase "volume inviato": scaduta, si torna in attesa e si riprova. */
+  ackTimeoutMs: number;
 }
 
 const DEFAULT_TIMINGS: VolumeSyncTimings = {
   readingTimeoutMs: 10_000,
+  ackTimeoutMs: 5000,
   restartMinMs: 1000,
   restartMaxMs: 30_000,
   stableMs: 30_000,
@@ -171,6 +176,13 @@ export class VolumeSync {
   private phase: "off" | "waiting" | "volume-sent" = "off";
   private safety: SafetyState = "off";
   private safetyTimer: NodeJS.Timeout | null = null;
+  private ackTimer: NodeJS.Timeout | null = null;
+  /**
+   * true finché il suono può essere in mute per la sequenza di sicurezza e non è stato ancora
+   * riallineato a Windows. Resta vero anche se la sincronizzazione viene spenta: così "Togli mute"
+   * funziona comunque (unmuteOffline, su una connessione a vita breve).
+   */
+  private mutedBySafety = false;
 
   private started = false;
   private watchUntil = 0;
@@ -237,14 +249,61 @@ export class VolumeSync {
     this.socket.send(JSON.stringify(muteCommand(this.target, false)));
     this.sentMuted = false;
     this.safety = "manual";
+    this.mutedBySafety = false;
     this.phase = "waiting";
     this.lastSent = { db: this.sentDb, muted: false, at: Date.now() };
     this.log.warn("Sincronizzazione volume: mute tolto a mano prima della sincronizzazione");
   }
 
+  /** true se c'è un mute di sicurezza da togliere ma la connessione di sync non è aperta (es. sync spenta). */
+  canUnmuteOffline(): boolean {
+    return this.mutedBySafety && !this.socketOpen;
+  }
+
+  /**
+   * "Togli mute" quando la sincronizzazione è spenta o non collegata: SetMute false su una
+   * connessione a vita breve. Scelta semplice e sicura: nessun mute automatico allo spegnimento
+   * (il volume potrebbe non essere quello giusto), ma l'utente può sempre toglierlo da qui.
+   */
+  async unmuteOffline(): Promise<void> {
+    if (!this.canUnmuteOffline()) throw new VolumeSyncError("Nessun mute di sicurezza da togliere");
+    await new Promise<void>((resolve, reject) => {
+      const socket = new WebSocket(this.camillaUrl, { perMessageDeflate: false, handshakeTimeout: 5000 });
+      const timer = setTimeout(() => fail(new Error("timeout")), 5000);
+      let settled = false;
+      const done = (error?: Error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        socket.terminate();
+        if (error) reject(new VolumeSyncError(`CamillaDSP non raggiungibile: ${error.message}`));
+        else resolve();
+      };
+      const fail = (error: Error) => done(error);
+      socket.on("open", () => socket.send(JSON.stringify(muteCommand(this.target, false))));
+      socket.on("message", (data) => {
+        try {
+          const reply = JSON.parse(data.toString()) as Record<string, { result?: unknown }>;
+          const body = Object.values(reply)[0];
+          if (body?.result === "Ok") done();
+          else fail(new Error(JSON.stringify(body?.result)));
+        } catch {
+          fail(new Error("risposta non valida"));
+        }
+      });
+      socket.on("error", fail);
+      socket.on("close", () => fail(new Error("connessione chiusa")));
+    });
+    this.mutedBySafety = false;
+    this.sentMuted = false;
+    this.log.warn("Sincronizzazione volume: mute di sicurezza tolto a mano (sync non collegata)");
+  }
+
   /** Da chiamare una volta, a server avviato. */
   start(): void {
     this.started = true;
+    // CamillaDSP avviato da Studio nasce muto (statefile): finché non si sincronizza, il mute va tolto a mano
+    if (this.wantsStartupMute()) this.mutedBySafety = true;
     this.apply();
   }
 
@@ -317,6 +376,7 @@ export class VolumeSync {
       target: this.target,
       mute_until_synced: this.muteUntilSynced,
       safety: this.currentSafety(),
+      muted_by_safety: this.mutedBySafety,
       reader: this.reader ? "running" : this.readerTimer ? "restarting" : "stopped",
       windows: hasVolume
         ? {
@@ -344,6 +404,8 @@ export class VolumeSync {
   private clearSafetyTimer(): void {
     if (this.safetyTimer) clearTimeout(this.safetyTimer);
     this.safetyTimer = null;
+    if (this.ackTimer) clearTimeout(this.ackTimer);
+    this.ackTimer = null;
   }
 
   /** Inizio sequenza a ogni nuova connessione: mute subito, poi si aspetta Windows. */
@@ -356,6 +418,7 @@ export class VolumeSync {
     }
     socket.send(JSON.stringify(muteCommand(this.target, true)));
     this.sentMuted = true;
+    this.mutedBySafety = true;
     this.phase = "waiting";
     this.safety = "muted-waiting";
     this.lastSent = { db: this.sentDb, muted: true, at: Date.now() };
@@ -556,9 +619,12 @@ export class VolumeSync {
     const socket = this.socket;
     const reading = this.reading;
     if (!socket || !this.socketOpen) return;
+    this.clearSafetyTimer();
     this.phase = "off";
     this.safety = "synced";
+    this.mutedBySafety = false;
     if (this.error?.startsWith("Volume di Windows non letto")) this.error = null;
+    if (this.error?.startsWith("CamillaDSP non ha confermato")) this.error = null;
     const muted = reading?.muted ?? false;
     socket.send(JSON.stringify(muteCommand(this.target, muted)));
     this.sentMuted = muted;
@@ -585,6 +651,7 @@ export class VolumeSync {
         this.log.warn(this.error);
         if (awaited) {
           // volume non accettato: si resta in mute e si riprova alla prossima lettura
+          this.clearSafetyTimer();
           this.phase = "waiting";
           this.safety = "timeout";
           this.sentDb = null;
@@ -608,6 +675,18 @@ export class VolumeSync {
       this.sentDb = db;
       this.phase = "volume-sent";
       this.lastSent = { db, muted: this.sentMuted, at: Date.now() };
+      // se l'Ok non arriva si torna in attesa (sempre in mute) e si rimanda il volume
+      this.ackTimer = setTimeout(() => {
+        this.ackTimer = null;
+        if (this.phase !== "volume-sent") return;
+        this.phase = "waiting";
+        this.safety = "timeout";
+        this.sentDb = null;
+        this.error = "CamillaDSP non ha confermato il volume: riprovo, il suono resta in mute";
+        this.log.warn(this.error);
+        this.push();
+      }, this.timings.ackTimeoutMs);
+      this.ackTimer.unref?.();
       return;
     }
     let sent = false;

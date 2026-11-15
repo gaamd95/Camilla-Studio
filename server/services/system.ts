@@ -3,7 +3,7 @@ import path from "node:path";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { camillaUrl } from "../settings.ts";
 import type { LoadedSettings } from "../settings.ts";
-import { isSameOrigin } from "../wsProxy.ts";
+import { isLanExposed, isSameOrigin } from "../wsProxy.ts";
 import { CamillaProcess, CamillaProcessError } from "./camillaProcess.ts";
 import type { CamillaProcessOptions } from "./camillaProcess.ts";
 import { tailFile } from "./logFiles.ts";
@@ -123,6 +123,9 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
         version: options.version,
         uptime_s: Math.round((Date.now() - startedAt) / 1000),
         can_shutdown: options.requestExit !== undefined,
+        bind_address: loaded.settings.bind_address,
+        // senza autenticazione: chi è in rete può pilotare CamillaDSP
+        lan_exposed: isLanExposed(loaded.settings.bind_address),
       },
       volume_sync: volumeSync.status(),
       camilladsp: await camillaProcess.status(),
@@ -174,7 +177,8 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
   // "Togli mute": decisione manuale quando il volume di Windows non è stato letto.
   app.post("/api/system/volume-sync/unmute", { preHandler: sameOriginOnly }, async (_request, reply) => {
     try {
-      volumeSync.unmute();
+      if (volumeSync.canUnmuteOffline()) await volumeSync.unmuteOffline();
+      else volumeSync.unmute();
     } catch (err) {
       if (err instanceof VolumeSyncError) return reply.code(409).send({ error: err.message });
       throw err;

@@ -9,6 +9,8 @@ export interface VolumeSyncStatus {
   mute_until_synced: boolean;
   /** off = nessun mute automatico; timeout/muted-waiting = il suono è in mute di sicurezza. */
   safety: "off" | "muted-waiting" | "synced" | "timeout" | "manual";
+  /** Il suono può essere rimasto in mute di sicurezza: "Togli mute" funziona anche a sync spenta. */
+  muted_by_safety: boolean;
   reader: "stopped" | "running" | "restarting";
   windows: { scalar: number; percent: number; muted: boolean; device: string | null } | null;
   db: number | null;
@@ -35,7 +37,15 @@ export interface CamillaProcessStatus {
 
 export interface SystemStatus {
   platform: string;
-  studio: { pid: number; version: string; uptime_s: number; can_shutdown: boolean };
+  studio: {
+    pid: number;
+    version: string;
+    uptime_s: number;
+    can_shutdown: boolean;
+    bind_address: string;
+    /** Studio ascolta oltre il PC locale e non ha autenticazione. */
+    lan_exposed: boolean;
+  };
   volume_sync: VolumeSyncStatus;
   camilladsp: CamillaProcessStatus;
   logs: Array<{ id: string; label: string; exists: boolean }>;
