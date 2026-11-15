@@ -8,7 +8,7 @@ import { PassThrough } from "node:stream";
 import { WebSocketServer } from "ws";
 import { parse } from "yaml";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CamillaProcess } from "../../server/services/camillaProcess.ts";
+import { CamillaProcess, configFromArgs, statefileFromArgs } from "../../server/services/camillaProcess.ts";
 import { muteInStatefile } from "../../server/services/statefile.ts";
 import { StateStore } from "../../server/services/stateStore.ts";
 import { DEFAULT_VOLUME_SYNC } from "../../server/services/systemSettings.ts";
@@ -280,14 +280,63 @@ describe("statefile: mute prima dell'avvio", () => {
     expect(parse(readFileSync(file, "utf8")).mute).toEqual([false, false, false, true, false]);
   });
 
-  it("file mancante o illeggibile: non lancia, non scrive e segnala", () => {
+  it("file mancante: ne crea uno minimo, tutto in mute", () => {
     const logs: string[] = [];
-    expect(muteInStatefile(file, 0, (m) => logs.push(m))).toBe("missing");
-    expect(existsSync(file)).toBe(false);
+    expect(muteInStatefile(file, 0, (m) => logs.push(m), { configPath: "C:/x/config.yml" })).toBe("created");
+    expect(parse(readFileSync(file, "utf8"))).toEqual({
+      config_path: "C:/x/config.yml",
+      mute: [true, true, true, true, true],
+      volume: [-30, 0, 0, 0, 0],
+    });
+    expect(logs).toHaveLength(1);
+  });
+
+  it("argomenti di camilladsp: statefile e config", () => {
+    expect(statefileFromArgs(["-p", "1234", "-s", "C:/s.yml", "C:/c.yml"])).toBe("C:/s.yml");
+    expect(statefileFromArgs(["--statefile", "s.yml"])).toBe("s.yml");
+    expect(statefileFromArgs(["--statefile=s.yml", "c.yml"])).toBe("s.yml");
+    expect(statefileFromArgs(["-p", "1234"])).toBeNull();
+    expect(configFromArgs(["-p", "1234", "-s", "s.yml", "C:/c.yml"])).toBe("C:/c.yml");
+    expect(configFromArgs(["-p", "1234"])).toBeNull();
+    expect(configFromArgs(["-v"])).toBeNull();
+  });
+
+  it("CamillaProcess: statefile diverso negli argomenti -> avviso e mute scritto in quello degli argomenti", async () => {
+    const argsFile = path.join(dir, "da-args.yml");
+    const warnings: string[] = [];
+    const proc = new CamillaProcess({
+      settings: { manage: true, exe: path.join(dir, "finto.exe"), args: ["-s", argsFile, path.join(dir, "c.yml")] },
+      camillaUrl: "ws://127.0.0.1:1",
+      logFile: path.join(dir, "data", "camilladsp.log"),
+      statefilePath: file,
+      muteOnStart: () => true,
+      probe: async () => false,
+      log: { info: () => {}, warn: (m) => warnings.push(m) },
+      spawnChild: () => {
+        const child = new EventEmitter() as unknown as ChildProcess;
+        Object.assign(child, { pid: 1, exitCode: null, signalCode: null, unref: () => {}, kill: () => true });
+        return child;
+      },
+    });
+    try {
+      await proc.init();
+      expect(existsSync(file)).toBe(false);
+      expect(parse(readFileSync(argsFile, "utf8"))).toMatchObject({
+        config_path: path.join(dir, "c.yml"),
+        mute: [true, true, true, true, true],
+      });
+      expect(warnings.some((w) => w.includes("ATTENZIONE") && w.includes(argsFile))).toBe(true);
+    } finally {
+      await proc.shutdown(false);
+    }
+  });
+
+  it("file illeggibile: non lancia, non scrive e segnala", () => {
+    const logs: string[] = [];
     writeFileSync(file, "- [non una mappa");
     expect(muteInStatefile(file, 0, (m) => logs.push(m))).toBe("invalid");
     expect(readFileSync(file, "utf8")).toBe("- [non una mappa");
-    expect(logs).toHaveLength(2);
+    expect(logs).toHaveLength(1);
   });
 
   it("CamillaProcess scrive lo statefile prima di ogni avvio, anche dopo un crash", async () => {

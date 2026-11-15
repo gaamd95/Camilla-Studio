@@ -26,7 +26,7 @@ export interface FakeCamilla {
   server: WebSocketServer;
   port: number;
   url: string;
-  /** Tutti i messaggi ricevuti, già decodificati. */
+  /** Tutti i messaggi ricevuti, già decodificati (esclusa la verifica GetVersion). */
   received: unknown[];
   connections: number;
   close(): Promise<void>;
@@ -56,7 +56,8 @@ export function startFakeCamilla(port = 0): Promise<FakeCamilla> {
       fake.connections += 1;
       socket.on("message", (data) => {
         const message: unknown = JSON.parse(data.toString());
-        fake.received.push(message);
+        // GetVersion è la verifica "sei CamillaDSP?" di Studio (sola lettura): non è un comando di prova
+        if (message !== "GetVersion") fake.received.push(message);
         const command = typeof message === "string" ? message : Object.keys(message as object)[0];
         socket.send(JSON.stringify({ [command]: { result: "Ok" } }));
       });

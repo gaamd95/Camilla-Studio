@@ -80,6 +80,7 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
     settings: loaded.settings.camilladsp,
     camillaUrl: upstream,
     logFile: path.join(dataDir, "camilladsp.log"),
+    pidFile: path.join(dataDir, "camilladsp.pid"),
     // Sicurezza: CamillaDSP nasce muto se il volume sync lo richiede (vedi VolumeSync).
     statefilePath: loaded.settings.statefile_path,
     muteOnStart: () => volumeSync.wantsStartupMute(),

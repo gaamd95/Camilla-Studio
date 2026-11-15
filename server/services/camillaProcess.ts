@@ -1,14 +1,17 @@
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
-import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
 import WebSocket from "ws";
 import { rotateIfLarge } from "./logFiles.ts";
+import { processImageName } from "./procUtil.ts";
 import { muteInStatefile } from "./statefile.ts";
 import type { CamillaProcessSettings } from "./systemSettings.ts";
 
 /**
  * - managed:  camilladsp.exe è un processo figlio avviato da Studio
+ * - managed:  (anche) un camilladsp.exe rimasto acceso da una sessione precedente di Studio, ritrovato
+ *             tramite data/camilladsp.pid e verificato dal nome del processo ("orfano adottato")
  * - attached: sulla porta di CamillaDSP risponde già qualcuno (avviato da fuori): non lo si tocca
  * - waiting:  è caduto (o non è partito) e si attende prima di riprovare
  * - stopped:  nessun processo e nessun tentativo in corso
@@ -78,6 +81,11 @@ export interface CamillaProcessOptions {
   muteFaderIndex?: () => number;
   log?: CamillaProcessLogger;
   timings?: Partial<CamillaProcessTimings>;
+  /** File con il PID del camilladsp avviato da Studio (data/camilladsp.pid): serve a ritrovarlo dopo una chiusura brusca. */
+  pidFile?: string;
+  /** Sostituibili nei test. */
+  imageOf?: (pid: number) => string | null;
+  killPid?: (pid: number) => void;
 }
 
 function spawnHidden(exe: string, args: string[], logFd: number): ChildProcess {
@@ -91,32 +99,69 @@ function spawnHidden(exe: string, args: string[], logFd: number): ChildProcess {
   });
 }
 
-const FREE_PORT_CODES = new Set(["ECONNREFUSED", "ETIMEDOUT", "EHOSTUNREACH", "ENETUNREACH", "ENOTFOUND"]);
+/** Opzioni di camilladsp che consumano il valore successivo. */
+const VALUE_FLAGS = new Set([
+  "-p", "--port", "-a", "--address", "-s", "--statefile", "-l", "--loglevel", "-o", "--logfile",
+  "-w", "--wait", "-n", "--channels", "-e", "--format", "-f", "--samplerate", "-r", "--extra_samples",
+  "--cert", "--pass", "--key",
+]);
 
-/** true se all'indirizzo websocket risponde già qualcuno (CamillaDSP o altro). */
+/** Percorso dello statefile passato a camilladsp (`-s <p>`, `--statefile <p>`, `--statefile=<p>`), se c'è. */
+export function statefileFromArgs(args: string[]): string | null {
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if ((a === "-s" || a === "--statefile") && i + 1 < args.length) return args[i + 1];
+    if (a.startsWith("--statefile=")) return a.slice("--statefile=".length);
+  }
+  return null;
+}
+
+/** Config passata a camilladsp: l'ultimo argomento posizionale, se c'è. */
+export function configFromArgs(args: string[]): string | null {
+  if (args.length === 0) return null;
+  const last = args[args.length - 1];
+  if (last.startsWith("-")) return null;
+  if (args.length >= 2 && VALUE_FLAGS.has(args[args.length - 2])) return null;
+  return last;
+}
+
+/**
+ * true se all'indirizzo websocket c'è davvero CamillaDSP: dopo l'apertura si manda GetVersion
+ * (sola lettura) e si attende la risposta `{"GetVersion": ...}`. Un altro programma sulla porta,
+ * un handshake scaduto ("Opening handshake has timed out") o il silenzio non contano.
+ */
 export function probeWebSocket(url: string, timeoutMs: number): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = new WebSocket(url, { perMessageDeflate: false, handshakeTimeout: timeoutMs });
     let done = false;
-    const finish = (inUse: boolean) => {
+    let timer: NodeJS.Timeout | null = null;
+    const finish = (isCamilla: boolean) => {
       if (done) return;
       done = true;
+      if (timer) clearTimeout(timer);
       try {
         if (socket.readyState === WebSocket.OPEN) socket.close(1000);
         else socket.terminate();
       } catch {
         // già chiuso
       }
-      resolve(inUse);
+      resolve(isCamilla);
     };
-    socket.on("open", () => finish(true));
-    socket.on("unexpected-response", () => finish(true));
-    socket.on("error", (err) => {
-      const code = (err as NodeJS.ErrnoException).code ?? "";
-      if (FREE_PORT_CODES.has(code)) return finish(false);
-      // fallito l'handshake ma la porta ha risposto: occupata; un timeout invece no
-      finish(!/timeout/i.test(err.message));
+    socket.on("open", () => {
+      timer = setTimeout(() => finish(false), timeoutMs);
+      socket.send(JSON.stringify("GetVersion"));
     });
+    socket.on("message", (data) => {
+      try {
+        const reply: unknown = JSON.parse(data.toString());
+        finish(typeof reply === "object" && reply !== null && "GetVersion" in reply);
+      } catch {
+        finish(false);
+      }
+    });
+    socket.on("unexpected-response", () => finish(false));
+    socket.on("close", () => finish(false));
+    socket.on("error", () => finish(false));
   });
 }
 
@@ -146,6 +191,11 @@ export class CamillaProcess {
   private readonly statefilePath: string | undefined;
   private readonly muteOnStart: () => boolean;
   private readonly muteFaderIndex: () => number;
+  private readonly pidFile: string | undefined;
+  private readonly imageOf: (pid: number) => string | null;
+  private readonly killPid: (pid: number) => void;
+  /** PID di un camilladsp lasciato da una sessione precedente di Studio e adottato. */
+  private orphanPid: number | null = null;
 
   /** true: Studio vuole CamillaDSP acceso (e lo riavvia se cade). */
   private desired = false;
@@ -173,6 +223,9 @@ export class CamillaProcess {
     this.muteOnStart = options.muteOnStart ?? (() => true);
     this.muteFaderIndex = options.muteFaderIndex ?? (() => 0);
     this.backoff = this.timings.backoffMinMs;
+    this.pidFile = options.pidFile;
+    this.imageOf = options.imageOf ?? processImageName;
+    this.killPid = options.killPid ?? ((pid) => process.kill(pid));
   }
 
   get manage(): boolean {
@@ -181,7 +234,7 @@ export class CamillaProcess {
 
   /** true se in questo momento c'è un processo avviato da Studio. */
   get owned(): boolean {
-    return this.child !== null;
+    return this.child !== null || this.orphanPid !== null;
   }
 
   /** All'avvio di Studio: con manage=true accende CamillaDSP (o si aggancia a quello esistente). */
@@ -204,7 +257,7 @@ export class CamillaProcess {
   async stop(): Promise<void> {
     this.requireManage();
     if (!this.child) await this.refreshProbe(true);
-    if (!this.child && this.attached) {
+    if (!this.child && this.attached && this.orphanPid === null) {
       throw new CamillaProcessError(
         "CamillaDSP non è stato avviato da Studio: va chiuso da dove è stato avviato",
       );
@@ -213,6 +266,7 @@ export class CamillaProcess {
     this.clearRetry();
     await this.ensuring;
     await this.stopChild();
+    await this.stopOrphan();
   }
 
   async restart(): Promise<void> {
@@ -230,6 +284,7 @@ export class CamillaProcess {
     await this.ensuring;
     if (stopChild) {
       await this.stopChild();
+      await this.stopOrphan();
     } else if (this.child) {
       const child = this.child;
       this.child = null;
@@ -242,7 +297,9 @@ export class CamillaProcess {
     if (!this.child) await this.refreshProbe(false);
     const state: CamillaProcessState = this.child
       ? "managed"
-      : this.attached
+      : this.attached && this.orphanPid !== null
+        ? "managed"
+        : this.attached
         ? "attached"
         : this.retryTimer && this.desired
           ? "waiting"
@@ -250,7 +307,7 @@ export class CamillaProcess {
     return {
       manage: this.settings.manage,
       state,
-      pid: this.child?.pid ?? null,
+      pid: this.child?.pid ?? this.orphanPid,
       started_at: this.child ? this.startedAt : null,
       uptime_s:
         this.child && this.startedAt !== null ? Math.round((Date.now() - this.startedAt) / 1000) : null,
@@ -275,6 +332,87 @@ export class CamillaProcess {
     if (!force && Date.now() - this.probedAt < this.timings.probeCacheMs) return;
     this.attached = await this.probe();
     this.probedAt = Date.now();
+    if (this.settings.manage && !this.child) this.checkOrphan();
+  }
+
+  private expectedImage(): string {
+    return path.basename(this.settings.exe).toLowerCase();
+  }
+
+  private readPidFile(): number | null {
+    if (!this.pidFile) return null;
+    try {
+      const pid = Number.parseInt(readFileSync(this.pidFile, "utf8"), 10);
+      return Number.isInteger(pid) && pid > 0 ? pid : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private writePidFile(pid: number | undefined): void {
+    if (!this.pidFile || !pid) return;
+    try {
+      mkdirSync(path.dirname(this.pidFile), { recursive: true });
+      writeFileSync(this.pidFile, String(pid), "utf8");
+    } catch (err) {
+      this.log.warn(`PID di CamillaDSP non salvato (${this.pidFile}): ${(err as Error).message}`);
+    }
+  }
+
+  private removePidFile(): void {
+    if (!this.pidFile) return;
+    try {
+      rmSync(this.pidFile, { force: true });
+    } catch {
+      // niente da pulire
+    }
+  }
+
+  /**
+   * Porta occupata da CamillaDSP ma non da un nostro figlio: se il PID di data/camilladsp.pid è un
+   * processo con il nome dell'eseguibile atteso, è l'orfano di una sessione precedente e lo si adotta
+   * (così si può fermare e riavviare). Senza PID corrispondente resta "attached" e intoccabile.
+   */
+  private checkOrphan(): void {
+    if (this.orphanPid !== null) {
+      if (!this.attached || this.imageOf(this.orphanPid)?.toLowerCase() !== this.expectedImage()) {
+        this.orphanPid = null;
+        this.removePidFile();
+      }
+      return;
+    }
+    if (!this.attached) return;
+    const pid = this.readPidFile();
+    if (pid !== null && this.imageOf(pid)?.toLowerCase() === this.expectedImage()) {
+      this.orphanPid = pid;
+      this.log.info(`CamillaDSP rimasto acceso da una sessione precedente di Studio (PID ${pid}): lo gestisco`);
+    }
+  }
+
+  /** Ferma l'orfano adottato: comando Exit, poi terminazione se non basta. */
+  private async stopOrphan(): Promise<void> {
+    const pid = this.orphanPid;
+    if (pid === null) return;
+    const gone = () => this.imageOf(pid)?.toLowerCase() !== this.expectedImage();
+    const waitGone = async (ms: number) => {
+      const end = Date.now() + ms;
+      while (Date.now() < end && !gone()) await new Promise((r) => setTimeout(r, 50));
+      return gone();
+    };
+    sendExit(this.camillaUrl, this.timings.stopTimeoutMs);
+    if (!(await waitGone(this.timings.stopTimeoutMs))) {
+      this.log.warn(`CamillaDSP (PID ${pid}) non si è chiuso da solo: lo termino`);
+      try {
+        this.killPid(pid);
+      } catch {
+        // già terminato
+      }
+      await waitGone(1000);
+    }
+    this.orphanPid = null;
+    this.attached = false;
+    this.probedAt = 0;
+    this.removePidFile();
   }
 
   private clearRetry(): void {
@@ -326,8 +464,26 @@ export class CamillaProcess {
   private spawnNow(): void {
     // Sicurezza: CamillaDSP deve nascere muto, mai a un volume non ancora sincronizzato.
     // Se lo statefile non si può scrivere si va avanti: ci pensa VolumeSync alla connessione.
-    if (this.statefilePath && this.muteOnStart()) {
-      muteInStatefile(this.statefilePath, this.muteFaderIndex(), (message) => this.log.warn(message));
+    // Lo statefile che CamillaDSP legge è quello degli argomenti (-s), non per forza quello di studio.yml.
+    const argsState = statefileFromArgs(this.settings.args);
+    let target = this.statefilePath;
+    if (argsState) {
+      const resolve = (p: string) => {
+        const full = path.resolve(path.dirname(this.settings.exe), p);
+        return process.platform === "win32" ? full.toLowerCase() : full;
+      };
+      if (this.statefilePath && resolve(argsState) !== resolve(this.statefilePath)) {
+        this.log.warn(
+          `ATTENZIONE: camilladsp.args usa lo statefile "${argsState}" ma studio.yml indica "${this.statefilePath}". ` +
+            "Il mute di sicurezza viene scritto nel primo (è quello che legge CamillaDSP): allinea i due percorsi.",
+        );
+      }
+      target = argsState;
+    }
+    if (target && this.muteOnStart()) {
+      muteInStatefile(target, this.muteFaderIndex(), (message) => this.log.warn(message), {
+        configPath: configFromArgs(this.settings.args),
+      });
     }
     let child: ChildProcess;
     let fd: number | null = null;
@@ -348,6 +504,8 @@ export class CamillaProcess {
     }
 
     this.child = child;
+    this.orphanPid = null;
+    this.writePidFile(child.pid);
     this.startedAt = Date.now();
     this.attached = false;
     this.error = null;
@@ -359,6 +517,7 @@ export class CamillaProcess {
       finished = true;
       if (this.child !== child) return;
       this.child = null;
+      this.removePidFile();
       this.failed(`Avvio di CamillaDSP non riuscito: ${err.message}`);
     });
     child.on("exit", (code, signal) => {
@@ -366,6 +525,7 @@ export class CamillaProcess {
       finished = true;
       if (this.child !== child) return;
       this.child = null;
+      this.removePidFile();
       this.lastExit = { code, signal, at: Date.now() };
       if (!this.desired) return;
       const ranMs = Date.now() - (this.startedAt ?? Date.now());

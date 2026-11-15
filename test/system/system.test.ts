@@ -329,6 +329,8 @@ describe("/api/system", () => {
         expect(response.json()).toEqual({ ok: true, camilladsp_stopped: false });
         await app.close();
         expect(alive(pids[0])).toBe(true);
+        // senza PID file (non è un orfano nostro) il secondo Studio può solo agganciarsi
+        rmSync(path.join(rootDir, "data", "camilladsp.pid"), { force: true });
       }
 
       // terzo giro: Studio lo avvia e, con la conferma, lo ferma

@@ -1,4 +1,6 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { WebSocketServer } from "ws";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -123,6 +125,63 @@ describe("CamillaProcess", () => {
     await p.stop();
     expect((await p.status()).state).toBe("stopped");
     await waitFor(() => !alive(pid));
+  });
+
+  it("probeWebSocket: solo chi risponde a GetVersion è CamillaDSP", async () => {
+    const camilla = await startFakeCamilla(port);
+    expect(await probeWebSocket(`ws://127.0.0.1:${port}`, 500)).toBe(true);
+    await camilla.close();
+    // un websocket muto (nessuna risposta) e un server HTTP qualsiasi non sono CamillaDSP
+    const mute = new WebSocketServer({ host: "127.0.0.1", port });
+    expect(await probeWebSocket(`ws://127.0.0.1:${port}`, 300)).toBe(false);
+    await new Promise((resolve) => mute.close(resolve));
+    const http = createServer((_req, res) => res.end("ciao"));
+    await new Promise<void>((resolve) => http.listen(port, "127.0.0.1", resolve));
+    expect(await probeWebSocket(`ws://127.0.0.1:${port}`, 300)).toBe(false);
+    await new Promise((resolve) => http.close(resolve));
+    expect(await probeWebSocket(`ws://127.0.0.1:${port}`, 300)).toBe(false);
+  });
+
+  it("orfano di una sessione precedente: adottato dal PID file, fermabile e riavviabile", async () => {
+    const pidFile = path.join(dir, "data", "camilladsp.pid");
+    const make2 = (extra: Record<string, unknown> = {}) =>
+      new CamillaProcess({
+        settings: { manage: true, exe: process.execPath, args: [DUMMY, String(port)] },
+        camillaUrl: `ws://127.0.0.1:${port}`,
+        logFile,
+        pidFile,
+        timings: { ...FAST },
+        ...extra,
+      });
+    const first = make2();
+    await first.init();
+    const pid = (await first.status()).pid as number;
+    strayPids.push(pid);
+    await waitFor(listening);
+    expect(readFileSync(pidFile, "utf8")).toBe(String(pid));
+    await first.shutdown(false); // chiusura "brusca": il processo resta acceso e il PID file anche
+
+    // un PID che non è un camilladsp: resta "attached", intoccabile
+    const stranger = make2({ imageOf: () => "notepad.exe" });
+    await stranger.init();
+    expect(await stranger.status()).toMatchObject({ state: "attached", pid: null });
+    await expect(stranger.stop()).rejects.toThrow(/non è stato avviato da Studio/);
+    await stranger.shutdown(false);
+
+    const second = make2();
+    proc = second;
+    await second.init();
+    expect(await second.status()).toMatchObject({ state: "managed", pid });
+    expect(second.owned).toBe(true);
+    await second.restart();
+    const after = await second.status();
+    expect(after.state).toBe("managed");
+    expect(after.pid).not.toBe(pid);
+    strayPids.push(after.pid as number);
+    await waitFor(() => !alive(pid));
+    await second.stop();
+    expect(existsSync(pidFile)).toBe(false);
+    expect((await second.status()).state).toBe("stopped");
   });
 
   it("porta già occupata: si aggancia senza avviare un secondo CamillaDSP", async () => {

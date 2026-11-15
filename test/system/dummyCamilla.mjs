@@ -14,6 +14,14 @@ const server = new WebSocketServer({ host: "127.0.0.1", port }, () => {
 });
 server.on("connection", (socket) => {
   socket.on("message", (data) => {
+    // come CamillaDSP: ogni comando riceve una risposta (serve alla verifica GetVersion di Studio)
+    try {
+      const msg = JSON.parse(data.toString());
+      const command = typeof msg === "string" ? msg : Object.keys(msg)[0];
+      if (command !== "Exit") socket.send(JSON.stringify({ [command]: { result: "Ok", value: "4.1.3" } }));
+    } catch {
+      // messaggio non JSON: ignorato
+    }
     if (data.toString() === JSON.stringify("Exit") && !ignoreExit) {
       console.log("dummy: ricevuto Exit");
       process.exit(0);

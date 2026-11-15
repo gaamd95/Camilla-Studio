@@ -1,26 +1,49 @@
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { parse, stringify } from "yaml";
 
 /** Numero di fader di CamillaDSP nello statefile: Main + 4 Aux. */
 const FADER_COUNT = 5;
 
-export type StatefileMuteResult = "written" | "missing" | "invalid" | "error";
+export type StatefileMuteResult = "written" | "created" | "invalid" | "error";
+
+/** Volume iniziale (dB) dello statefile creato da Studio: basso, in attesa del volume di Windows. */
+const DEFAULT_VOLUME = [-30, 0, 0, 0, 0];
+
+export interface MuteOptions {
+  /** config_path da scrivere se lo statefile non esiste ancora (ultimo argomento di camilladsp). */
+  configPath?: string | null;
+}
 
 /**
  * Mette in mute un fader nello statefile di CamillaDSP, così al prossimo avvio il processo
  * nasce già muto. Scrittura atomica (file temporaneo + rename); gli altri campi restano.
- * Non lancia mai: se il file manca o non è leggibile restituisce il motivo e non tocca nulla.
+ * Se il file manca ne crea uno minimo (tutti i fader muti, volume -30 dB sul Main): senza di
+ * esso CamillaDSP partirebbe al volume predefinito, non muto.
+ * Non lancia mai: se il file non è leggibile restituisce il motivo e non tocca nulla.
  */
 export function muteInStatefile(
   file: string,
   faderIndex = 0,
   log?: (message: string) => void,
+  options: MuteOptions = {},
 ): StatefileMuteResult {
-  if (!existsSync(file)) {
-    log?.(`Statefile non trovato (${file}): CamillaDSP partirà senza mute preventivo`);
-    return "missing";
-  }
+  const missing = !existsSync(file);
   let doc: Record<string, unknown>;
+  if (missing) {
+    doc = {
+      ...(options.configPath ? { config_path: options.configPath } : {}),
+      mute: Array.from({ length: FADER_COUNT }, () => true),
+      volume: [...DEFAULT_VOLUME],
+    };
+    log?.(`Statefile non trovato (${file}): ne creo uno minimo con tutti i fader in mute`);
+    try {
+      mkdirSync(path.dirname(file), { recursive: true });
+    } catch {
+      // l'errore vero esce alla scrittura
+    }
+  }
+  if (!missing) {
   try {
     const parsed: unknown = parse(readFileSync(file, "utf8"));
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("non è una mappa");
@@ -28,6 +51,7 @@ export function muteInStatefile(
   } catch (err) {
     log?.(`Statefile illeggibile (${file}): ${(err as Error).message}`);
     return "invalid";
+  }
   }
   const mute = Array.isArray(doc.mute) ? [...(doc.mute as unknown[])] : [];
   while (mute.length < FADER_COUNT) mute.push(false);
@@ -47,5 +71,5 @@ export function muteInStatefile(
     log?.(`Scrittura dello statefile non riuscita (${file}): ${(err as Error).message}`);
     return "error";
   }
-  return "written";
+  return missing ? "created" : "written";
 }

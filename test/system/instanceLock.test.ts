@@ -33,6 +33,12 @@ describe("lock di istanza", () => {
     lock.release();
   });
 
+  it("con il rilevamento reale: un processo node vivo tiene il lock", () => {
+    const file = path.join(dir, "studio.lock");
+    writeFileSync(file, String(process.pid));
+    expect(() => acquireInstanceLock(file, undefined, 1)).toThrow(InstanceLockError);
+  });
+
   it("release non toglie il lock di un altro", () => {
     const file = path.join(dir, "studio.lock");
     const lock = acquireInstanceLock(file, () => true, 1);
