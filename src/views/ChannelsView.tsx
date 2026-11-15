@@ -1,0 +1,443 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
+import { addOwnGain, CH_GAIN_MAX_DB, CH_GAIN_MIN_DB } from "../channels/edit.ts";
+import { buildStrips, formatSignedDb, gainDb } from "../channels/model.ts";
+import type { BlockModel, StripModel } from "../channels/model.ts";
+import { DelayEditor } from "../components/DelayEditor.tsx";
+import { GainEditor } from "../components/GainEditor.tsx";
+import { LabelEditor } from "../components/LabelEditor.tsx";
+import { MeterBank } from "../components/MeterBank.tsx";
+import { computeChannelChain, firKey, outputChannelCount } from "../eq/chain.ts";
+import { logFreqGrid } from "../eq/freq.ts";
+import { formatFreq, formatWidth, nodeFromFilter, subtypeLabel } from "../eq/nodes.ts";
+import type { FilterParameters } from "../eq/nodes.ts";
+import { MAIN_CHANNEL, computeViewChain } from "../eq/plot.ts";
+import { setStepBypass } from "../pipeline/edit.ts";
+import {
+  applyStructural,
+  beginGesture,
+  commitParameters,
+  endGesture,
+  ensureFirCurves,
+  previewParameters,
+  useEq,
+} from "../state/eq.ts";
+import { useChannelLabels } from "../state/labels.ts";
+import { useStudio } from "../state/store.ts";
+import { openEq, setView } from "../state/ui.ts";
+import type { ConvParameters, DelayParameters, GainParameters } from "../types/camilla.ts";
+import "./channels.css";
+
+const GRID = logFreqGrid(20, 20000, 48);
+const asParams = (p: object) => p as unknown as FilterParameters;
+
+// ---------------------------------------------------------------------------
+// Miniatura della curva
+// ---------------------------------------------------------------------------
+
+function MiniCurve({ curve, dim }: { curve: number[]; dim: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    const { width: w, height: h } = canvas;
+    ctx.clearRect(0, 0, w, h);
+    const range = Math.max(6, Math.ceil(Math.max(...curve.map(Math.abs)) / 3) * 3);
+    ctx.strokeStyle = "rgba(255,255,255,0.14)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, h / 2);
+    ctx.lineTo(w, h / 2);
+    ctx.stroke();
+    ctx.strokeStyle = "#f5a524";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    curve.forEach((db, i) => {
+      const x = (i / (curve.length - 1)) * w;
+      const y = h / 2 - (Math.max(-range, Math.min(range, db)) / range) * (h / 2 - 3);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }, [curve]);
+  return <canvas ref={ref} className="ch-curve" width={192} height={56} data-dim={dim} aria-hidden="true" />;
+}
+
+// ---------------------------------------------------------------------------
+// Fader del guadagno proprio del canale
+// ---------------------------------------------------------------------------
+
+const MARKS = [12, 0, -12, -24, -36, -48, -60];
+const RANGE = CH_GAIN_MAX_DB - CH_GAIN_MIN_DB;
+const fractionOf = (db: number) => Math.min(1, Math.max(0, (db - CH_GAIN_MIN_DB) / RANGE));
+const clampDb = (db: number) => Math.round(Math.min(CH_GAIN_MAX_DB, Math.max(CH_GAIN_MIN_DB, db)) * 10) / 10;
+
+function ChannelFader({ name, label, params }: { name: string; label: string; params: GainParameters }) {
+  const railRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ lastY: number; db: number } | null>(null);
+  const db = gainDb(params);
+  const shown = Number.isFinite(db) ? db : CH_GAIN_MIN_DB;
+  const linear = params.scale === "linear";
+
+  const write = (value: number, live: boolean) => {
+    const next = { ...params, gain: linear ? Math.pow(10, value / 20) : value };
+    if (live) previewParameters(name, asParams(next));
+    else commitParameters(name, asParams(next));
+  };
+
+  const down = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const rect = railRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    beginGesture();
+    const start = e.shiftKey ? shown : clampDb(CH_GAIN_MIN_DB + (1 - (e.clientY - rect.top) / rect.height) * RANGE);
+    drag.current = { lastY: e.clientY, db: start };
+    if (!e.shiftKey) write(start, true);
+  };
+  const move = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    const rect = railRef.current?.getBoundingClientRect();
+    if (!d || !rect) return;
+    let value: number;
+    if (e.shiftKey) {
+      // Shift: movimento fine, un decimo della corsa normale
+      d.db = Math.min(CH_GAIN_MAX_DB, Math.max(CH_GAIN_MIN_DB, d.db + ((d.lastY - e.clientY) / rect.height) * RANGE * 0.1));
+      value = clampDb(d.db);
+    } else {
+      value = clampDb(CH_GAIN_MIN_DB + (1 - (e.clientY - rect.top) / rect.height) * RANGE);
+      d.db = value;
+    }
+    d.lastY = e.clientY;
+    if (value !== shown) write(value, true);
+  };
+  const up = () => {
+    if (drag.current) {
+      drag.current = null;
+      endGesture();
+    }
+  };
+  const key = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step = e.shiftKey ? 0.1 : 0.5;
+    if (e.key === "ArrowUp" || e.key === "ArrowRight") write(clampDb(shown + step), false);
+    else if (e.key === "ArrowDown" || e.key === "ArrowLeft") write(clampDb(shown - step), false);
+    else if (e.key === "Home") write(0, false);
+    else return;
+    e.preventDefault();
+  };
+
+  return (
+    <div className="ch-fader" data-muted={params.mute === true}>
+      <div className="ch-fader-marks" aria-hidden="true">
+        {MARKS.map((m) => (
+          <span key={m} style={{ bottom: `${fractionOf(m) * 100}%` }}>
+            {m}
+          </span>
+        ))}
+      </div>
+      <div
+        ref={railRef}
+        className="ch-fader-rail"
+        role="slider"
+        tabIndex={0}
+        aria-label={`Guadagno ${label}`}
+        aria-orientation="vertical"
+        aria-valuemin={CH_GAIN_MIN_DB}
+        aria-valuemax={CH_GAIN_MAX_DB}
+        aria-valuenow={shown}
+        title="Trascina · Maiusc = fine · doppio clic = 0 dB"
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={up}
+        onKeyDown={key}
+        onDoubleClick={() => write(0, false)}
+      >
+        <div className="ch-fader-level" style={{ height: `${fractionOf(shown) * 100}%` }} />
+        <div className="ch-fader-cap" style={{ bottom: `${fractionOf(shown) * 100}%` }} />
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Strip
+// ---------------------------------------------------------------------------
+
+interface Selection {
+  channel: number;
+  id: string;
+}
+
+function BlockButton({
+  block,
+  selected,
+  labels,
+  onClick,
+}: {
+  block: BlockModel;
+  selected: boolean;
+  labels: string[];
+  onClick: () => void;
+}) {
+  const shared = block.shared ? `Condiviso con: ${block.sharedWith.map((c) => labels[c] ?? `Out ${c + 1}`).join(", ")}` : "";
+  return (
+    <button
+      type="button"
+      className="ch-block"
+      data-kind={block.kind}
+      data-bypassed={block.bypassed}
+      aria-pressed={selected}
+      title={[block.title, shared, block.bypassed ? "In bypass" : ""].filter(Boolean).join(" · ")}
+      onClick={onClick}
+    >
+      {block.shared && (
+        <span className="ch-link" aria-label={shared}>
+          ⛓
+        </span>
+      )}
+      {block.kind === "eq" && block.curveDb && <MiniCurve curve={block.curveDb} dim={block.bypassed} />}
+      <span className="ch-block-label">{block.label}</span>
+      {block.detail && <span className="ch-block-detail">{block.detail}</span>}
+    </button>
+  );
+}
+
+function Strip({
+  strip,
+  selection,
+  labels,
+  gainParams,
+  onSelect,
+}: {
+  strip: StripModel;
+  selection: Selection | null;
+  labels: string[];
+  gainParams: GainParameters | null;
+  onSelect: (s: Selection) => void;
+}) {
+  const config = useStudio((s) => s.config);
+  const addGain = () => {
+    if (config) applyStructural(addOwnGain(config, strip.channel).config);
+  };
+  return (
+    <section className="ch-strip" data-main={strip.isMain} aria-label={strip.title}>
+      <header className="ch-head">
+        <h2 title={strip.title}>{strip.title}</h2>
+        <span className="ch-source" title="Sorgente dal mixer">
+          {strip.isMain ? "tutte le uscite" : (strip.source ?? "—")}
+        </span>
+      </header>
+      {strip.hasMain && (
+        <span className="ch-chip" title="I filtri del Main agiscono anche su questa uscita">
+          + Main
+        </span>
+      )}
+      <div className="ch-blocks">
+        {strip.blocks.length === 0 && <span className="ch-empty">nessun filtro</span>}
+        {strip.blocks.map((b) => (
+          <BlockButton
+            key={b.id}
+            block={b}
+            labels={labels}
+            selected={selection?.channel === strip.channel && selection.id === b.id}
+            onClick={() => onSelect({ channel: strip.channel, id: b.id })}
+          />
+        ))}
+      </div>
+      {!strip.isMain && (
+        <footer className="ch-foot">
+          <div className="ch-levels">
+            <div className="ch-meter">
+              <MeterBank side="playback" labels={[strip.title]} indices={[strip.channel]} />
+            </div>
+            {strip.ownGain && gainParams ? (
+              <ChannelFader name={strip.ownGain} label={strip.title} params={gainParams} />
+            ) : null}
+          </div>
+          {strip.ownGain && gainParams ? (
+            <div className="ch-gain-row">
+              <button
+                type="button"
+                className="ch-mute"
+                aria-pressed={gainParams.mute === true}
+                title="Muto (sul filtro Gain del canale)"
+                onClick={() => commitParameters(strip.ownGain!, asParams({ ...gainParams, mute: !gainParams.mute }))}
+              >
+                M
+              </button>
+              <span className="ch-db">{formatSignedDb(gainDb(gainParams))}</span>
+            </div>
+          ) : (
+            <button type="button" className="ghost-button ch-add-gain" onClick={addGain} disabled={!config}>
+              Aggiungi guadagno
+            </button>
+          )}
+        </footer>
+      )}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Pannello di modifica
+// ---------------------------------------------------------------------------
+
+function EditorPanel({ strip, block, labels }: { strip: StripModel; block: BlockModel; labels: string[] }) {
+  const config = useStudio((s) => s.config);
+  const fir = useEq((s) => s.fir);
+  const first = block.items[0];
+  const filter = first.filter;
+  const step = config?.pipeline?.[first.stepIndex];
+  // bypass dello step solo se contiene questo filtro e nient'altro
+  const canBypass = block.kind !== "eq" && step?.type === "Filter" && step.names.length === 1;
+  const where = strip.isMain ? "Main" : strip.title;
+
+  return (
+    <section className="ch-panel" aria-label="Modifica blocco">
+      <header className="ch-panel-head">
+        <h3>
+          {where} · {block.kind === "eq" ? "EQ" : block.kind === "fir" ? "FIR" : block.label}
+        </h3>
+        {block.shared && (
+          <span className="ch-panel-note">
+            Condiviso con {block.sharedWith.map((c) => labels[c] ?? `Out ${c + 1}`).join(", ")}: la modifica vale anche lì.
+          </span>
+        )}
+        {canBypass && config && step && (
+          <button
+            type="button"
+            className="ghost-button"
+            aria-pressed={block.bypassed}
+            onClick={() => applyStructural(setStepBypass(config, first.stepIndex, !block.bypassed))}
+          >
+            {block.bypassed ? "Riattiva" : "Bypass"}
+          </button>
+        )}
+      </header>
+
+      {block.kind === "eq" && (
+        <>
+          <ul className="ch-filters">
+            {block.items.map((item) => {
+              const node = nodeFromFilter(item.name, item.filter);
+              return (
+                <li key={item.id} data-bypassed={item.bypassed}>
+                  <b>{item.name}</b>
+                  <span>
+                    {node
+                      ? `${subtypeLabel(node.subtype)} · ${formatFreq(node.freq)}${
+                          node.gain !== null ? ` · ${formatSignedDb(node.gain)}` : ""
+                        } · ${formatWidth(node)}`
+                      : (item.filter?.type ?? "")}
+                  </span>
+                  {item.bypassed && <em>bypass</em>}
+                </li>
+              );
+            })}
+          </ul>
+          <button type="button" className="ch-open" onClick={() => openEq(strip.channel)}>
+            Apri nell&apos;EQ
+          </button>
+        </>
+      )}
+
+      {block.kind === "gain" && filter?.type === "Gain" && (
+        <GainEditor name={first.name} parameters={filter.parameters as GainParameters} />
+      )}
+      {block.kind === "delay" && filter?.type === "Delay" && (
+        <DelayEditor name={first.name} parameters={filter.parameters as DelayParameters} />
+      )}
+
+      {block.kind === "fir" && filter?.type === "Conv" && (
+        <dl className="ch-facts">
+          <dt>File</dt>
+          <dd>{(filter.parameters as ConvParameters).filename ?? "—"}</dd>
+          <dt>Canale del file</dt>
+          <dd>{(filter.parameters as ConvParameters).channel ?? 0}</dd>
+          <dt>Frequenza</dt>
+          <dd>{firInfo(fir[firKey(filter.parameters as ConvParameters)])}</dd>
+          {!canBypass && (
+            <>
+              <dt>Bypass</dt>
+              <dd>Non disponibile: lo step contiene più filtri (usa la Pipeline).</dd>
+            </>
+          )}
+        </dl>
+      )}
+
+      {block.kind === "other" && (
+        <>
+          <p className="ch-panel-note">
+            {first.name} · {filter?.type ?? "filtro mancante"}
+          </p>
+          <button type="button" className="ch-open" onClick={() => setView("pipeline")}>
+            Apri nella Pipeline
+          </button>
+        </>
+      )}
+    </section>
+  );
+}
+
+function firInfo(state: ReturnType<typeof useEq.getState>["fir"][string] | undefined): string {
+  if (!state || state.status === "loading") return "in lettura…";
+  if (state.status === "ok") return `${state.curve.samplerate} Hz`;
+  return state.message;
+}
+
+// ---------------------------------------------------------------------------
+// Vista
+// ---------------------------------------------------------------------------
+
+export function ChannelsView() {
+  const config = useStudio((s) => s.config);
+  const fir = useEq((s) => s.fir);
+  const playback = useChannelLabels("playback");
+  const capture = useChannelLabels("capture");
+  const [selection, setSelection] = useState<Selection | null>(null);
+
+  const strips = useMemo(() => {
+    if (!config) return [];
+    const outputs = outputChannelCount(config);
+    const main = computeViewChain(config, MAIN_CHANNEL, GRID, { fir });
+    const chains = Array.from({ length: outputs }, (_, c) => computeChannelChain(config, c, GRID, { fir }));
+    return buildStrips(config, main, chains, { capture, playback });
+  }, [config, fir, capture, playback]);
+
+  const selectedStrip = selection ? strips.find((s) => s.channel === selection.channel) : undefined;
+  const selectedBlock = selectedStrip?.blocks.find((b) => b.id === selection?.id);
+
+  useEffect(() => {
+    if (config && selectedBlock?.kind === "fir") ensureFirCurves(config);
+  }, [config, selectedBlock?.kind]);
+
+  if (!config) {
+    return <p className="ch-nodata">Nessuna configurazione: collegati a CamillaDSP per vedere i canali.</p>;
+  }
+
+  return (
+    <div className="channels-view">
+      <div className="ch-toolbar">
+        <span>Un canale per uscita: clicca un blocco per modificarlo.</span>
+        <LabelEditor side="playback" />
+      </div>
+      <div className="ch-console">
+        {strips.map((strip) => {
+          const f = strip.ownGain ? config.filters?.[strip.ownGain] : undefined;
+          return (
+            <Strip
+              key={strip.channel}
+              strip={strip}
+              selection={selection}
+              labels={playback}
+              gainParams={f?.type === "Gain" ? (f.parameters as GainParameters) : null}
+              onSelect={setSelection}
+            />
+          );
+        })}
+      </div>
+      {selectedStrip && selectedBlock && <EditorPanel strip={selectedStrip} block={selectedBlock} labels={playback} />}
+    </div>
+  );
+}

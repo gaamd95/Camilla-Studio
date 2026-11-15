@@ -15,6 +15,7 @@ import type { NodeView } from "../eq/plot.ts";
 import { applyStructural, clearError, commitParameters, dismissExternalChange, ensureFirCurves, redo, undo, useEq } from "../state/eq.ts";
 import { useChannelLabels } from "../state/labels.ts";
 import { useStudio } from "../state/store.ts";
+import { setEqChannel, useUi } from "../state/ui.ts";
 import type { CamillaConfig, DelayParameters, GainParameters } from "../types/camilla.ts";
 
 const PROBE = [1000];
@@ -268,7 +269,8 @@ export function EqView() {
   const fir = useEq((s) => s.fir);
   const labels = useChannelLabels("playback");
 
-  const [channel, setChannel] = useState(0);
+  const channel = useUi((s) => s.eqChannel);
+  const setChannel = setEqChannel;
   const [rangeId, setRangeId] = useState("30");
   const [showFir, setShowFir] = useState(true);
   const [showSingles, setShowSingles] = useState(true);

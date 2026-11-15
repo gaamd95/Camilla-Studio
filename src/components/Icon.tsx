@@ -1,9 +1,17 @@
-export type IconName = "meters" | "eq" | "mixer" | "pipeline" | "configs" | "devices" | "system" | "lock";
+export type IconName = "meters" | "channels" | "eq" | "mixer" | "pipeline" | "configs" | "devices" | "system" | "lock";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   meters: (
     <>
       <path d="M5 20V10M10 20V4M15 20v-8M20 20V7" />
+    </>
+  ),
+  channels: (
+    <>
+      <rect x="3" y="3" width="4.5" height="18" rx="1.2" />
+      <rect x="9.75" y="3" width="4.5" height="18" rx="1.2" />
+      <rect x="16.5" y="3" width="4.5" height="18" rx="1.2" />
+      <path d="M5.25 14v3M12 9v8M18.75 11.5v5.5" />
     </>
   ),
   eq: (
