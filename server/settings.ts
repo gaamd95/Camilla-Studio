@@ -1,6 +1,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parse } from "yaml";
+import {
+  DEFAULT_CAMILLA_PROCESS,
+  DEFAULT_VOLUME_SYNC,
+  parseCamillaProcess,
+  parseVolumeSync,
+} from "./services/systemSettings.ts";
+import type { CamillaProcessSettings, VolumeSyncSettings } from "./services/systemSettings.ts";
 
 export interface StudioSettings {
   camilla_host: string;
@@ -11,6 +18,8 @@ export interface StudioSettings {
   coeff_dir: string;
   statefile_path: string;
   log_file: string;
+  volume_sync: VolumeSyncSettings;
+  camilladsp: CamillaProcessSettings;
 }
 
 export type SettingsSource = "studio.yml" | "studio.example.yml" | "defaults";
@@ -31,6 +40,8 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   coeff_dir: "C:/camilladsp/coeffs",
   statefile_path: "C:/camilladsp/statefile.yml",
   log_file: "C:/camilladsp/camilladsp.log",
+  volume_sync: DEFAULT_VOLUME_SYNC,
+  camilladsp: DEFAULT_CAMILLA_PROCESS,
 };
 
 const STRING_KEYS = [
@@ -76,6 +87,11 @@ export function parseSettings(text: string, fileLabel = "studio.yml"): StudioSet
     }
     settings[key] = value;
   }
+  const fail = (message: string): never => {
+    throw new SettingsError(`${fileLabel}: ${message}`);
+  };
+  settings.volume_sync = parseVolumeSync(input.volume_sync, fail);
+  settings.camilladsp = parseCamillaProcess(input.camilladsp, fail);
   return settings;
 }
 

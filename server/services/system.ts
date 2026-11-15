@@ -1,0 +1,200 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { camillaUrl } from "../settings.ts";
+import type { LoadedSettings } from "../settings.ts";
+import { isSameOrigin } from "../wsProxy.ts";
+import { CamillaProcess, CamillaProcessError } from "./camillaProcess.ts";
+import type { CamillaProcessOptions } from "./camillaProcess.ts";
+import { tailFile } from "./logFiles.ts";
+import { StateStore } from "./stateStore.ts";
+import { VolumeSync, VolumeSyncError } from "./volumeSync.ts";
+import type { VolumeSyncOptions } from "./volumeSync.ts";
+
+export interface SystemOptions {
+  loaded: LoadedSettings;
+  rootDir: string;
+  version: string;
+  /** Chiude il processo di Studio (lo fornisce index.ts). Senza, "Spegni Studio" non è disponibile. */
+  requestExit?: () => void;
+  /** Solo per i test. */
+  platform?: NodeJS.Platform;
+  volumeSync?: Partial<VolumeSyncOptions>;
+  camillaProcess?: Partial<CamillaProcessOptions>;
+}
+
+export interface SystemServices {
+  volumeSync: VolumeSync;
+  camillaProcess: CamillaProcess;
+  dataDir: string;
+}
+
+const AUTOSTART_SHORTCUT = "Camilla Studio.lnk";
+
+function autostartShortcut(platform: NodeJS.Platform): string | null {
+  if (platform !== "win32" || !process.env.APPDATA) return null;
+  return path.join(
+    process.env.APPDATA,
+    "Microsoft",
+    "Windows",
+    "Start Menu",
+    "Programs",
+    "Startup",
+    AUTOSTART_SHORTCUT,
+  );
+}
+
+/**
+ * Sezione "Sistema": sincronizzazione del volume di Windows, gestione del processo
+ * CamillaDSP, log e spegnimento di Studio. Tutto sotto /api/system.
+ */
+export function registerSystem(app: FastifyInstance, options: SystemOptions): SystemServices {
+  const { loaded, rootDir } = options;
+  const platform = options.platform ?? process.platform;
+  const dataDir = path.join(rootDir, "data");
+  const upstream = camillaUrl(loaded.settings);
+  const startedAt = Date.now();
+  const log = {
+    info: (message: string) => app.log.info(message),
+    warn: (message: string) => app.log.warn(message),
+  };
+
+  const state = new StateStore(dataDir, log.warn);
+  const volumeSync = new VolumeSync({
+    camillaUrl: upstream,
+    settings: loaded.settings.volume_sync,
+    state,
+    platform,
+    log,
+    ...options.volumeSync,
+  });
+  const camillaProcess = new CamillaProcess({
+    settings: loaded.settings.camilladsp,
+    camillaUrl: upstream,
+    logFile: path.join(dataDir, "camilladsp.log"),
+    log,
+    ...options.camillaProcess,
+  });
+
+  const logs: Record<string, { label: string; file: string }> = {
+    camilladsp: { label: "CamillaDSP (avviato da Studio)", file: camillaProcess.logFile },
+    studio: { label: "Camilla Studio (avvio nascosto)", file: path.join(dataDir, "studio.log") },
+  };
+
+  /** Alla chiusura il CamillaDSP gestito viene fermato, salvo richiesta esplicita di lasciarlo acceso. */
+  let stopCamillaOnClose = true;
+
+  app.addHook("onReady", async () => {
+    volumeSync.start();
+    await camillaProcess.init();
+  });
+  app.addHook("onClose", async () => {
+    volumeSync.stop();
+    await camillaProcess.shutdown(stopCamillaOnClose);
+  });
+
+  // Le azioni cambiano lo stato del PC: come per /ws, niente richieste da pagine di altri siti.
+  const sameOriginOnly = async (request: FastifyRequest, reply: FastifyReply) => {
+    if (!isSameOrigin(request.headers.origin, request.headers.host)) {
+      await reply.code(403).send({ error: "origin non consentita" });
+    }
+  };
+
+  const snapshot = async () => {
+    const shortcut = autostartShortcut(platform);
+    return {
+      platform,
+      studio: {
+        pid: process.pid,
+        version: options.version,
+        uptime_s: Math.round((Date.now() - startedAt) / 1000),
+        can_shutdown: options.requestExit !== undefined,
+      },
+      volume_sync: volumeSync.status(),
+      camilladsp: await camillaProcess.status(),
+      logs: Object.entries(logs).map(([id, entry]) => ({
+        id,
+        label: entry.label,
+        exists: existsSync(entry.file),
+      })),
+      autostart: {
+        supported: shortcut !== null,
+        installed: shortcut !== null && existsSync(shortcut),
+        install_script: path.join(rootDir, "scripts", "install-autostart.ps1"),
+        uninstall_script: path.join(rootDir, "scripts", "uninstall-autostart.ps1"),
+        launcher: path.join(rootDir, "start-studio-hidden.vbs"),
+      },
+    };
+  };
+
+  app.get<{ Querystring: { watch?: string } }>("/api/system", async (request) => {
+    // watch=1: la vista Sistema è aperta, il volume di Windows va letto anche a funzione spenta
+    if (request.query.watch === "1") volumeSync.watch();
+    return snapshot();
+  });
+
+  app.post<{ Body: unknown }>(
+    "/api/system/volume-sync",
+    { preHandler: sameOriginOnly },
+    async (request, reply) => {
+      const body = request.body;
+      if (!body || typeof body !== "object" || Array.isArray(body)) {
+        return reply.code(400).send({ error: "corpo JSON mancante" });
+      }
+      const { enabled, db_min, db_max } = body as Record<string, unknown>;
+      try {
+        volumeSync.configure({
+          enabled: enabled as boolean | undefined,
+          db_min: db_min as number | undefined,
+          db_max: db_max as number | undefined,
+        });
+      } catch (err) {
+        if (err instanceof VolumeSyncError) return reply.code(400).send({ error: err.message });
+        throw err;
+      }
+      return snapshot();
+    },
+  );
+
+  for (const action of ["start", "stop", "restart"] as const) {
+    app.post(`/api/system/camilladsp/${action}`, { preHandler: sameOriginOnly }, async (_request, reply) => {
+      try {
+        await camillaProcess[action]();
+      } catch (err) {
+        if (err instanceof CamillaProcessError) return reply.code(409).send({ error: err.message });
+        throw err;
+      }
+      return snapshot();
+    });
+  }
+
+  app.get<{ Params: { id: string }; Querystring: { lines?: string } }>(
+    "/api/system/logs/:id",
+    async (request, reply) => {
+      const entry = Object.hasOwn(logs, request.params.id) ? logs[request.params.id] : undefined;
+      if (!entry) return reply.code(404).send({ error: "log sconosciuto" });
+      const lines = Math.min(2000, Math.max(1, Number.parseInt(request.query.lines ?? "", 10) || 300));
+      return { id: request.params.id, label: entry.label, ...tailFile(entry.file, lines) };
+    },
+  );
+
+  app.post<{ Body: unknown }>(
+    "/api/system/shutdown",
+    { preHandler: sameOriginOnly },
+    async (request, reply) => {
+      const requestExit = options.requestExit;
+      if (!requestExit) {
+        return reply.code(501).send({ error: "spegnimento non disponibile in questa modalità" });
+      }
+      const body = (request.body ?? {}) as Record<string, unknown>;
+      // CamillaDSP si ferma solo se lo ha avviato Studio e l'utente lo ha chiesto espressamente.
+      stopCamillaOnClose = body.stop_camilladsp === true && camillaProcess.owned;
+      const answer = { ok: true, camilladsp_stopped: stopCamillaOnClose };
+      // si lascia partire la risposta prima di chiudere
+      setTimeout(requestExit, 150);
+      return answer;
+    },
+  );
+
+  return { volumeSync, camillaProcess, dataDir };
+}

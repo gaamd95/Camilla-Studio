@@ -8,12 +8,16 @@ const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 async function main() {
   const loaded = loadSettings(rootDir, (message) => console.warn(`[attenzione] ${message}`));
   const { settings } = loaded;
-  const app = await buildApp({ loaded, rootDir });
-
+  let closing = false;
   const shutdown = async () => {
+    if (closing) return;
+    closing = true;
+    // se la chiusura ordinata si blocca, si esce comunque
+    setTimeout(() => process.exit(0), 10_000).unref();
     await app.close();
     process.exit(0);
   };
+  const app = await buildApp({ loaded, rootDir, requestExit: () => void shutdown() });
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
 

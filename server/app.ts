@@ -7,6 +7,7 @@ import type { FastifyInstance } from "fastify";
 import { registerFirRoute } from "./firRoute.ts";
 import { camillaUrl, publicSettings } from "./settings.ts";
 import type { LoadedSettings } from "./settings.ts";
+import { registerSystem } from "./services/system.ts";
 import { registerWsProxy } from "./wsProxy.ts";
 
 export interface AppOptions {
@@ -14,6 +15,8 @@ export interface AppOptions {
   /** Radice del progetto (dove stanno package.json e dist/). */
   rootDir: string;
   logger?: boolean;
+  /** Chiude il processo di Studio: usato da "Spegni Studio" (vista Sistema). */
+  requestExit?: () => void;
 }
 
 function readVersion(rootDir: string): string {
@@ -44,6 +47,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   app.get("/api/settings", async () => publicSettings(loaded));
   registerFirRoute(app, loaded.settings);
+
+  registerSystem(app, { loaded, rootDir, version, requestExit: options.requestExit });
 
   const distDir = path.join(rootDir, "dist");
   const hasBuild = existsSync(path.join(distDir, "index.html"));

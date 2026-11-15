@@ -16,3 +16,20 @@ config_dir: "C:/camilladsp/configs"
 coeff_dir: "C:/camilladsp/coeffs"
 statefile_path: "C:/camilladsp/statefile.yml"
 log_file: "C:/camilladsp/camilladsp.log"
+
+# Sincronizzazione del volume di Windows -> fader di CamillaDSP (sostituisce volume_sync.py).
+# Si accende e si regola anche dalla vista "Sistema": le scelte fatte li' vengono salvate
+# in data/state.json e hanno la precedenza su questi valori.
+volume_sync:
+  enabled: false
+  db_min: -60   # dB con il volume di Windows al minimo (allo 0% esatto: silenzio)
+  db_max: 0     # dB con il volume di Windows al 100% (massimo +10)
+  target: main  # main, aux1, aux2, aux3, aux4
+
+# Gestione del processo CamillaDSP.
+# manage: true = e' Studio ad avviare camilladsp.exe (nascosto, senza finestre) e a
+# riavviarlo se cade. Se CamillaDSP e' gia' in esecuzione Studio non ne avvia un secondo.
+camilladsp:
+  manage: false
+  exe: "C:/camilladsp/camilladsp.exe"
+  args: ["-p", "1234", "-a", "127.0.0.1", "-s", "C:/camilladsp/statefile.yml", "C:/camilladsp/configs/config.yml"]
