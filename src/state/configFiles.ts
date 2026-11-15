@@ -1,0 +1,427 @@
+import { useEffect, useMemo } from "react";
+import { create } from "zustand";
+import { ApiError, configsApi } from "../api/configs.ts";
+import type { BackupInfo, CoeffInfo, ConfigInfo } from "../api/configs.ts";
+import { canonical } from "../eq/edit.ts";
+import type { CamillaConfig } from "../types/camilla.ts";
+import { camilla } from "./client.ts";
+import { askConfirm, askText, showMessage } from "./dialogs.ts";
+import { clearLabelDraft, replaceWorkingConfig, useEq } from "./eq.ts";
+import type { LabelSide } from "./eq.ts";
+import { useStudio } from "./store.ts";
+
+/**
+ * File di config: elenco, backup, coefficienti e confronto tra la config di
+ * lavoro (quella viva in CamillaDSP) e l'ultimo contenuto salvato o caricato.
+ */
+
+export interface Meta {
+  title: string | null;
+  description: string | null;
+}
+
+export interface ConfigFilesState {
+  /** Contenuto dell'ultimo file salvato o caricato, nella forma di CamillaDSP. */
+  baseline: CamillaConfig | null;
+  baselineName: string | null;
+  /** Titolo e descrizione modificati ma non ancora salvati. */
+  metaDraft: Meta | null;
+  configDir: string | null;
+  configs: ConfigInfo[];
+  backups: BackupInfo[];
+  coeffs: CoeffInfo[];
+  busy: boolean;
+  error: string | null;
+}
+
+export const useConfigFiles = create<ConfigFilesState>(() => ({
+  baseline: null,
+  baselineName: null,
+  metaDraft: null,
+  configDir: null,
+  configs: [],
+  backups: [],
+  coeffs: [],
+  busy: false,
+  error: null,
+}));
+
+const set = useConfigFiles.setState;
+const SIDES: LabelSide[] = ["capture", "playback"];
+const LONG_PREFIX = String.fromCharCode(92, 92, 63, 92); // \\?\
+
+// ---------------------------------------------------------------------------
+// Confronto
+// ---------------------------------------------------------------------------
+
+const baseName = (p: string) => (p.startsWith(LONG_PREFIX) ? p.slice(4) : p).split(/[\\/]/).pop() ?? p;
+
+/** Nome del file della config attiva in CamillaDSP. */
+export function activeConfigName(configPath: string | null): string | null {
+  return configPath ? baseName(configPath) : null;
+}
+
+/**
+ * Forma per il confronto: senza titolo, descrizione ed etichette (che hanno la
+ * loro bozza) e con i file dei FIR ridotti al solo nome (nel file sono relativi).
+ */
+export function comparable(config: CamillaConfig): string {
+  const copy = structuredClone(config) as unknown as Record<string, any>;
+  delete copy.title;
+  delete copy.description;
+  for (const side of SIDES) delete copy.devices?.[side]?.labels;
+  for (const filter of Object.values<any>(copy.filters ?? {})) {
+    const file = filter?.parameters?.filename;
+    if (filter?.type === "Conv" && typeof file === "string") filter.parameters.filename = baseName(file).toLowerCase();
+  }
+  return canonical(copy);
+}
+
+const text = (v: string | null | undefined) => (v ?? "").trim();
+
+export function metaOf(config: CamillaConfig | null): Meta {
+  return { title: config?.title ?? null, description: config?.description ?? null };
+}
+
+/** Titolo e descrizione in vigore: la bozza, se c'è. */
+export function effectiveMeta(config: CamillaConfig | null, draft: Meta | null): Meta {
+  return draft ?? metaOf(config);
+}
+
+export function isUnsaved(
+  working: CamillaConfig | null,
+  baseline: CamillaConfig | null,
+  labelDraftActive: boolean,
+  metaDraft: Meta | null,
+): boolean {
+  if (!working || !baseline) return false;
+  if (labelDraftActive) return true;
+  const meta = effectiveMeta(working, metaDraft);
+  const saved = metaOf(baseline);
+  if (text(meta.title) !== text(saved.title) || text(meta.description) !== text(saved.description)) return true;
+  return comparable(working) !== comparable(baseline);
+}
+
+export function useUnsaved(): boolean {
+  const working = useStudio((s) => s.config);
+  const baseline = useConfigFiles((s) => s.baseline);
+  const metaDraft = useConfigFiles((s) => s.metaDraft);
+  const labelDraft = useEq((s) => s.labelDraft);
+  return useMemo(
+    () => isUnsaved(working, baseline, labelDraft.capture !== null || labelDraft.playback !== null, metaDraft),
+    [working, baseline, metaDraft, labelDraft],
+  );
+}
+
+export function setMetaDraft(patch: Partial<Meta>): void {
+  const current = effectiveMeta(useStudio.getState().config, useConfigFiles.getState().metaDraft);
+  set({ metaDraft: { ...current, ...patch } });
+}
+
+// ---------------------------------------------------------------------------
+// Errori
+// ---------------------------------------------------------------------------
+
+export function describeError(error: unknown): string {
+  const value = (error as { value?: unknown } | null)?.value;
+  if (value !== null && typeof value === "object") {
+    const [kind, detail] = Object.entries(value as Record<string, unknown>)[0] ?? [];
+    if (kind) return `${kind}: ${String(detail)}`;
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+
+// ---------------------------------------------------------------------------
+// Elenchi
+// ---------------------------------------------------------------------------
+
+export async function refreshLists(): Promise<void> {
+  const active = useStudio.getState().configPath;
+  try {
+    const [list, backups, coeffs] = await Promise.all([configsApi.list(active), configsApi.backups(), configsApi.coeffs()]);
+    set({ configs: list.configs, configDir: list.config_dir, backups: backups.backups, coeffs: coeffs.files });
+  } catch (err) {
+    set({ error: (err as Error).message });
+  }
+}
+
+/** Esegue un'azione che tocca i file, poi rilegge gli elenchi. Mostra l'errore in pagina. */
+export async function runAction<T>(action: () => Promise<T>): Promise<T | undefined> {
+  set({ busy: true, error: null });
+  try {
+    return await action();
+  } catch (err) {
+    set({ error: describeError(err) });
+    return undefined;
+  } finally {
+    set({ busy: false });
+    await refreshLists();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Baseline
+// ---------------------------------------------------------------------------
+
+/** Il file riletto come lo restituirebbe CamillaDSP (con i valori predefiniti espliciti). */
+async function asCamillaSees(file: CamillaConfig, live: CamillaConfig | null): Promise<CamillaConfig> {
+  const copy = structuredClone(file) as unknown as Record<string, any>;
+  for (const [name, filter] of Object.entries<any>(copy.filters ?? {})) {
+    const liveFile = (live?.filters?.[name]?.parameters as { filename?: string } | undefined)?.filename;
+    const own = filter?.parameters?.filename;
+    // i percorsi relativi del file, per la convalida via websocket, si risolvono come nella config viva
+    if (filter?.type === "Conv" && typeof own === "string" && typeof liveFile === "string" && baseName(liveFile) === baseName(own)) {
+      filter.parameters.filename = liveFile;
+    }
+  }
+  try {
+    const result = await camilla.request<string>({ ValidateConfigJson: JSON.stringify(copy) });
+    return JSON.parse(result) as CamillaConfig;
+  } catch {
+    return copy as unknown as CamillaConfig;
+  }
+}
+
+export async function loadBaseline(name: string): Promise<void> {
+  try {
+    const file = await configsApi.get(name);
+    if (!file.config) throw new Error(file.parse_error ?? "file non leggibile");
+    const baseline = await asCamillaSees(file.config, useStudio.getState().config);
+    set({ baseline, baselineName: name, metaDraft: null });
+  } catch {
+    set({ baseline: null, baselineName: null });
+  }
+}
+
+/** Tiene il confronto allineato al file della config attiva. Va usato una volta, in App. */
+export function useBaselineSync(): void {
+  const connection = useStudio((s) => s.connection);
+  const configPath = useStudio((s) => s.configPath);
+  useEffect(() => {
+    if (connection !== "open" || !configPath) return;
+    const name = activeConfigName(configPath)!;
+    const { baselineName, baseline } = useConfigFiles.getState();
+    if (baselineName === name && baseline) return;
+    void loadBaseline(name);
+  }, [connection, configPath]);
+}
+
+// ---------------------------------------------------------------------------
+// Salvataggio
+// ---------------------------------------------------------------------------
+
+/** La config di lavoro con le bozze (etichette, titolo, descrizione) applicate. */
+export function workingForSave(): CamillaConfig | null {
+  const { config, labels, labelOverride } = useStudio.getState();
+  if (!config) return null;
+  const draft = useEq.getState().labelDraft;
+  const meta = effectiveMeta(config, useConfigFiles.getState().metaDraft);
+  const copy = structuredClone(config) as unknown as Record<string, any>;
+  for (const side of SIDES) {
+    const chosen = draft[side] ?? labelOverride[side] ?? labels?.[side] ?? config.devices[side].labels ?? null;
+    const empty = !chosen || chosen.every((l) => !l);
+    copy.devices[side].labels = empty ? null : chosen;
+  }
+  copy.title = text(meta.title) === "" ? null : text(meta.title);
+  copy.description = text(meta.description) === "" ? null : text(meta.description);
+  return copy as unknown as CamillaConfig;
+}
+
+async function writeConfig(name: string, overwrite: boolean): Promise<boolean> {
+  const config = workingForSave();
+  if (!config) {
+    await showMessage("Salvataggio non possibile", "Nessuna configurazione letta da CamillaDSP: controlla la connessione.");
+    return false;
+  }
+  try {
+    // la convalida è di CamillaDSP stesso: niente file scritto se la config non regge
+    await camilla.request({ ValidateConfigJson: JSON.stringify(config) });
+  } catch (err) {
+    await showMessage("Configurazione non valida", `CamillaDSP la rifiuta, il file non è stato scritto. ${describeError(err)}`);
+    return false;
+  }
+  try {
+    await configsApi.save(name, config, overwrite);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 409 && !overwrite) {
+      const ok = await askConfirm({
+        title: "Sovrascrivere il file?",
+        body: `"${name}" esiste già. Ne verrà salvata prima una copia di backup.`,
+        confirmLabel: "Sovrascrivi",
+        danger: true,
+      });
+      return ok ? writeConfig(name, true) : false;
+    }
+    await showMessage("Salvataggio non riuscito", describeError(err));
+    return false;
+  }
+  // etichette scritte nel file: CamillaDSP le leggerà al prossimo caricamento
+  const override = { ...useStudio.getState().labelOverride };
+  for (const side of SIDES) {
+    const saved = (config.devices[side].labels as Array<string | null> | null) ?? null;
+    const current = useStudio.getState().labels?.[side] ?? null;
+    if (JSON.stringify(saved) !== JSON.stringify(current)) override[side] = saved ?? [];
+  }
+  const wsLabels = useStudio.getState().labels;
+  useStudio.setState({
+    labelOverride: override,
+    labels: wsLabels
+      ? { capture: override.capture ?? wsLabels.capture, playback: override.playback ?? wsLabels.playback }
+      : wsLabels,
+  });
+  clearLabelDraft();
+  set({ baseline: config, baselineName: name, metaDraft: null });
+  await refreshLists();
+  return true;
+}
+
+/** "Salva": sulla config attiva, con conferma. Senza config attiva in cartella diventa "Salva con nome". */
+export async function saveToActive(): Promise<void> {
+  const name = activeConfigName(useStudio.getState().configPath);
+  if (!name) return saveAs();
+  const ok = await askConfirm({
+    title: "Salvare le modifiche?",
+    body: `La configurazione di lavoro sovrascrive "${name}". Prima viene fatta una copia di backup.`,
+    confirmLabel: "Salva",
+  });
+  if (ok) await writeConfig(name, true);
+}
+
+export function withYml(name: string): string {
+  return /\.ya?ml$/i.test(name) ? name : `${name}.yml`;
+}
+
+export async function saveAs(): Promise<void> {
+  const typed = await askText({
+    title: "Salva con nome",
+    body: "Nome del nuovo file di config (nella cartella delle config).",
+    input: { label: "Nome file", value: "", placeholder: "nuova-config.yml" },
+    confirmLabel: "Salva",
+  });
+  if (typed) await writeConfig(withYml(typed), false);
+}
+
+// ---------------------------------------------------------------------------
+// Carica in CamillaDSP
+// ---------------------------------------------------------------------------
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export async function loadIntoCamilla(name: string, unsaved: boolean): Promise<void> {
+  const { configDir } = useConfigFiles.getState();
+  const previous = useStudio.getState().configPath;
+  if (!configDir) return;
+  const sep = previous?.includes("\\") ? "\\" : "/";
+  const fullPath = configDir.replace(/[\\/]+/g, sep).replace(/[\\/]+$/, "") + sep + name;
+  const ok = await askConfirm({
+    title: `Caricare "${name}" in CamillaDSP?`,
+    body:
+      "CamillaDSP ricarica la configurazione: l'audio può interrompersi o fare un rumore per un istante. Abbassa il volume prima di continuare." +
+      (unsaved ? " Le modifiche non salvate della config di lavoro andranno perse." : ""),
+    confirmLabel: "Carica",
+    danger: true,
+  });
+  if (!ok) return;
+  await runAction(async () => {
+    await camilla.request({ SetConfigFilePath: fullPath });
+    try {
+      await camilla.request("Reload");
+    } catch (err) {
+      if (previous) await camilla.request({ SetConfigFilePath: previous }).catch(() => undefined);
+      throw new Error(`CamillaDSP non ha caricato "${name}": ${describeError(err)}`);
+    }
+    await sleep(800);
+    const [path, config, labels] = await Promise.all([
+      camilla.getConfigFilePath(),
+      camilla.getConfig(),
+      camilla.getChannelLabels(),
+    ]);
+    useStudio.setState({ configPath: path, labels, labelOverride: { capture: null, playback: null } });
+    replaceWorkingConfig(config);
+    set({ metaDraft: null });
+    await loadBaseline(name);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Altre azioni sui file
+// ---------------------------------------------------------------------------
+
+export async function duplicate(name: string): Promise<void> {
+  const to = await askText({
+    title: "Duplica",
+    input: { label: "Nome della copia", value: name.replace(/\.ya?ml$/i, "") + " copia.yml" },
+    confirmLabel: "Duplica",
+  });
+  if (to) await runAction(() => configsApi.duplicate(name, withYml(to)));
+}
+
+export async function rename(name: string): Promise<void> {
+  const to = await askText({
+    title: "Rinomina",
+    input: { label: "Nuovo nome", value: name },
+    confirmLabel: "Rinomina",
+  });
+  if (to && withYml(to) !== name) {
+    await runAction(() => configsApi.rename(name, withYml(to), useStudio.getState().configPath));
+  }
+}
+
+export async function remove(name: string): Promise<void> {
+  const ok = await askConfirm({
+    title: `Eliminare "${name}"?`,
+    body: "Il file viene tolto dalla cartella delle config; ne resta una copia nei backup, da cui si può ripristinare.",
+    confirmLabel: "Elimina",
+    danger: true,
+  });
+  if (ok) await runAction(() => configsApi.remove(name, useStudio.getState().configPath));
+}
+
+export async function restore(backup: BackupInfo): Promise<void> {
+  const ok = await askConfirm({
+    title: "Ripristinare il backup?",
+    body: `"${backup.name}" torna come era il ${new Date(backup.at).toLocaleString("it-IT")}. La versione attuale del file viene prima salvata nei backup.`,
+    confirmLabel: "Ripristina",
+    danger: true,
+  });
+  if (!ok) return;
+  await runAction(async () => {
+    await configsApi.restore(backup.file);
+    // se è la config di cui si tiene il confronto, il confronto segue il file
+    if (backup.name === useConfigFiles.getState().baselineName) await loadBaseline(backup.name);
+  });
+}
+
+export async function uploadCoeff(file: File): Promise<void> {
+  await runAction(async () => {
+    try {
+      await configsApi.uploadCoeff(file, false);
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 409)) throw err;
+      const ok = await askConfirm({
+        title: "Sostituire il file?",
+        body: `"${file.name}" esiste già nella cartella dei coefficienti. Il file attuale non viene salvato nei backup.`,
+        confirmLabel: "Sostituisci",
+        danger: true,
+      });
+      if (ok) await configsApi.uploadCoeff(file, true);
+    }
+  });
+}
+
+export async function removeCoeff(name: string): Promise<void> {
+  const used = Object.values(useStudio.getState().config?.filters ?? {}).some(
+    (f) =>
+      f.type === "Conv" &&
+      baseName(String((f.parameters as { filename?: string }).filename ?? "")).toLowerCase() === name.toLowerCase(),
+  );
+  const ok = await askConfirm({
+    title: `Eliminare "${name}"?`,
+    body: used
+      ? "Attenzione: questo file è usato da un filtro della config di lavoro. Il file viene eliminato definitivamente (non c'è backup)."
+      : "Il file viene eliminato definitivamente (non c'è backup).",
+    confirmLabel: "Elimina",
+    danger: true,
+  });
+  if (ok) await runAction(() => configsApi.removeCoeff(name));
+}

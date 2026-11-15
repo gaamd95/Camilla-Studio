@@ -80,7 +80,12 @@ export async function refreshConfig() {
       camilla.getConfig(),
       camilla.getConfigFilePath(),
     ]);
-    useStudio.setState({ version, labels, configPath });
+    const override = useStudio.getState().labelOverride;
+    useStudio.setState({
+      version,
+      configPath,
+      labels: { capture: override.capture ?? labels.capture, playback: override.playback ?? labels.playback },
+    });
     // la config passa dall'editor: così non scavalca una modifica in corso
     // e un cambiamento fatto da fuori viene segnalato
     adoptRemoteConfig(config, false);

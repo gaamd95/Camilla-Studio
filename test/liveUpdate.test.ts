@@ -350,10 +350,9 @@ describe("con il client websocket vero", () => {
 
   it("i comandi fuori elenco restano bloccati", async () => {
     const { client, socket } = openClient();
-    for (const command of ["Reload", "Stop", "Exit"]) {
+    for (const command of ["Stop", "Exit"]) {
       await expect(client.request(command)).rejects.toBeInstanceOf(CamillaWriteBlockedError);
     }
-    await expect(client.request({ SetConfigFilePath: "C:/x.yml" })).rejects.toBeInstanceOf(CamillaWriteBlockedError);
     await expect(client.request({ SetConfig: "devices: {}" })).rejects.toBeInstanceOf(CamillaWriteBlockedError);
     expect(socket.sent).toEqual([]);
   });

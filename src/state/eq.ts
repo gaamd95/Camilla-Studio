@@ -101,6 +101,16 @@ export function adoptRemoteConfig(remote: CamillaConfig, own: boolean): void {
   }
 }
 
+/** Dopo "Carica in CamillaDSP": la config di lavoro riparte da quella appena caricata. */
+export function replaceWorkingConfig(config: CamillaConfig): void {
+  useStudio.setState({ config });
+  useEq.setState({ past: [], future: [], externalChange: false, error: null, labelDraft: { capture: null, playback: null } });
+}
+
+export function clearLabelDraft(): void {
+  useEq.setState({ labelDraft: { capture: null, playback: null } });
+}
+
 export function dismissExternalChange(): void {
   useEq.setState({ externalChange: false });
 }
@@ -281,7 +291,7 @@ export function setLabelDraft(side: LabelSide, labels: Array<string | null>): vo
   const cleaned = labels.map((l) => (l && l.trim() !== "" ? l.trim() : null));
   const empty = cleaned.every((l) => l === null);
   const config = currentConfig();
-  const original = config?.devices[side].labels ?? null;
+  const original = useStudio.getState().labels?.[side] ?? config?.devices[side].labels ?? null;
   const unchanged =
     (empty && (original === null || original.every((l) => l === null))) ||
     (original !== null && original.length === cleaned.length && original.every((l, i) => l === cleaned[i]));

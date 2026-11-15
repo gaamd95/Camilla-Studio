@@ -35,6 +35,11 @@ export interface StudioState {
   labels: ChannelLabels | null;
   config: CamillaConfig | null;
   configPath: string | null;
+  /**
+   * Etichette salvate su file ma non ancora in CamillaDSP (lo scrive solo un
+   * Reload): hanno la precedenza su quelle lette dal websocket.
+   */
+  labelOverride: { capture: Array<string | null> | null; playback: Array<string | null> | null };
 }
 
 const disconnected = {
@@ -56,6 +61,7 @@ export const useStudio = create<StudioState>(() => ({
   labels: null,
   config: null,
   configPath: null,
+  labelOverride: { capture: null, playback: null },
   ...disconnected,
 }));
 

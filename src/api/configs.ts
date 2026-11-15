@@ -1,0 +1,92 @@
+/** Client REST dei file di config, dei backup e dei coefficienti (/api/configs, /api/backups, /api/coeffs). */
+import type { CamillaConfig } from "../types/camilla.ts";
+
+export interface ConfigInfo {
+  name: string;
+  size: number;
+  mtime: number;
+  title: string | null;
+  description: string | null;
+  valid: boolean;
+  active: boolean;
+}
+
+export interface ConfigList {
+  config_dir: string;
+  statefile_config_path: string | null;
+  configs: ConfigInfo[];
+}
+
+export interface ConfigFile {
+  name: string;
+  yaml: string;
+  config: CamillaConfig | null;
+  parse_error: string | null;
+}
+
+export interface BackupInfo {
+  file: string;
+  name: string;
+  at: number;
+  size: number;
+}
+
+export interface CoeffInfo {
+  name: string;
+  size: number;
+  mtime: number;
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function call<T>(method: string, url: string, body?: unknown, raw?: BodyInit): Promise<T> {
+  const response = await fetch(url, {
+    method,
+    headers:
+      body !== undefined
+        ? { "content-type": "application/json" }
+        : raw !== undefined
+          ? { "content-type": "application/octet-stream" }
+          : undefined,
+    body: body !== undefined ? JSON.stringify(body) : raw,
+  });
+  let data: unknown = null;
+  try {
+    data = await response.json();
+  } catch {
+    // risposta senza JSON
+  }
+  if (!response.ok) {
+    const message = (data as { error?: string } | null)?.error;
+    throw new ApiError(message ?? `Richiesta non riuscita (${response.status})`, response.status);
+  }
+  return data as T;
+}
+
+const enc = encodeURIComponent;
+
+export const configsApi = {
+  list: (active?: string | null) =>
+    call<ConfigList>("GET", active ? `/api/configs?active=${enc(active)}` : "/api/configs"),
+  get: (name: string) => call<ConfigFile>("GET", `/api/configs/${enc(name)}`),
+  save: (name: string, config: CamillaConfig, overwrite: boolean) =>
+    call<ConfigInfo>("PUT", `/api/configs/${enc(name)}`, { config, overwrite }),
+  duplicate: (name: string, to: string) => call<ConfigInfo>("POST", `/api/configs/${enc(name)}/duplicate`, { to }),
+  rename: (name: string, to: string, active?: string | null) =>
+    call<ConfigInfo>("POST", `/api/configs/${enc(name)}/rename`, { to, active: active ?? undefined }),
+  remove: (name: string, active?: string | null) =>
+    call<{ ok: boolean }>("DELETE", active ? `/api/configs/${enc(name)}?active=${enc(active)}` : `/api/configs/${enc(name)}`),
+  downloadUrl: (name: string) => `/api/configs/${enc(name)}/download`,
+  backups: () => call<{ backups: BackupInfo[] }>("GET", "/api/backups"),
+  restore: (file: string) => call<ConfigInfo>("POST", `/api/backups/${enc(file)}/restore`, {}),
+  coeffs: () => call<{ coeff_dir: string; files: CoeffInfo[] }>("GET", "/api/coeffs"),
+  uploadCoeff: (file: File, overwrite: boolean) =>
+    call<CoeffInfo>("POST", `/api/coeffs?name=${enc(file.name)}${overwrite ? "&overwrite=1" : ""}`, undefined, file),
+  removeCoeff: (name: string) => call<{ ok: boolean }>("DELETE", `/api/coeffs/${enc(name)}`),
+};

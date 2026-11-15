@@ -11,7 +11,7 @@ import { useStudio } from "../state/store.ts";
 export function LabelEditor({ side }: { side: LabelSide }) {
   const [open, setOpen] = useState(false);
   const count = useStudio((s) => s.config?.devices[side].channels ?? 0);
-  const saved = useStudio((s) => s.config?.devices[side].labels ?? null);
+  const saved = useStudio((s) => s.labels?.[side] ?? s.config?.devices[side].labels ?? null);
   const draft = useEq((s) => s.labelDraft[side]);
   const prefix = side === "capture" ? "In" : "Out";
   const labels = Array.from({ length: count }, (_, i) => (draft ?? saved)?.[i] ?? null);
