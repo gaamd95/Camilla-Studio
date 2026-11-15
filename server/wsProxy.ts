@@ -1,3 +1,4 @@
+import os from "node:os";
 import type { FastifyInstance } from "fastify";
 import WebSocket from "ws";
 import type { RawData } from "ws";
@@ -81,13 +82,62 @@ export function isSameOrigin(origin: string | undefined, host: string | undefine
   }
 }
 
-export function registerWsProxy(app: FastifyInstance, upstreamUrl: string): void {
+export interface HostSource {
+  hostname: () => string;
+  interfaces: () => ReturnType<typeof os.networkInterfaces>;
+}
+
+const OS_SOURCE: HostSource = { hostname: () => os.hostname(), interfaces: () => os.networkInterfaces() };
+
+const bracket = (host: string) => (host.includes(":") && !host.startsWith("[") ? `[${host}]` : host);
+
+/**
+ * Difesa dal DNS rebinding: l'header Host deve essere uno dei nomi con cui Studio è davvero
+ * raggiungibile (localhost, loopback, indirizzo di bind e, se in ascolto su tutte le interfacce,
+ * nome del PC e indirizzi IPv4 della LAN), sempre con la porta configurata.
+ */
+export function allowedHosts(
+  settings: { bind_address: string; port: number },
+  source: HostSource = OS_SOURCE,
+): Set<string> {
+  const names = new Set(["localhost", "127.0.0.1", "[::1]"]);
+  const bind = settings.bind_address.trim().toLowerCase();
+  if (bind === "0.0.0.0" || bind === "::" || bind === "[::]") {
+    names.add(source.hostname().toLowerCase());
+    for (const list of Object.values(source.interfaces())) {
+      for (const info of list ?? []) {
+        if (info.family === "IPv4") names.add(info.address);
+      }
+    }
+  } else {
+    names.add(bracket(bind));
+  }
+  return new Set([...names].map((n) => `${n}:${settings.port}`));
+}
+
+export function isAllowedHost(host: string | undefined, allowed: Set<string>): boolean {
+  return host !== undefined && allowed.has(host.toLowerCase());
+}
+
+/** true se l'indirizzo di bind espone Studio oltre il PC locale (non c'è autenticazione). */
+export function isLanExposed(bindAddress: string): boolean {
+  const bind = bindAddress.trim().toLowerCase();
+  return !(bind === "127.0.0.1" || bind === "localhost" || bind === "::1" || bind === "[::1]");
+}
+
+export function registerWsProxy(
+  app: FastifyInstance,
+  upstreamUrl: string,
+  hostAllowed: (host: string | undefined) => boolean = () => true,
+): void {
   app.get(
     "/ws",
     {
       websocket: true,
       preValidation: async (request, reply) => {
-        if (!isSameOrigin(request.headers.origin, request.headers.host)) {
+        if (!hostAllowed(request.headers.host)) {
+          await reply.code(403).send({ error: "host non consentito" });
+        } else if (!isSameOrigin(request.headers.origin, request.headers.host)) {
           await reply.code(403).send({ error: "origin non consentita" });
         }
       },

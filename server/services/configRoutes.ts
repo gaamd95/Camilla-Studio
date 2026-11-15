@@ -17,6 +17,7 @@ export function registerConfigFiles(app: FastifyInstance, loaded: LoadedSettings
     coeffDir: s.coeff_dir,
     statefilePath: s.statefile_path,
     backupDir: path.join(rootDir, "data", "backups"),
+    layoutDir: path.join(rootDir, "data", "layout"),
   });
 
   const sameOriginOnly = async (request: FastifyRequest, reply: FastifyReply) => {

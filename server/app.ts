@@ -10,7 +10,8 @@ import type { LoadedSettings } from "./settings.ts";
 import { registerConfigFiles } from "./services/configRoutes.ts";
 import { registerLayout } from "./services/layoutRoutes.ts";
 import { registerSystem } from "./services/system.ts";
-import { registerWsProxy } from "./wsProxy.ts";
+import { allowedHosts, isAllowedHost, registerWsProxy } from "./wsProxy.ts";
+import type { HostSource } from "./wsProxy.ts";
 
 export interface AppOptions {
   loaded: LoadedSettings;
@@ -19,6 +20,10 @@ export interface AppOptions {
   logger?: boolean;
   /** Chiude il processo di Studio: usato da "Spegni Studio" (vista Sistema). */
   requestExit?: () => void;
+  /** Solo per i test: nome del PC e interfacce di rete usati per la lista dei Host consentiti. */
+  hostSource?: HostSource;
+  /** Solo per i test: porta attesa nell'header Host (default: `port` di studio.yml). */
+  hostPort?: () => number;
 }
 
 function readVersion(rootDir: string): string {
@@ -39,8 +44,28 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const version = readVersion(rootDir);
   const startedAt = Date.now();
 
+  // Anti DNS-rebinding: tutte le /api (e /ws, in registerWsProxy) rispondono solo ai Host noti (anche le GET, che
+  // altrimenti permetterebbero a un sito esterno di leggere config e file del PC).
+  const hostsByPort = new Map<number, Set<string>>();
+  const hostsFor = () => {
+    const port = options.hostPort?.() ?? loaded.settings.port;
+    let set = hostsByPort.get(port);
+    if (!set) {
+      set = allowedHosts({ ...loaded.settings, port }, options.hostSource);
+      hostsByPort.set(port, set);
+    }
+    return set;
+  };
+  app.addHook("onRequest", async (request, reply) => {
+    const url = request.raw.url ?? "/";
+    const guarded = url === "/api" || url.startsWith("/api/");
+    if (guarded && !isAllowedHost(request.headers.host, hostsFor())) {
+      await reply.code(403).send({ error: "host non consentito" });
+    }
+  });
+
   await app.register(fastifyWebsocket, { options: { maxPayload: 16 * 1024 * 1024 } });
-  registerWsProxy(app, camillaUrl(loaded.settings));
+  registerWsProxy(app, camillaUrl(loaded.settings), (host) => isAllowedHost(host, hostsFor()));
 
   app.get("/api/health", async () => ({
     status: "ok",

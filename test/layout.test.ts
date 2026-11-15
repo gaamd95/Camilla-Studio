@@ -20,6 +20,8 @@ beforeEach(async () => {
     statefile_path: path.join(root, "statefile.yml"),
   };
   app = await buildApp({ loaded: { settings, source: "defaults", file: null }, rootDir: root, logger: false });
+  const rawInject = app.inject.bind(app) as (o: any) => any;
+  (app as any).inject = (o: any) => rawInject({ ...(typeof o === "string" ? { url: o } : o), headers: { host: "127.0.0.1:5010", ...(o?.headers ?? {}) } });
   await app.ready();
 });
 afterEach(async () => {

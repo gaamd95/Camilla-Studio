@@ -43,6 +43,7 @@ const service = (now?: () => number) =>
     coeffDir,
     statefilePath: statefile,
     backupDir: path.join(root, "data", "backups"),
+    layoutDir: path.join(root, "data", "layout"),
     now,
   });
 
@@ -170,7 +171,36 @@ describe("backup", () => {
   });
 });
 
+describe("layout della Pipeline", () => {
+  it("rinomina, duplica ed elimina seguono la config", () => {
+    const files = service();
+    const layout = (n: string) => path.join(root, "data", "layout", `${n}.json`);
+    mkdirSync(path.join(root, "data", "layout"), { recursive: true });
+    files.saveConfig("a.yml", { devices: {} }, false);
+    writeFileSync(layout("a.yml"), '{"nodes":{}}');
+    files.duplicateConfig("a.yml", "c.yml");
+    expect(existsSync(layout("c.yml"))).toBe(true);
+    files.renameConfig("a.yml", "b.yml");
+    expect(existsSync(layout("a.yml"))).toBe(false);
+    expect(readFileSync(layout("b.yml"), "utf8")).toBe('{"nodes":{}}');
+    files.deleteConfig("b.yml");
+    expect(existsSync(layout("b.yml"))).toBe(false);
+    expect(existsSync(layout("c.yml"))).toBe(true);
+  });
+});
+
 describe("config attiva", () => {
+  it("un file con lo stesso nome ma in un'altra cartella non è la config attiva", () => {
+    const files = service();
+    files.saveConfig("a.yml", { devices: {} }, false);
+    const elsewhere = path.join(root, "altrove", "a.yml");
+    writeFileSync(statefile, `config_path: ${elsewhere}
+`);
+    expect(files.listConfigs()[0].active).toBe(false);
+    expect(files.listConfigs(elsewhere)[0].active).toBe(false);
+    files.deleteConfig("a.yml");
+  });
+
   it("si riconosce dallo statefile o dal percorso del client; non si elimina né rinomina", () => {
     const files = service();
     files.saveConfig("a.yml", { devices: {} }, false);
@@ -195,6 +225,8 @@ describe("rotte REST", () => {
   beforeEach(async () => {
     const settings = { ...DEFAULT_SETTINGS, config_dir: configDir, coeff_dir: coeffDir, statefile_path: statefile };
     app = await buildApp({ loaded: { settings, source: "defaults", file: null }, rootDir: root, logger: false });
+  const rawInject = app.inject.bind(app) as (o: any) => any;
+  (app as any).inject = (o: any) => rawInject({ ...(typeof o === "string" ? { url: o } : o), headers: { host: "127.0.0.1:5010", ...(o?.headers ?? {}) } });
     await app.ready();
   });
   afterEach(() => app.close());

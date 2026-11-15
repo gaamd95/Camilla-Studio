@@ -392,6 +392,7 @@ describe("/api/system", () => {
       },
       rootDir,
       logger: false,
+      hostPort: () => 80,
     });
     await app.ready();
     const body = (await app.inject({ url: "/api/system" })).json();

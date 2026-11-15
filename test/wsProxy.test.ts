@@ -7,7 +7,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket, { WebSocketServer } from "ws";
 import { buildApp } from "../server/app.ts";
 import { DEFAULT_SETTINGS } from "../server/settings.ts";
-import { CLOSE_UPSTREAM_CLOSED, CLOSE_UPSTREAM_UNAVAILABLE, isSameOrigin } from "../server/wsProxy.ts";
+import {
+  CLOSE_UPSTREAM_CLOSED,
+  CLOSE_UPSTREAM_UNAVAILABLE,
+  allowedHosts,
+  isAllowedHost,
+  isLanExposed,
+  isSameOrigin,
+} from "../server/wsProxy.ts";
 
 /** Finto CamillaDSP: risponde a GetVersion e ripete tutto il resto. */
 function startFakeCamilla(): Promise<WebSocketServer> {
@@ -56,6 +63,7 @@ async function startApp(camillaPort: number) {
     },
     rootDir,
     logger: false,
+    hostPort: () => port(app.server),
   });
   await app.listen({ host: "127.0.0.1", port: 0 });
   url = `ws://127.0.0.1:${port(app.server)}/ws`;
@@ -140,15 +148,57 @@ describe("isSameOrigin", () => {
 
 describe("API REST", () => {
   it("/api/health e /api/settings rispondono", async () => {
-    const health = await app.inject({ method: "GET", url: "/api/health" });
+    const headers = { host: `127.0.0.1:${port(app.server)}` };
+    const health = await app.inject({ method: "GET", url: "/api/health", headers });
     expect(health.statusCode).toBe(200);
     expect(health.json()).toMatchObject({ status: "ok", name: "camilla-studio" });
 
-    const settings = await app.inject({ method: "GET", url: "/api/settings" });
+    const settings = await app.inject({ method: "GET", url: "/api/settings", headers });
     expect(settings.json()).toMatchObject({ camilla_host: "127.0.0.1", source: "defaults" });
     expect(settings.json()).not.toHaveProperty("config_dir");
 
-    const missing = await app.inject({ method: "GET", url: "/api/nope" });
+    const missing = await app.inject({ method: "GET", url: "/api/nope", headers });
     expect(missing.statusCode).toBe(404);
+  });
+});
+
+describe("Host allow-list (DNS rebinding)", () => {
+  const fakeOs = {
+    hostname: () => "STUDIO-PC",
+    interfaces: () =>
+      ({
+        eth0: [
+          { address: "192.168.1.20", family: "IPv4", internal: false },
+          { address: "fe80::1", family: "IPv6", internal: false },
+        ],
+      }) as never,
+  };
+
+  it("allowedHosts: loopback sempre; con bind 0.0.0.0 anche nome PC e IPv4 LAN; altrimenti il bind", () => {
+    expect(allowedHosts({ bind_address: "127.0.0.1", port: 5010 }, fakeOs)).toEqual(
+      new Set(["localhost:5010", "127.0.0.1:5010", "[::1]:5010"]),
+    );
+    const all = allowedHosts({ bind_address: "0.0.0.0", port: 5010 }, fakeOs);
+    expect(all.has("studio-pc:5010")).toBe(true);
+    expect(all.has("192.168.1.20:5010")).toBe(true);
+    expect(all.has("fe80::1:5010")).toBe(false);
+    expect(allowedHosts({ bind_address: "192.168.1.9", port: 80 }, fakeOs).has("192.168.1.9:80")).toBe(true);
+    expect(isAllowedHost("LOCALHOST:5010", all)).toBe(true);
+    expect(isAllowedHost("evil.example:5010", all)).toBe(false);
+    expect(isAllowedHost("localhost", all)).toBe(false);
+    expect(isAllowedHost(undefined, all)).toBe(false);
+    expect(isLanExposed("0.0.0.0")).toBe(true);
+    expect(isLanExposed("127.0.0.1")).toBe(false);
+  });
+
+  it("rifiuta con 403 /api (anche GET) e /ws con un Host sconosciuto", async () => {
+    const good = { host: `localhost:${port(app.server)}` };
+    const evil = { host: `evil.example:${port(app.server)}` };
+    expect((await app.inject({ url: "/api/health", headers: good })).statusCode).toBe(200);
+    for (const url of ["/api/health", "/api/configs", "/api/configs/x.yml/download", "/api/fir?filename=a.wav"]) {
+      expect((await app.inject({ url, headers: evil })).statusCode).toBe(403);
+    }
+    expect((await app.inject({ method: "POST", url: "/api/system/shutdown", headers: evil, payload: {} })).statusCode).toBe(403);
+    await expect(open(url, { headers: evil })).rejects.toThrow(/403/);
   });
 });

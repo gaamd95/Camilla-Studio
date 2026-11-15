@@ -184,6 +184,8 @@ export interface ConfigFilesOptions {
   coeffDir: string;
   statefilePath: string;
   backupDir: string;
+  /** Cartella dei layout della Pipeline (data/layout): seguono rinomina, copia ed eliminazione della config. */
+  layoutDir?: string;
   now?: () => number;
 }
 
@@ -304,6 +306,9 @@ export class ConfigFiles {
     if (!existsSync(from)) throw new FileError("config non trovata", 404);
     if (existsSync(dest)) throw new FileError("esiste già un file con questo nome", 409);
     copyFileSync(from, dest);
+    const layoutFrom = this.layoutFile(name);
+    const layoutTo = this.layoutFile(target);
+    if (layoutFrom && layoutTo && existsSync(layoutFrom)) copyFileSync(layoutFrom, layoutTo);
     return this.info(target);
   }
 
@@ -317,6 +322,9 @@ export class ConfigFiles {
     if (existsSync(dest)) throw new FileError("esiste già un file con questo nome", 409);
     this.backup(clean);
     renameSync(from, dest);
+    const layoutFrom = this.layoutFile(clean);
+    const layoutTo = this.layoutFile(target);
+    if (layoutFrom && layoutTo && existsSync(layoutFrom)) renameSync(layoutFrom, layoutTo);
     return this.info(target);
   }
 
@@ -327,6 +335,13 @@ export class ConfigFiles {
     if (this.isActive(clean, extraActive)) throw new FileError("la config attiva non si può eliminare", 409);
     this.backup(clean);
     rmSync(full);
+    const layout = this.layoutFile(clean);
+    if (layout) rmSync(layout, { force: true });
+  }
+
+  /** Percorso del layout di una config (stesso nome pulito usato da /api/layout). */
+  private layoutFile(name: string): string | null {
+    return this.o.layoutDir ? path.join(this.o.layoutDir, `${sanitizeConfigName(name)}.json`) : null;
   }
 
   private info(name: string): ConfigInfo {
