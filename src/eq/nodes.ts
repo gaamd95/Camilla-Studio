@@ -141,7 +141,7 @@ export function adjustWidth(node: EqNode, parameters: FilterParameters, steps: n
     case "slope":
       return withWidth(parameters, kind, node.width + steps * (fine ? 0.1 : 0.5));
     case "order":
-      return withWidth(parameters, kind, node.width + Math.sign(steps) * 2);
+      return withWidth(parameters, kind, node.width + Math.round(steps) * 2);
   }
 }
 

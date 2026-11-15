@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEqInteraction } from "../components/eqInteraction.ts";
+import { NumberField } from "../components/NumberField.tsx";
+import { LabelEditor } from "../components/LabelEditor.tsx";
+import { addStudioNode, removeFilter, setFilterKind, setNodeBypass } from "../eq/edit.ts";
+import { NODE_TYPES, ORDERS, convertNode, freqMax, newPeaking, widthLabel, withFreqGain, withWidth, GAIN_LIMIT_DB, FREQ_MIN_HZ } from "../eq/nodes.ts";
+import type { FilterParameters } from "../eq/nodes.ts";
 import { EqGraph } from "../components/EqGraph.tsx";
 import { chainHasFir, computeChannelChain, gainFactor, outputChannelCount } from "../eq/chain.ts";
 import type { ChainItem } from "../eq/chain.ts";
@@ -6,10 +12,10 @@ import { linToDb } from "../eq/freq.ts";
 import { formatFreq, formatWidth, subtypeLabel } from "../eq/nodes.ts";
 import { DB_RANGES, buildNodeViews } from "../eq/plot.ts";
 import type { NodeView } from "../eq/plot.ts";
-import { ensureFirCurves, useEq } from "../state/eq.ts";
+import { applyStructural, clearError, commitParameters, dismissExternalChange, ensureFirCurves, redo, undo, useEq } from "../state/eq.ts";
 import { useChannelLabels } from "../state/labels.ts";
 import { useStudio } from "../state/store.ts";
-import type { DelayParameters, GainParameters } from "../types/camilla.ts";
+import type { CamillaConfig, DelayParameters, GainParameters } from "../types/camilla.ts";
 
 const PROBE = [1000];
 
@@ -94,6 +100,161 @@ function NodeTable({ views, labels }: { views: NodeView[]; labels: string[] }) {
   );
 }
 
+
+function paramsOf(config: CamillaConfig, name: string): FilterParameters | null {
+  const f = config.filters?.[name];
+  return f ? (f.parameters as unknown as FilterParameters) : null;
+}
+
+function changeType(config: CamillaConfig, view: NodeView, typeId: string): void {
+  const choice = NODE_TYPES.find((t) => t.id === typeId);
+  if (!choice) return;
+  const next = convertNode(view.node, choice);
+  if (next.type === view.node.filterType) commitParameters(view.node.name, next.parameters);
+  else applyStructural(setFilterKind(config, view.node.name, next.type, next.parameters));
+}
+
+function toggleBypass(config: CamillaConfig, view: NodeView): void {
+  const next = setNodeBypass(config, view.node.name, !view.bypassed);
+  if (next) applyStructural(next);
+}
+
+function NodePanel({ view, config, params }: { view: NodeView; config: CamillaConfig; params: FilterParameters }) {
+  const { node } = view;
+  const name = node.name;
+  const samplerate = config.devices.samplerate;
+  const typeId = NODE_TYPES.find((t) => t.subtype === node.subtype)?.id ?? "";
+  const widthKind = node.widthKind;
+  return (
+    <div className="eq-node-panel">
+      <span className="eq-dot" style={{ background: view.color }}>
+        {view.index + 1}
+      </span>
+      <b className="eq-node-name">{name}</b>
+      <label className="eq-field">
+        <span>Tipo</span>
+        <select className="select" value={typeId} onChange={(e) => changeType(config, view, e.currentTarget.value)}>
+          {typeId === "" && <option value="">{subtypeLabel(node.subtype)}</option>}
+          {NODE_TYPES.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <NumberField
+        label="Frequenza"
+        unit="Hz"
+        value={node.freq}
+        min={FREQ_MIN_HZ}
+        max={freqMax(samplerate)}
+        step={1}
+        onCommit={(v) => commitParameters(name, withFreqGain(params, v, node.gain, samplerate))}
+      />
+      {node.gain !== null && (
+        <NumberField
+          label="Guadagno"
+          unit="dB"
+          value={node.gain}
+          min={-GAIN_LIMIT_DB}
+          max={GAIN_LIMIT_DB}
+          step={0.1}
+          onCommit={(v) => commitParameters(name, withFreqGain(params, node.freq, v, samplerate))}
+        />
+      )}
+      {widthKind === "order" && node.width !== null && (
+        <label className="eq-field">
+          <span>Pendenza</span>
+          <select
+            className="select"
+            value={node.width}
+            onChange={(e) => commitParameters(name, withWidth(params, "order", Number(e.currentTarget.value)))}
+          >
+            {ORDERS.map((o) => (
+              <option key={o} value={o}>
+                {o * 6} dB/ott
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {widthKind !== null && widthKind !== "order" && node.width !== null && (
+        <NumberField
+          label={widthLabel(widthKind)}
+          value={node.width}
+          step={widthKind === "slope" ? 0.5 : 0.01}
+          onCommit={(v) => commitParameters(name, withWidth(params, widthKind, v))}
+        />
+      )}
+      <div className="eq-node-actions">
+        {view.bypass !== "unsupported" && (
+          <button type="button" className="ghost-button" aria-pressed={view.bypassed} onClick={() => toggleBypass(config, view)}>
+            {view.bypassed ? "Riattiva" : "Bypass"}
+          </button>
+        )}
+        {view.studio && (
+          <button type="button" className="ghost-button danger" onClick={() => applyStructural(removeFilter(config, name))}>
+            Elimina
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+interface MenuState {
+  name: string;
+  x: number;
+  y: number;
+}
+
+function NodeMenu({ menu, view, config, onClose }: { menu: MenuState; view: NodeView | undefined; config: CamillaConfig; onClose: () => void }) {
+  useEffect(() => {
+    const close = () => onClose();
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("keydown", close);
+    window.addEventListener("blur", close);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("keydown", close);
+      window.removeEventListener("blur", close);
+    };
+  }, [onClose]);
+  if (!view) return null;
+  const { node } = view;
+  const run = (fn: () => void) => () => {
+    fn();
+    onClose();
+  };
+  return (
+    <div className="eq-menu" style={{ left: menu.x, top: menu.y }} onPointerDown={(e) => e.stopPropagation()} role="menu">
+      <div className="eq-menu-title">{node.name}</div>
+      {NODE_TYPES.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          role="menuitemradio"
+          aria-checked={t.subtype === node.subtype}
+          onClick={run(() => changeType(config, view, t.id))}
+        >
+          {t.label}
+        </button>
+      ))}
+      <hr />
+      {view.bypass !== "unsupported" && (
+        <button type="button" role="menuitem" onClick={run(() => toggleBypass(config, view))}>
+          {view.bypassed ? "Riattiva" : "Bypass"}
+        </button>
+      )}
+      {view.studio && (
+        <button type="button" role="menuitem" className="danger" onClick={run(() => applyStructural(removeFilter(config, node.name)))}>
+          Elimina
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function EqView() {
   const connection = useStudio((s) => s.connection);
   const config = useStudio((s) => s.config);
@@ -120,6 +281,56 @@ export function EqView() {
     [config, shownChannel, fir],
   );
   const views = useMemo(() => (config && chain ? buildNodeViews(config, chain) : []), [config, chain]);
+  const past = useEq((s) => s.past.length);
+  const future = useEq((s) => s.future.length);
+  const externalChange = useEq((s) => s.externalChange);
+  const error = useEq((s) => s.error);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [menu, setMenu] = useState<MenuState | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+
+  const attach = useEqInteraction({
+    onSelect: setSelected,
+    onAdd: (freq, gain) => {
+      const cfg = useStudio.getState().config;
+      if (!cfg) return;
+      const { config: next, name } = addStudioNode(cfg, [shownChannel], newPeaking(freq, gain, cfg.devices.samplerate));
+      applyStructural(next);
+      setSelected(name);
+    },
+    onMenu: (name, x, y) => {
+      setSelected(name);
+      setMenu({ name, x, y });
+    },
+  });
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA")) return;
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      if (mod && key === "z") {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+      } else if (mod && key === "y") {
+        e.preventDefault();
+        redo();
+      } else if ((e.key === "Delete" || e.key === "Backspace") && selected) {
+        const cfg = useStudio.getState().config;
+        const v = views.find((x) => x.node.name === selected);
+        if (cfg && v?.studio) {
+          applyStructural(removeFilter(cfg, selected));
+          setSelected(null);
+        }
+      } else if (e.key === "Escape") {
+        setSelected(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected, views]);
 
   if (!config || !chain) {
     return (
@@ -132,6 +343,8 @@ export function EqView() {
     );
   }
 
+  const selectedView = views.find((v) => v.node.name === selected);
+  const selectedParams = selected ? paramsOf(config, selected) : null;
   const hasFir = chainHasFir(chain);
   const firLoading = chain.items.some(
     (item) => item.kind === "fir" && !item.response && item.note === "curva del FIR in caricamento",
@@ -156,6 +369,12 @@ export function EqView() {
             ))}
           </div>
           <div className="eq-toolbar-spacer" />
+          <button type="button" className="ghost-button" disabled={past === 0} onClick={undo} title="Annulla (Ctrl+Z)">
+            ↶ Annulla
+          </button>
+          <button type="button" className="ghost-button" disabled={future === 0} onClick={redo} title="Ripristina (Ctrl+Y)">
+            ↷
+          </button>
           <label className="toggle">
             <input type="checkbox" checked={showSingles} onChange={(e) => setShowSingles(e.currentTarget.checked)} />
             Curve singole
@@ -193,6 +412,23 @@ export function EqView() {
           </select>
         </header>
 
+        {externalChange && (
+          <div className="eq-banner">
+            La configurazione è stata cambiata da un altro programma: il grafico mostra quella nuova.
+            <button type="button" className="ghost-button" onClick={dismissExternalChange}>
+              OK
+            </button>
+          </div>
+        )}
+        {error && (
+          <div className="eq-banner" data-kind="error">
+            {error}
+            <button type="button" className="ghost-button" onClick={clearError}>
+              Chiudi
+            </button>
+          </div>
+        )}
+
         <EqGraph
           channel={shownChannel}
           range={range}
@@ -200,7 +436,8 @@ export function EqView() {
           showSingles={showSingles}
           showPhase={showPhase}
           showDelay={showDelay}
-          selected={null}
+          selected={selected}
+          attach={attach}
         />
 
         <div className="eq-legend">
@@ -223,6 +460,18 @@ export function EqView() {
           </span>
         </div>
 
+        {selectedView && selectedParams ? (
+          <NodePanel view={selectedView} config={config} params={selectedParams} />
+        ) : (
+          <p className="panel-note eq-hint">
+            Trascina un nodo per frequenza e guadagno · rotella (o Alt+trascina) per Q / pendenza · Shift per la
+            regolazione fine · doppio clic su un punto vuoto per aggiungere una campana · tasto destro sul nodo per il menu.
+          </p>
+        )}
+        {menu && (
+          <NodeMenu menu={menu} view={views.find((v) => v.node.name === menu.name)} config={config} onClose={closeMenu} />
+        )}
+
         <ChainStrip items={chain.items} views={views} />
 
         {chain.warnings.length > 0 && (
@@ -238,6 +487,7 @@ export function EqView() {
         <header className="panel-head">
           <h2>Filtri</h2>
           <span className="panel-sub">{labels[shownChannel]}</span>
+          <LabelEditor side="playback" />
         </header>
         <NodeTable views={views} labels={labels} />
       </section>

@@ -101,12 +101,13 @@ export const DB_RANGES: readonly DbRange[] = [
 // Nodi
 // ---------------------------------------------------------------------------
 
+/** L'arancio dell'accento resta alla curva "totale con i FIR": i nodi usano altri colori. */
 export const NODE_COLORS = [
-  "#f5a524",
   "#4cc9f0",
+  "#a3e635",
   "#b388ff",
-  "#2bd67b",
   "#ff6b9d",
+  "#2bd67b",
   "#ffd166",
   "#64dfdf",
   "#ff8a5b",
