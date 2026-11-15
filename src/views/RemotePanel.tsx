@@ -144,9 +144,17 @@ export function RemotePanel() {
         )}
       </div>
 
-      {remote.mode !== "local" && (
+      {
         <>
-          <h3 className="sys-subhead">Indirizzi da aprire da telefono o tablet</h3>
+          <h3 className="sys-subhead">
+            {remote.mode === "local" ? "Indirizzi di questo PC in rete" : "Indirizzi da aprire da telefono o tablet"}
+          </h3>
+          {remote.mode === "local" && (
+            <p className="panel-note">
+              Ora l'accesso è limitato a questo PC: questi indirizzi funzioneranno da telefono o tablet dopo aver scelto
+              «Tutti i dispositivi della rete» o «Solo indirizzi IP consentiti» e premuto Applica.
+            </p>
+          )}
           {remote.lan_urls.length > 0 ? (
             <ul className="remote-list">
               {remote.lan_urls.map((u) => (
@@ -165,7 +173,7 @@ export function RemotePanel() {
             «Privata» e conferma. Studio non modifica il firewall da solo.
           </p>
         </>
-      )}
+      }
     </section>
   );
 }
