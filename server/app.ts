@@ -4,6 +4,7 @@ import fastifyStatic from "@fastify/static";
 import fastifyWebsocket from "@fastify/websocket";
 import Fastify from "fastify";
 import type { FastifyInstance } from "fastify";
+import { registerFirRoute } from "./firRoute.ts";
 import { camillaUrl, publicSettings } from "./settings.ts";
 import type { LoadedSettings } from "./settings.ts";
 import { registerWsProxy } from "./wsProxy.ts";
@@ -42,6 +43,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   }));
 
   app.get("/api/settings", async () => publicSettings(loaded));
+  registerFirRoute(app, loaded.settings);
 
   const distDir = path.join(rootDir, "dist");
   const hasBuild = existsSync(path.join(distDir, "index.html"));
