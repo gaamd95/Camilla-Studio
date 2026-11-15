@@ -3,6 +3,7 @@ import { ConnectionBadge } from "./components/ConnectionBadge.tsx";
 import { Icon } from "./components/Icon.tsx";
 import type { IconName } from "./components/Icon.tsx";
 import { StatusBar } from "./components/StatusBar.tsx";
+import { EqView } from "./views/EqView.tsx";
 import { MetersView } from "./views/MetersView.tsx";
 import { PlaceholderView } from "./views/PlaceholderView.tsx";
 
@@ -18,15 +19,7 @@ interface ViewDef {
 
 const VIEWS: ViewDef[] = [
   { id: "meters", label: "Meter e volume", icon: "meters" },
-  {
-    id: "eq",
-    label: "EQ",
-    icon: "eq",
-    soon: {
-      milestone: "M2 – M3",
-      text: "EQ parametrico con nodi trascinabili sul grafico di risposta: frequenza, guadagno e Q direttamente con il mouse o le dita, con la curva dei FIR sullo sfondo.",
-    },
-  },
+  { id: "eq", label: "EQ", icon: "eq" },
   {
     id: "mixer",
     label: "Mixer",
@@ -112,6 +105,8 @@ export function App() {
             milestone={view.soon.milestone}
             text={view.soon.text}
           />
+        ) : view.id === "eq" ? (
+          <EqView />
         ) : (
           <MetersView />
         )}
