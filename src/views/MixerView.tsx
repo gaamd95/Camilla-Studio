@@ -36,7 +36,7 @@ interface Sel {
 
 
 /** Valore leggibile: "−3,0 dB" con una cifra decimale e la virgola. */
-function readableDb(db: number): string {
+export function readableDb(db: number): string {
   if (!Number.isFinite(db)) return db > 0 ? "+∞" : "−∞";
   const r = Math.round(db * 10) / 10;
   const s = Math.abs(r).toFixed(1).replace(".", ",");
@@ -143,9 +143,9 @@ type ViewMode = "cavi" | "tabella";
 const MODE_KEY = "camilla-studio.mixer-view";
 function loadMode(): ViewMode {
   try {
-    return localStorage.getItem(MODE_KEY) === "tabella" ? "tabella" : "cavi";
+    return localStorage.getItem(MODE_KEY) === "cavi" ? "cavi" : "tabella";
   } catch {
-    return "cavi";
+    return "tabella";
   }
 }
 
