@@ -21,6 +21,7 @@ function initialLang(): Lang {
   } catch {
     /* ignorato */
   }
+  if (typeof document === "undefined") return "it"; // test e server: sempre italiano
   const nav = typeof navigator !== "undefined" ? navigator.language : "it";
   return nav.toLowerCase().startsWith("it") ? "it" : "en";
 }
