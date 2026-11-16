@@ -44,6 +44,7 @@ Useful options:
 - `-Unattended`: no questions (with `-Yes` it accepts the download); parameters:
   `-InstallDir -CamillaVersion -CaptureType -CaptureDevice -PlaybackType -PlaybackDevice
   -SampleRate -ChannelsIn -ChannelsOut -ChunkSize -Autostart -StartNow -InstallNode`
+- `-Lang it|en`: language of the messages (default: Windows language)
 - `-CamillaZip <file.zip>`: offline install; `-SkipDownload`: `camilladsp.exe` is already there
 - `-NoDeviceScan`: don't list devices (enter them by hand)
 

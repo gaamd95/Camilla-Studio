@@ -15,10 +15,14 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
+# Lingua: italiano se Windows e' in italiano, inglese negli altri casi.
+$script:IsIt = (Get-UICulture).Name -like 'it*'
+function T([string]$it, [string]$en) { if ($script:IsIt) { $it } else { $en } }
+
 $root = Split-Path -Parent $PSScriptRoot
 $launcher = Join-Path $root 'start-studio-hidden.vbs'
 if (-not (Test-Path -LiteralPath $launcher)) {
-  throw "Non trovo $launcher"
+  throw (T "Non trovo $launcher" "Cannot find $launcher")
 }
 
 $startup = [Environment]::GetFolderPath('Startup')
@@ -32,11 +36,11 @@ $shortcut = $shell.CreateShortcut($shortcutPath)
 $shortcut.TargetPath = Join-Path $env:SystemRoot 'System32\wscript.exe'
 $shortcut.Arguments = $arguments
 $shortcut.WorkingDirectory = $root
-$shortcut.Description = 'Avvia Camilla Studio senza finestre'
+$shortcut.Description = T 'Avvia Camilla Studio senza finestre' 'Starts Camilla Studio without windows'
 $shortcut.Save()
 
-Write-Host "Avvio automatico attivato:"
+Write-Host (T 'Avvio automatico attivato:' 'Autostart enabled:')
 Write-Host "  $shortcutPath"
 Write-Host "  -> wscript.exe $arguments"
-Write-Host "Camilla Studio partira' da solo al prossimo accesso a Windows."
+Write-Host (T "Camilla Studio partira' da solo al prossimo accesso a Windows." 'Camilla Studio will start by itself the next time you sign in to Windows.')
 if ($Host.Name -eq 'ConsoleHost' -and -not $env:WT_SESSION) { Start-Sleep -Seconds 3 }

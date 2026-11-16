@@ -40,11 +40,13 @@ url = "http://" & bindHost & ":" & port
 
 If Not Healthy() Then
   If shell.Run("cmd /c where node >nul 2>nul", HIDDEN, True) <> 0 Then
-    Fail "Node.js non trovato. Installalo da https://nodejs.org e riprova."
+    Fail T("Node.js non trovato. Installalo da https://nodejs.org e riprova.", "Node.js not found. Install it from https://nodejs.org and try again.")
   End If
   If Not fso.FolderExists(root & "\node_modules") Or Not fso.FileExists(root & "\dist\index.html") Then
-    Fail "Camilla Studio non e' ancora installato in questa cartella." & vbCrLf & _
-         "Avvia una volta start-studio.bat: scarica le dipendenze e compila l'interfaccia."
+    Fail T("Camilla Studio non e' ancora installato in questa cartella." & vbCrLf & _
+           "Avvia una volta start-studio.bat: scarica le dipendenze e compila l'interfaccia.", _
+           "Camilla Studio is not installed in this folder yet." & vbCrLf & _
+           "Run start-studio.bat once: it downloads the dependencies and builds the interface.")
   End If
 
   If Not fso.FolderExists(root & "\data") Then fso.CreateFolder root & "\data"
@@ -62,8 +64,10 @@ If Not Healthy() Then
     End If
   Next
   If Not started Then
-    Fail "Camilla Studio non e' partito entro " & WAIT_SECONDS & " secondi." & vbCrLf & _
-         "Guarda data\studio.log, oppure avvia start-studio.bat per leggere l'errore."
+    Fail T("Camilla Studio non e' partito entro " & WAIT_SECONDS & " secondi." & vbCrLf & _
+           "Guarda data\studio.log, oppure avvia start-studio.bat per leggere l'errore.", _
+           "Camilla Studio did not start within " & WAIT_SECONDS & " seconds." & vbCrLf & _
+           "Check data\studio.log, or run start-studio.bat to read the error.")
   End If
 End If
 
@@ -75,6 +79,13 @@ End If
 If openBrowser Then shell.Run url
 
 ' ---------------------------------------------------------------------------
+
+' Lingua: italiano se le impostazioni internazionali di Windows sono italiane (1040, 2064), inglese altrimenti.
+Function T(it, en)
+  Dim lcid
+  lcid = GetLocale()
+  If lcid = 1040 Or lcid = 2064 Then T = it Else T = en
+End Function
 
 ' "/quiet", "-quiet" e "--quiet" sono equivalenti.
 Function NormalizeOption(text)

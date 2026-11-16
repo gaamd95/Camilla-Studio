@@ -42,6 +42,7 @@ Opzioni utili:
 - `-Unattended`: nessuna domanda (con `-Yes` accetta il download); parametri:
   `-InstallDir -CamillaVersion -CaptureType -CaptureDevice -PlaybackType -PlaybackDevice
   -SampleRate -ChannelsIn -ChannelsOut -ChunkSize -Autostart -StartNow -InstallNode`
+- `-Lang it|en`: lingua dei messaggi (default: lingua di Windows)
 - `-CamillaZip <file.zip>`: installazione offline; `-SkipDownload`: `camilladsp.exe` è già presente
 - `-NoDeviceScan`: non elencare i dispositivi (inserimento a mano)
 

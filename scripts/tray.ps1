@@ -10,6 +10,10 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
+# Lingua: italiano se Windows e' in italiano, inglese negli altri casi.
+$script:IsIt = (Get-UICulture).Name -like 'it*'
+function T([string]$it, [string]$en) { if ($script:IsIt) { $it } else { $en } }
+
 # Una sola icona alla volta
 $mutex = New-Object System.Threading.Mutex($false, 'Local\CamillaStudioTray')
 if (-not $mutex.WaitOne(0)) { exit 0 }
@@ -58,18 +62,18 @@ $notify.Text = 'Camilla Studio'
 $notify.Visible = $true
 
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
-$itemOpen = $menu.Items.Add('Apri Camilla Studio')
+$itemOpen = $menu.Items.Add((T 'Apri Camilla Studio' 'Open Camilla Studio'))
 $itemOpen.Font = New-Object System.Drawing.Font($itemOpen.Font, [System.Drawing.FontStyle]::Bold)
 [void]$menu.Items.Add('-')
-$itemSync = New-Object System.Windows.Forms.ToolStripMenuItem 'Sincronizza volume di Windows'
+$itemSync = New-Object System.Windows.Forms.ToolStripMenuItem (T 'Sincronizza volume di Windows' 'Sync Windows volume')
 $itemSync.CheckOnClick = $false
 [void]$menu.Items.Add($itemSync)
-$itemUnmute = $menu.Items.Add('Togli mute (volume di Windows non letto)')
+$itemUnmute = $menu.Items.Add((T 'Togli mute (volume di Windows non letto)' 'Unmute (Windows volume not read)'))
 $itemUnmute.Visible = $false
-$itemRestart = $menu.Items.Add('Riavvia CamillaDSP')
+$itemRestart = $menu.Items.Add((T 'Riavvia CamillaDSP' 'Restart CamillaDSP'))
 [void]$menu.Items.Add('-')
-$itemQuit = $menu.Items.Add('Esci (lascia acceso CamillaDSP)')
-$itemQuitAll = $menu.Items.Add('Esci e ferma CamillaDSP')
+$itemQuit = $menu.Items.Add((T 'Esci (lascia acceso CamillaDSP)' 'Quit (leave CamillaDSP running)'))
+$itemQuitAll = $menu.Items.Add((T 'Esci e ferma CamillaDSP' 'Quit and stop CamillaDSP'))
 $notify.ContextMenuStrip = $menu
 
 $script:status = $null
@@ -82,7 +86,7 @@ function Update-Status {
   if ($null -eq $s) {
     $script:failures++
     $notify.Icon = $iconOff
-    $notify.Text = 'Camilla Studio - non raggiungibile'
+    $notify.Text = T 'Camilla Studio - non raggiungibile' 'Camilla Studio - unreachable'
     # Studio spento (dopo essere stato acceso): l'icona se ne va
     if ($script:everSeen -and $script:failures -ge 3) { Stop-Tray }
     # mai partito in 60 s: inutile restare
@@ -99,16 +103,16 @@ function Update-Status {
   $muted = $safety -eq 'muted-waiting' -or $safety -eq 'timeout'
   $notify.Icon = if ($running -and -not $muted) { $iconOk } else { $iconOff }
   $camText = switch ($cam.state) {
-    'managed' { 'CamillaDSP attivo' }
-    'attached' { 'CamillaDSP attivo (esterno)' }
-    'waiting' { 'CamillaDSP in avvio' }
-    default { 'CamillaDSP fermo' }
+    'managed' { T 'CamillaDSP attivo' 'CamillaDSP running' }
+    'attached' { T 'CamillaDSP attivo (esterno)' 'CamillaDSP running (external)' }
+    'waiting' { T 'CamillaDSP in avvio' 'CamillaDSP starting' }
+    default { T 'CamillaDSP fermo' 'CamillaDSP stopped' }
   }
-  $syncText = if ($vs.enabled) { 'sync volume ON' } else { 'sync volume OFF' }
+  $syncText = if ($vs.enabled) { T 'sync volume ON' 'volume sync ON' } else { T 'sync volume OFF' 'volume sync OFF' }
   $text = "Camilla Studio - $camText, $syncText"
-  if ($safety -eq 'timeout') { $text = 'Camilla Studio - IN MUTE: volume di Windows non letto' }
-  elseif ($safety -eq 'muted-waiting') { $text = 'Camilla Studio - in mute, attendo il volume di Windows' }
-  if ($s.studio.edit_locked) { $text = $text -replace '^Camilla Studio', 'Camilla Studio [BLOCCATO]' }
+  if ($safety -eq 'timeout') { $text = T 'Camilla Studio - IN MUTE: volume di Windows non letto' 'Camilla Studio - MUTED: Windows volume not read' }
+  elseif ($safety -eq 'muted-waiting') { $text = T 'Camilla Studio - in mute, attendo il volume di Windows' 'Camilla Studio - muted, waiting for Windows volume' }
+  if ($s.studio.edit_locked) { $text = $text -replace '^Camilla Studio', "Camilla Studio [$(T 'BLOCCATO' 'LOCKED')]" }
   $itemUnmute.Visible = ($safety -eq 'timeout')
   if ($text.Length -gt 63) { $text = $text.Substring(0, 63) }
   $notify.Text = $text
@@ -140,7 +144,7 @@ $itemSync.add_Click({
 })
 $itemUnmute.add_Click({
   $answer = [System.Windows.Forms.MessageBox]::Show(
-    "Togliere il mute? Il volume di Windows non e' stato letto: il suono potrebbe partire forte.",
+    (T "Togliere il mute? Il volume di Windows non e' stato letto: il suono potrebbe partire forte." 'Unmute? The Windows volume was not read: the sound may start loud.'),
     'Camilla Studio', 'YesNo', 'Warning')
   if ($answer -ne 'Yes') { return }
   [void](Invoke-Studio '/api/system/volume-sync/unmute' @{})
@@ -155,7 +159,7 @@ function Request-Shutdown([bool]$StopCamilla) {
   $answer = Invoke-Studio '/api/system/shutdown' @{ stop_camilladsp = $StopCamilla }
   if ($null -eq $answer) {
     $notify.BalloonTipTitle = 'Camilla Studio'
-    $notify.BalloonTipText = 'Spegnimento non riuscito: Studio non ha risposto.'
+    $notify.BalloonTipText = T 'Spegnimento non riuscito: Studio non ha risposto.' 'Shutdown failed: Studio did not respond.'
     $notify.BalloonTipIcon = 'Error'
     $notify.ShowBalloonTip(5000)
     return
@@ -165,7 +169,7 @@ function Request-Shutdown([bool]$StopCamilla) {
 $itemQuit.add_Click({ Request-Shutdown $false })
 $itemQuitAll.add_Click({
   $answer = [System.Windows.Forms.MessageBox]::Show(
-    "Fermare anche CamillaDSP? L'audio si interrompe.",
+    (T "Fermare anche CamillaDSP? L'audio si interrompe." 'Stop CamillaDSP too? Audio will be interrupted.'),
     'Camilla Studio', 'YesNo', 'Warning')
   if ($answer -ne 'Yes') { return }
   Request-Shutdown $true
