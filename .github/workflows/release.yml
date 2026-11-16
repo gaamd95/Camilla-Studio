@@ -1,0 +1,61 @@
+name: Release
+
+# Si avvia quando si pubblica un tag di versione, es.: git tag v0.7.0 && git push origin v0.7.0
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Il tag corrisponde alla versione di package.json
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          pkg="$(node -p "require('./package.json').version")"
+          if [ "$tag" != "$pkg" ]; then
+            echo "::error::Il tag è v$tag ma package.json dice $pkg"
+            exit 1
+          fi
+
+      - name: Controlli (typecheck, test, build)
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+
+      - name: Note della release dal CHANGELOG
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v head="## [$version]" '
+            index($0, head) == 1 { on = 1; next }
+            on && (index($0, "## [") == 1 || index($0, "[") == 1 && index($0, "]: ") > 0) { exit }
+            on { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "::error::Nessuna sezione [$version] in CHANGELOG.md"
+            exit 1
+          fi
+          cat release-notes.md
+
+      - name: Pubblica la release su GitHub
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Camilla Studio ${{ github.ref_name }}
+          body_path: release-notes.md
+          # Versioni con suffisso (es. v0.8.0-beta.1) segnate come "pre-release"
+          prerelease: ${{ contains(github.ref_name, '-') }}
