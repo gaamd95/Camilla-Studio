@@ -1,179 +1,204 @@
 # Camilla Studio
 
-Interfaccia web moderna per [CamillaDSP](https://github.com/HEnquist/camilladsp) (v4.x),
-pensata come un mixer digitale: EQ parametrico con nodi trascinabili direttamente sul
-grafico di risposta, meter, fader, mixer/routing, gestione config e dispositivi.
+**English** · [Italiano](README.it.md)
 
-> Stato: **v0.7** - uso quotidiano: ascolto (meter e fader), canali, EQ, matrice, pipeline a blocchi,
-> dispositivi, gestione config e sezione Sistema (CamillaDSP gestito, volume di Windows bidirezionale).
+A modern web interface for [CamillaDSP](https://github.com/HEnquist/camilladsp) (v4.x),
+designed like a digital mixer: a parametric EQ with nodes you drag directly on the
+response graph, meters, faders, mixer/routing, and config and device management.
+It also works on tablets/iPads.
 
-## Installazione rapida
-Su Windows, da una copia fresca del repository (serve solo Node.js 22.18+, l'installer
-puo' installarlo con winget dopo la tua conferma):
+> Independent project, not affiliated with CamillaDSP or its author Henrik Enquist.
+
+> **Security:** Camilla Studio is designed for your home LAN. Never expose it to the Internet
+> (no port forwarding on your router).
+
+> Status: **v0.7**, ready for daily use: listening (meters and faders), channels, EQ, matrix, block pipeline,
+> devices, config management and the System section (managed CamillaDSP, two-way Windows volume).
+
+Note: the interface itself is currently in Italian.
+
+## Requirements
+- Windows, with [Node.js](https://nodejs.org) 22.18 or newer (24+ recommended); the installer can install it via winget
+- CamillaDSP 4.x with the websocket enabled (the installer downloads and configures it, or use your own)
+- Git
+
+## Quick install
+From a fresh copy of the repository:
 ```bat
 git clone https://github.com/gaamd95/Camilla-Studio.git
 cd Camilla-Studio
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
-(oppure doppio clic su `install.bat`). L'installer, passo per passo e con conferme:
-controlla Node.js; prepara la cartella di CamillaDSP (default `C:\camilladsp`; se esiste gia'
-ne fa prima una copia in `C:\camilladsp_backup_<data>` e non sovrascrive mai config, coeffs
-o statefile); scarica CamillaDSP 4.1.3 dalla release ufficiale GitHub (mostra URL e
-dimensione, verifica lo SHA256 se disponibile); crea `configs\`, `coeffs\` e `statefile.yml`
-(tutto in mute e -30 dB); ti fa scegliere i dispositivi audio (Wasapi/Asio) e genera una
-config minima, validata con `camilladsp --check`; scrive `studio.yml` (CamillaDSP gestito da
-Studio, sincronizzazione volume attiva); esegue `npm ci` e `npm run build`; propone avvio
-automatico e avvio immediato. Si puo' rilanciare in sicurezza. Log in `data\install.log`.
+(or double-click `install.bat`). The installer, step by step and with confirmations:
+checks Node.js; prepares the CamillaDSP folder (default `C:\camilladsp`; if it already exists
+it first makes a copy in `C:\camilladsp_backup_<date>` and never overwrites your config, coeffs
+or statefile); downloads CamillaDSP 4.1.3 from the official GitHub release (shows the URL and
+size, verifies the SHA256 when available); creates `configs\`, `coeffs\` and `statefile.yml`
+(everything muted at -30 dB); lets you pick the audio devices (Wasapi/Asio) and generates a
+minimal config validated with `camilladsp --check`; writes `studio.yml` (CamillaDSP managed by
+Studio, volume sync enabled); runs `npm ci` and `npm run build`; offers autostart and an
+immediate start. It is safe to re-run. Log in `data\install.log`.
 
-Opzioni utili:
-- `-DryRun` (o `-WhatIf`): mostra cosa farebbe senza modificare nulla
-- `-Unattended`: nessuna domanda (con `-Yes` accetta il download); parametri:
+Useful options:
+- `-DryRun` (or `-WhatIf`): shows what it would do without changing anything
+- `-Unattended`: no questions (with `-Yes` it accepts the download); parameters:
   `-InstallDir -CamillaVersion -CaptureType -CaptureDevice -PlaybackType -PlaybackDevice
   -SampleRate -ChannelsIn -ChannelsOut -ChunkSize -Autostart -StartNow -InstallNode`
-- `-CamillaZip <file.zip>`: installazione offline; `-SkipDownload`: camilladsp.exe e' gia' presente
-- `-NoDeviceScan`: non elencare i dispositivi (inserimento a mano)
+- `-CamillaZip <file.zip>`: offline install; `-SkipDownload`: `camilladsp.exe` is already there
+- `-NoDeviceScan`: don't list devices (enter them by hand)
 
-### Passare da una configurazione manuale
-Se usi gia' `AvviaCamillaDSP.bat` + `volume_sync.py` + CamillaGUI: chiudili (e togli l'avvio
-automatico di quei programmi), **lascia la cartella com'e'** e lancia `install.ps1` indicando
-quella cartella (`-InstallDir C:\camilladsp`). L'installer ne fa una copia di sicurezza,
-riconosce config e statefile esistenti (non crea config nuove) e configura Studio perche'
-avvii lui CamillaDSP e sincronizzi il volume di Windows al posto di `volume_sync.py`.
+**Migrating from a manual setup.** If you already use `AvviaCamillaDSP.bat` + `volume_sync.py` + CamillaGUI:
+close them (and remove their autostart), **leave the folder as it is** and run `install.ps1` pointing at
+that folder (`-InstallDir C:\camilladsp`). The installer makes a safety copy, recognizes the existing config
+and statefile (it creates no new config) and sets Studio up to start CamillaDSP itself and sync the Windows
+volume in place of `volume_sync.py`.
 
-### Disinstallazione
-- Avvio automatico: `scripts\uninstall-autostart.ps1`; poi "Spegni Studio" dalla vista "Sistema".
-- Cancella la cartella del repository (contiene anche `studio.yml` e `data\`).
-- La cartella di CamillaDSP (`C:\camilladsp`) e le sue copie `_backup_*` non vengono mai
-  toccate dall'installer: cancellale a mano solo se non ti servono piu'.
-- Node.js, se l'hai installato con winget: `winget uninstall OpenJS.NodeJS.LTS`.
-
-## Guida all'uso
-
-### Barra laterale
-| Voce | A cosa serve |
-|---|---|
-| Ascolto | Meter e fader in tempo reale |
-| Canali | Ingressi e uscite: nomi, guadagno, mute, fase |
-| EQ | Equalizzatore parametrico sul grafico di risposta |
-| Matrice | Routing ingressi/uscite: vista **Tabella** (incroci) o **Cavi** (collegamenti trascinabili) |
-| Pipeline | La catena di elaborazione a blocchi |
-| Dispositivi | Schede audio, frequenza di campionamento, buffer |
-| Config | Salvataggio, backup e cambio di configurazione |
-| Sistema | Volume di Windows, CamillaDSP gestito, log, spegnimento |
-
-### Pipeline
-- **Clic sinistro** su un blocco: se contiene un EQ si apre la finestra EQ; i filtri con un solo valore
-  (guadagno, ritardo...) si modificano direttamente, anche con la rotella.
-- **Tasto destro**: impostazioni del blocco.
-- **Tieni premuto** e trascina: sposta il blocco.
-- **+ Blocco**: aggiunge un blocco; i **cavi** collegano i blocchi tra loro; sono possibili blocchi **multicanale**.
-- **Lucchetto** (barra in alto, globale): blocca le modifiche; qui resta solo lo Snap.
-- **Snap**: allinea i blocchi alla griglia. **Vista elenco**: la stessa catena come elenco.
-
-### EQ
-- Ogni **nodo** e' un filtro: trascinalo sul grafico per frequenza e guadagno.
-- **Rotella** sul nodo: cambia il Q. **Shift** + rotella o trascinamento: regolazione fine.
-- **Doppio clic** sul grafico: aggiunge un nodo; doppio clic su un nodo: ne apre le impostazioni.
-- **Main** agisce su tutte le uscite; le singole **uscite** hanno il proprio EQ.
-
-### Config
-- **Salva** scrive la configurazione attiva; prima di sovrascrivere si crea un **backup** (in `data/backups`).
-- Il **menu config** nella barra di stato permette di cambiare configurazione e di ripristinare un backup.
-
-### Dispositivi
-Le modifiche sono una **bozza**: nulla cambia finche' non premi **Applica** (CamillaDSP viene ricaricato).
-
-### Sistema
-- **Volume di Windows**: il volume master della scheda predefinita pilota il fader scelto in `studio.yml`
-  (`target`). La scala e' lineare: 0% = silenzio, subito sopra lo 0% = `db_min`, 100% = `db_max`
-  (default -60 / 0 dB; limiti da -80 a +10).
-- **Bidirezionale** (acceso di default): muovere il fader Main in Studio cambia anche il volume e il mute
-  di Windows (mai sotto l'1%, perche' 0 vale silenzio). Si spegne dall'interruttore o con
-  `volume_sync.bidirectional: false` in `studio.yml`.
-- **Mute all'avvio**: finche' il volume di Windows non e' stato letto e inviato, il suono resta muto.
-  Se resta muto (volume non letto, timeout) usa **Togli mute** nella vista Sistema.
-- **CamillaDSP gestito**: Studio avvia camilladsp.exe nascosto e lo riavvia se cade; da qui puoi
-  avviarlo, fermarlo, riavviarlo e leggere i log.
-- **Spegni Studio**: chiude il server (e, a scelta, anche CamillaDSP).
-
-### Icona nell'area di notifica
-Vicino all'orologio: doppio clic apre Studio; il menu permette di sincronizzare il volume, riavviare
-CamillaDSP o uscire. Scompare quando Studio viene spento.
-
-### Avvio automatico
-`powershell -ExecutionPolicy Bypass -File scripts\install-autostart.ps1` (opzione `-OpenBrowser`);
-si toglie con `scripts\uninstall-autostart.ps1`.
-
-### Risoluzione dei problemi
-| Problema | Cosa fare |
-|---|---|
-| Dopo un aggiornamento l'interfaccia sembra vecchia | Ricarica con **Ctrl+F5** |
-| "Porta occupata" / non parte | Studio e' ad istanza unica: e' gia' in esecuzione (icona nell'area di notifica); usa "Spegni Studio" o cambia `port` in `studio.yml` |
-| CamillaDSP orfano (processo rimasto dopo la chiusura) | Termina `camilladsp.exe` da Gestione attivita' e riavvia Studio |
-| Suono muto all'avvio | Vista Sistema: controlla il volume letto, poi **Togli mute** |
-| Qualcosa non va | Guarda i log in `data/` (`studio.log`, `camilladsp.log`) o dalla vista Sistema |
-
-## Requisiti
-- CamillaDSP 4.x avviato con websocket attivo (es. `camilladsp.exe -p 1234 -a 127.0.0.1 ...`)
-- [Node.js](https://nodejs.org) 22.18 o superiore (consigliato 24+)
-- Git
-
-## Installazione
+## Manual install
 ```bat
 git clone https://github.com/gaamd95/Camilla-Studio.git
 cd Camilla-Studio
 copy studio.example.yml studio.yml
-rem modifica studio.yml con i tuoi percorsi
+rem edit studio.yml with your paths
 npm.cmd ci
 npm.cmd run build
 ```
+CamillaDSP must be running with the websocket enabled (e.g. `camilladsp.exe -p 1234 -a 127.0.0.1 ...`),
+or set `camilladsp.manage: true` in `studio.yml` so Studio starts it.
 
-## Avvio
+## Running
 ```bat
 start-studio.bat
 ```
-Si apre da solo http://localhost:5010 (la porta si cambia in `studio.yml`).
-Per usarlo da telefono o tablet nella stessa rete vai in **Sistema > Accesso da altri dispositivi** e scegli
-una modalità: «Solo questo PC» (predefinita), «Tutti i dispositivi della rete» oppure «Solo indirizzi IP
-consentiti» (elenco di IP o reti, per esempio `192.168.1.50` o `192.168.1.0/24`). Puoi aggiungere un PIN
-(4-12 cifre) che i dispositivi remoti inseriscono una volta; questo PC non lo richiede mai. Il pannello mostra
-gli indirizzi da aprire (`http://<ip-del-pc>:5010`). La scelta è salvata in `data/state.json`, ha la
-precedenza su `bind_address` di `studio.yml` e si applica subito: Studio chiude e riapre solo il listener
-HTTP sulla stessa porta, senza riavviare CamillaDSP né il volume sync. Le impostazioni si cambiano solo dal PC.
-Se il telefono non si collega, consenti Node.js nel Firewall di Windows (reti private): «Consenti app tramite
-Windows Defender Firewall» > «Modifica impostazioni» > «Consenti un'altra app…» > `node.exe` > spunta
-«Privata». Studio non modifica il firewall.
+It opens http://localhost:5010 by itself (change the port in `studio.yml`).
 
-**Blocco modifiche**: il lucchetto nella barra in alto (valido per tutte le pagine e dispositivi, salvato in
-`data/state.json`) impedisce ogni modifica a config, file e processo CamillaDSP, sia dall'interfaccia sia sul
-server (comandi rifiutati, route REST con 423). Restano consentiti ascolto, volume e mute.
+**Autostart:** `powershell -ExecutionPolicy Bypass -File scripts\install-autostart.ps1`
+(option `-OpenBrowser`); remove it with `scripts\uninstall-autostart.ps1`.
 
-**Pagina iniziale**: in Sistema > Preferenze di questa interfaccia si sceglie la pagina che si apre all'avvio
-(per browser, predefinita Canali).
+**Notification area icon:** double-click opens Studio; the menu lets you sync the volume,
+restart CamillaDSP or quit.
 
-## Aggiornare
+## Updating
 ```bat
 git pull
 npm.cmd ci
 npm.cmd run build
 ```
 
-## Sviluppo
+## Uninstalling
+- Autostart: `scripts\uninstall-autostart.ps1`; then "Spegni Studio" (Shut down Studio) from the System view.
+- Delete the repository folder (it also holds `studio.yml` and `data\`).
+- The CamillaDSP folder (`C:\camilladsp`) and its `_backup_*` copies are never touched by the
+  installer: delete them by hand only if you no longer need them.
+- Node.js, if you installed it with winget: `winget uninstall OpenJS.NodeJS.LTS`.
+
+## User guide
+
+### Sidebar
+| Item | Purpose |
+|---|---|
+| Ascolto (Listen) | Real-time meters and faders |
+| Canali (Channels) | Inputs and outputs: names, gain, mute, phase |
+| EQ | Parametric equalizer on the response graph |
+| Matrice (Matrix) | Input/output routing: **Table** view (crosspoints) or **Cables** view (draggable connections) |
+| Pipeline | The block-based processing chain |
+| Dispositivi (Devices) | Audio devices, sample rate, buffer |
+| Config | Saving, backups and switching configuration |
+| Sistema (System) | Status, Windows volume, remote access, startup, preferences |
+
+### Pipeline
+- **Left click** on a block: if it contains an EQ the EQ window opens; single-value filters
+  (gain, delay...) are edited directly, mouse wheel included.
+- **Right click**: block settings.
+- **Press and hold** and drag: move the block.
+- **+ Block** adds a block; **cables** connect blocks to each other; **multichannel** blocks are possible.
+- **Snap** aligns blocks to the grid. **List view**: the same chain as a list.
+
+### EQ
+- Each **node** is a filter: drag it on the graph for frequency and gain.
+- **Wheel** on a node: changes Q. **Shift** + wheel or drag: fine adjustment.
+- **Double click** on the graph: adds a node; double click on a node: opens its settings.
+- **Main** acts on all outputs; each **output** has its own EQ.
+
+### Config
+- **Save** writes the active configuration; a **backup** is made before overwriting (in `data/backups`).
+- The **config menu** in the status bar lets you switch configuration and restore a backup.
+
+### Devices
+Changes are a **draft**: nothing changes until you press **Apply** (CamillaDSP is reloaded).
+
+### System
+The view is split into five sub-tabs (the last one opened is remembered on each device):
+
+| Tab | Contents |
+|---|---|
+| Stato (Status) | Studio and CamillaDSP status, logs, start/stop/restart of managed CamillaDSP, **Togli mute** (Unmute), **Spegni Studio** (Shut down Studio) |
+| Volume | Windows volume sync; confirm changes with **Apply** |
+| Accesso remoto (Remote access) | Access from other devices on the network (see below) |
+| Avvio (Startup) | Studio startup options |
+| Preferenze (Preferences) | Preferences for this interface, including the **start page** (per browser, default Channels); confirm with **Apply** |
+
+- **Windows volume**: the master volume of the default sound card drives the fader chosen in `studio.yml`
+  (`target`). The scale is linear: 0% = silence, just above 0% = `db_min`, 100% = `db_max`
+  (default -60 / 0 dB; limits from -80 to +10).
+- **Two-way** (on by default): moving the Main fader in Studio also changes Windows volume and mute
+  (never below 1%, because 0 means silence). Turn it off with the switch or with
+  `volume_sync.bidirectional: false` in `studio.yml`.
+- **Mute at startup**: until the Windows volume has been read and sent, the sound stays muted.
+  If it stays muted (volume not read, timeout) use **Togli mute** (Unmute).
+- **Managed CamillaDSP**: Studio starts `camilladsp.exe` hidden and restarts it if it dies.
+
+### Access from other devices (phone, tablet)
+In **System > Remote access** choose a mode: "This PC only" (default), "All devices on the network",
+or "Allowed IP addresses only" (a list of IPs or networks, for example `192.168.1.50` or
+`192.168.1.0/24`). You can add a PIN (4-12 digits) that remote devices enter once; the PC running Studio
+never asks for it. The panel shows the addresses to open (`http://<pc-ip>:5010`). The choice is saved in
+`data/state.json`, takes precedence over `bind_address` in `studio.yml` and applies immediately: Studio
+only closes and reopens the HTTP listener on the same port, without restarting CamillaDSP or the volume
+sync. Settings can only be changed from the PC itself.
+
+If your phone cannot connect, allow Node.js in Windows Firewall (private networks): "Allow an app through
+Windows Defender Firewall" > "Change settings" > "Allow another app..." > `node.exe` > tick "Private".
+Studio does not modify the firewall. Remember: local network only, never the Internet.
+
+### Tablet and iPad
+The interface is touch-friendly. For a full-screen look use **Share > Add to Home Screen** (Safari).
+Gestures:
+- **Pinch** to zoom and **two fingers** to pan the view (graphs, cable matrix, pipeline)
+- **Double tap**: fit the view to the area
+- **Long press** = right click (block settings)
+- **Cables**: tap an output port, then an input port to connect them
+- Numeric fields have **-/+** buttons to adjust values without a keyboard
+
+### Edit lock
+The padlock in the top bar (global for all pages and devices, saved in `data/state.json`) blocks any change
+to config, files and the CamillaDSP process, both from the interface and on the server (commands rejected,
+REST routes answer 423). Listening, volume and mute remain allowed.
+
+### Troubleshooting
+| Problem | What to do |
+|---|---|
+| After an update the interface looks old | Reload with **Ctrl+F5** |
+| "Port in use" / won't start | Studio is single-instance: it is already running (notification area icon); use "Spegni Studio" (Shut down Studio) or change `port` in `studio.yml` |
+| Orphaned CamillaDSP (process left after closing) | End `camilladsp.exe` in Task Manager and restart Studio |
+| Sound muted at startup | System view: check the volume read, then **Togli mute** (Unmute) |
+| Phone/tablet can't connect | Check the mode in Remote access and Windows Firewall (see above) |
+| Something is wrong | Check the logs in `data/` (`studio.log`, `camilladsp.log`) or from the System view |
+| `npm` does not respond in PowerShell | Use `npm.cmd` |
+
+## Development
 ```bat
-npm.cmd run dev    rem backend (riavvio automatico) + Vite su http://localhost:5173
-npm.cmd test       rem test con Vitest
-npm.cmd run build  rem controllo dei tipi + build in dist/
-npm.cmd start      rem avvia il server sulla build
+npm.cmd run dev    rem backend (auto-restart) + Vite on http://localhost:5173
+npm.cmd test       rem Vitest tests
+npm.cmd run build  rem type check + build into dist/
+npm.cmd start      rem run the server on the build
 ```
-- `server/` — backend Node + Fastify (TypeScript eseguito direttamente da Node): serve `dist/`,
-  espone `/api/health` e `/api/settings`, e fa da ponte websocket `/ws` verso CamillaDSP
-  (una connessione dedicata per ogni browser).
-- `src/` — interfaccia React + TypeScript (Vite).
-- `test/` — test Vitest.
+- `server/`: Node + Fastify backend (TypeScript run directly by Node): serves `dist/`,
+  exposes `/api/health` and `/api/settings`, and bridges the `/ws` websocket to CamillaDSP
+  (one dedicated connection per browser).
+- `src/`: React + TypeScript interface (Vite).
+- `test/`: Vitest tests.
 
-## Note
-- Camilla Studio convive con la CamillaGUI ufficiale: non la modifica e non la sostituisce.
-- Su alcuni PC in PowerShell `npm` non risponde: usa `npm.cmd`.
+Camilla Studio can coexist with the official CamillaGUI: it neither modifies nor replaces it.
 
-## Licenza
-GPL-3.0 — vedi [LICENSE](LICENSE).
+## License
+GPL-3.0, see [LICENSE](LICENSE).
