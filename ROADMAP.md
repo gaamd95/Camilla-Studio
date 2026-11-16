@@ -11,7 +11,7 @@ Stato attuale: v0.7, uso quotidiano su Windows. Typecheck e 520 test verdi.
 - [x] CI su GitHub Actions (typecheck, test, build) su Windows, Linux e macOS
 - [x] Versione allineata a 0.7.0
 - [x] `CHANGELOG.md` e pubblicazione automatica delle release (vedi `RELEASING.md`)
-- [ ] Primo tag `v0.7.0` → prima release
+- [x] Primo tag `v0.7.0` → prima release
 - [x] Pulizia: worktree `feature/sistema`, `PlaceholderView`, testo "in arrivo" superato, due test instabili
 
 ## Fase 1 — Multipiattaforma (Linux, macOS, Raspberry Pi)
