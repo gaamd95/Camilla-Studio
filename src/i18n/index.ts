@@ -54,3 +54,13 @@ export function locale(): string {
 export function dec(s: string): string {
   return useLang.getState().lang === "en" ? s : s.replace(".", ",");
 }
+
+/** Header con la lingua dell'interfaccia: il server traduce i suoi messaggi di errore di conseguenza. */
+export const LANG_HEADER = "X-Studio-Lang";
+
+/** `init` di fetch con `X-Studio-Lang` aggiunto agli header già presenti. */
+export function withLang(init: RequestInit = {}): RequestInit {
+  const headers = new Headers(init.headers);
+  headers.set(LANG_HEADER, useLang.getState().lang);
+  return { ...init, headers };
+}

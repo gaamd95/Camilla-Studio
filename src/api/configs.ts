@@ -1,4 +1,4 @@
-import { t } from "../i18n/index.ts";
+import { t, withLang } from "../i18n/index.ts";
 /** Client REST dei file di config, dei backup e dei coefficienti (/api/configs, /api/backups, /api/coeffs). */
 import type { CamillaConfig } from "../types/camilla.ts";
 
@@ -47,7 +47,7 @@ export class ApiError extends Error {
 }
 
 async function call<T>(method: string, url: string, body?: unknown, raw?: BodyInit): Promise<T> {
-  const response = await fetch(url, {
+  const response = await fetch(url, withLang({
     method,
     headers:
       body !== undefined
@@ -56,7 +56,7 @@ async function call<T>(method: string, url: string, body?: unknown, raw?: BodyIn
           ? { "content-type": "application/octet-stream" }
           : undefined,
     body: body !== undefined ? JSON.stringify(body) : raw,
-  });
+  }));
   let data: unknown = null;
   try {
     data = await response.json();

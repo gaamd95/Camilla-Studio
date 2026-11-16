@@ -3,6 +3,7 @@ import path from "node:path";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { isSameOrigin } from "../wsProxy.ts";
 import { FileError, sanitizeConfigName } from "./configFiles.ts";
+import { msg } from "../i18n.ts";
 
 const MAX_NODES = 5000;
 const LIMIT = 1e6;
@@ -37,7 +38,7 @@ export function registerLayout(app: FastifyInstance, rootDir: string): void {
 
   const sameOriginOnly = async (request: FastifyRequest, reply: FastifyReply) => {
     if (!isSameOrigin(request.headers.origin, request.headers.host)) {
-      await reply.code(403).send({ error: "origin non consentita" });
+      await reply.code(403).send({ error: msg(request, "origin non consentita") });
     }
   };
 

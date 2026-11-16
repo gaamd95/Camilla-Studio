@@ -4,6 +4,7 @@ import type { HostSource } from "../wsProxy.ts";
 import type { EditLock } from "./editLock.ts";
 import { AUTH_COOKIE, PinThrottle, RemoteAccessError, isLoopback, lanIPv4, normalizeIp, validateRemoteInput } from "./remoteAccess.ts";
 import type { RemoteAccess } from "./remoteAccess.ts";
+import { msg } from "../i18n.ts";
 
 export interface AccessRoutesOptions {
   access: RemoteAccess;
@@ -28,7 +29,7 @@ export function registerAccessRoutes(app: FastifyInstance, options: AccessRoutes
 
   const sameOriginOnly = async (request: FastifyRequest, reply: FastifyReply) => {
     if (!isSameOrigin(request.headers.origin, request.headers.host)) {
-      await reply.code(403).send({ error: "origin non consentita" });
+      await reply.code(403).send({ error: msg(request, "origin non consentita") });
     }
   };
 
@@ -36,7 +37,7 @@ export function registerAccessRoutes(app: FastifyInstance, options: AccessRoutes
 
   app.post<{ Body: unknown }>("/api/system/edit-lock", { preHandler: sameOriginOnly }, async (request, reply) => {
     const locked = (request.body as { locked?: unknown } | null)?.locked;
-    if (typeof locked !== "boolean") return reply.code(400).send({ error: "campo locked mancante" });
+    if (typeof locked !== "boolean") return reply.code(400).send({ error: msg(request, "campo locked mancante") });
     editLock.set(locked);
     return { locked: editLock.locked };
   });
@@ -50,13 +51,13 @@ export function registerAccessRoutes(app: FastifyInstance, options: AccessRoutes
 
   app.post<{ Body: unknown }>("/api/auth/login", { preHandler: sameOriginOnly }, async (request, reply) => {
     const ip = normalizeIp(request.socket.remoteAddress);
-    if (throttle.blocked(ip)) return reply.code(429).send({ error: "Troppi tentativi: riprova tra un minuto" });
+    if (throttle.blocked(ip)) return reply.code(429).send({ error: msg(request, "Troppi tentativi: riprova tra un minuto") });
     const pin = (request.body as { pin?: unknown } | null)?.pin;
     const token = access.authToken();
     if (!token) return { ok: true };
     if (typeof pin !== "string" || !access.verifyPin(pin)) {
       throttle.fail(ip);
-      return reply.code(401).send({ error: "PIN errato" });
+      return reply.code(401).send({ error: msg(request, "PIN errato") });
     }
     throttle.reset(ip);
     void reply.header("set-cookie", `${AUTH_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${COOKIE_MAX_AGE}`);
@@ -90,13 +91,13 @@ export function registerAccessRoutes(app: FastifyInstance, options: AccessRoutes
   app.post<{ Body: unknown }>("/api/system/remote-access", { preHandler: sameOriginOnly }, async (request, reply) => {
     // si cambia solo dal PC: un dispositivo remoto non deve poter allargare (o chiudersi fuori da) l'accesso
     if (!isLoopback(request.socket.remoteAddress)) {
-      return reply.code(403).send({ error: "L'accesso remoto si modifica solo dal PC su cui gira Studio" });
+      return reply.code(403).send({ error: msg(request, "L'accesso remoto si modifica solo dal PC su cui gira Studio") });
     }
     let input;
     try {
       input = validateRemoteInput(request.body);
     } catch (err) {
-      if (err instanceof RemoteAccessError) return reply.code(400).send({ error: err.message });
+      if (err instanceof RemoteAccessError) return reply.code(400).send({ error: msg(request, err.message) });
       throw err;
     }
     const previousBind = access.bindAddress;
@@ -107,7 +108,7 @@ export function registerAccessRoutes(app: FastifyInstance, options: AccessRoutes
       if (access.bindAddress !== previousBind) await options.relisten(access.bindAddress);
     } catch (err) {
       access.restoreState(saved);
-      return reply.code(409).send({ error: `Impossibile cambiare l'indirizzo di ascolto: ${(err as Error).message}` });
+      return reply.code(409).send({ error: msg(request, "Impossibile cambiare l'indirizzo di ascolto: {err}", { err: (err as Error).message }) });
     }
     // connessioni già aperte da dispositivi non più ammessi (o con un PIN che non vale più)
     options.dropRemote(access.authToken() !== wasPin);

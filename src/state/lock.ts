@@ -1,3 +1,4 @@
+import { withLang } from "../i18n/index.ts";
 import { useEffect } from "react";
 import { create } from "zustand";
 
@@ -13,7 +14,7 @@ export const UNLOCK_HINT = "Sblocca per modificare";
 export const isEditLocked = (): boolean => useEditLock.getState().locked;
 
 async function call(init?: RequestInit): Promise<boolean> {
-  const response = await fetch("/api/system/edit-lock", init);
+  const response = await fetch("/api/system/edit-lock", withLang(init));
   if (!response.ok) throw new Error(`edit-lock ${response.status}`);
   return ((await response.json()) as { locked: boolean }).locked;
 }

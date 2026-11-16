@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import WebSocket from "ws";
 import { commandOfMessage, isCommandAllowedWhenLocked, lockedReply } from "./services/editLock.ts";
 import type { RawData } from "ws";
+import { msg, langOf, type ServerLang } from "./i18n.ts";
 
 /** Messaggi del browser tenuti in coda mentre la connessione a CamillaDSP si apre. */
 const MAX_QUEUED_MESSAGES = 256;
@@ -26,7 +27,9 @@ export function bridge(
   upstreamUrl: string,
   log: ProxyLogger,
   isLocked: () => boolean = () => false,
+  lang: ServerLang = "it",
 ): void {
+  const reason = (it: string) => msg({ headers: { "x-studio-lang": lang } }, it);
   const upstream = new WebSocket(upstreamUrl, { perMessageDeflate: false, handshakeTimeout: 5000 });
   const queue: Array<{ data: RawData; isBinary: boolean }> = [];
   let closed = false;
@@ -69,7 +72,7 @@ export function bridge(
   upstream.on("error", (err) => {
     if (closed) return;
     log.warn({ err: err.message, upstreamUrl }, "connessione a CamillaDSP non riuscita");
-    closeBoth(CLOSE_UPSTREAM_UNAVAILABLE, "CamillaDSP non raggiungibile");
+    closeBoth(CLOSE_UPSTREAM_UNAVAILABLE, reason("CamillaDSP non raggiungibile"));
   });
 
   client.on("message", (data, isBinary) => {
@@ -88,7 +91,7 @@ export function bridge(
     } else if (queue.length < MAX_QUEUED_MESSAGES) {
       queue.push({ data, isBinary });
     } else {
-      closeBoth(CLOSE_QUEUE_OVERFLOW, "troppi messaggi in attesa");
+      closeBoth(CLOSE_QUEUE_OVERFLOW, reason("troppi messaggi in attesa"));
     }
   });
   client.on("close", () => closeBoth(1000, "client chiuso"));
@@ -168,14 +171,14 @@ export function registerWsProxy(
       websocket: true,
       preValidation: async (request, reply) => {
         if (!hostAllowed(request.headers.host)) {
-          await reply.code(403).send({ error: "host non consentito" });
+          await reply.code(403).send({ error: msg(request, "host non consentito") });
         } else if (!isSameOrigin(request.headers.origin, request.headers.host)) {
-          await reply.code(403).send({ error: "origin non consentita" });
+          await reply.code(403).send({ error: msg(request, "origin non consentita") });
         }
       },
     },
     (socket, request) => {
-      bridge(socket, upstreamUrl, request.log, isLocked);
+      bridge(socket, upstreamUrl, request.log, isLocked, langOf(request));
     },
   );
 }

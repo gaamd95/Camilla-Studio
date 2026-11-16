@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { LoadedSettings } from "../settings.ts";
 import { isSameOrigin } from "../wsProxy.ts";
 import { ConfigFiles, FileError } from "./configFiles.ts";
+import { msg } from "../i18n.ts";
 
 const MAX_COEFF_BYTES = 256 * 1024 * 1024;
 
@@ -22,12 +23,12 @@ export function registerConfigFiles(app: FastifyInstance, loaded: LoadedSettings
 
   const sameOriginOnly = async (request: FastifyRequest, reply: FastifyReply) => {
     if (!isSameOrigin(request.headers.origin, request.headers.host)) {
-      await reply.code(403).send({ error: "origin non consentita" });
+      await reply.code(403).send({ error: msg(request, "origin non consentita") });
     }
   };
 
-  app.setErrorHandler((err, _request, reply) => {
-    if (err instanceof FileError) return reply.code(err.status).send({ error: err.message });
+  app.setErrorHandler((err, request, reply) => {
+    if (err instanceof FileError) return reply.code(err.status).send({ error: msg(request, err.message) });
     return reply.send(err);
   });
 

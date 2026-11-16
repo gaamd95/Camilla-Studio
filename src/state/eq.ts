@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { t } from "../i18n/index.ts";
+import { t, withLang } from "../i18n/index.ts";
 import { LiveUpdater } from "../api/liveUpdate.ts";
 import { validateBiquad } from "../eq/biquad.ts";
 import type { BiquadParameters } from "../eq/biquad.ts";
@@ -260,7 +260,7 @@ async function loadFir(key: string, parameters: ConvParameters, config: CamillaC
     .replaceAll("$channels$", String(config.devices.playback.channels));
   const query = new URLSearchParams({ filename, channel: String(parameters.channel ?? 0) });
   try {
-    const response = await fetch(`/api/fir?${query}`);
+    const response = await fetch(`/api/fir?${query}`, withLang());
     const body = (await response.json()) as Partial<FirCurve> & { warning?: string; error?: string };
     if (response.ok) {
       setFir(key, { status: "ok", curve: body as FirCurve });

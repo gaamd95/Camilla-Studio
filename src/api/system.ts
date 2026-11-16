@@ -1,4 +1,4 @@
-import { t } from "../i18n/index.ts";
+import { t, withLang } from "../i18n/index.ts";
 /** Client REST della sezione "Sistema" (/api/system). I tipi ricalcano server/services. */
 
 export interface VolumeSyncStatus {
@@ -71,11 +71,11 @@ export interface LogTail {
 }
 
 async function request<T>(url: string, body?: unknown): Promise<T> {
-  const response = await fetch(url, {
+  const response = await fetch(url, withLang({
     method: body === undefined ? "GET" : "POST",
     headers: body === undefined ? undefined : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  }));
   let data: unknown = null;
   try {
     data = await response.json();

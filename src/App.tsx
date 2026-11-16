@@ -81,7 +81,7 @@ export function App() {
     >
       <Icon name={v.icon} />
       <span className="nav-label">{t(v.label)}</span>
-      {v.soon && <span className="nav-soon">presto</span>}
+      {v.soon && <span className="nav-soon">{t("presto")}</span>}
     </button>
   );
 

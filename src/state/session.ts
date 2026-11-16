@@ -1,3 +1,4 @@
+import { withLang } from "../i18n/index.ts";
 import { camilla } from "./client.ts";
 import { adoptRemoteConfig } from "./eq.ts";
 import { clearLiveValues, levels, useStudio } from "./store.ts";
@@ -96,7 +97,7 @@ export async function refreshConfig() {
 
 async function loadSettings() {
   try {
-    const response = await fetch("/api/settings");
+    const response = await fetch("/api/settings", withLang());
     if (response.ok) useStudio.setState({ settings: (await response.json()) as PublicSettings });
   } catch {
     // backend non raggiungibile: lo si capisce già dallo stato della connessione

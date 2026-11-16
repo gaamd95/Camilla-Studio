@@ -193,13 +193,13 @@ export class CamillaWs {
         resolve: resolve as (value: unknown) => void,
         reject,
         // Una risposta persa sfaserebbe la coda: meglio ripartire da capo.
-        timer: setTimeout(() => this.resync(`${name}: nessuna risposta`), this.options.requestTimeoutMs),
+        timer: setTimeout(() => this.resync(t("{name}: nessuna risposta", { name })), this.options.requestTimeoutMs),
       };
       this.pending.push(entry);
       try {
         socket.send(JSON.stringify(command));
       } catch (err) {
-        this.resync(`${name}: invio non riuscito (${(err as Error).message})`);
+        this.resync(t("{name}: invio non riuscito ({err})", { name, err: (err as Error).message }));
       }
     });
   }
@@ -268,7 +268,7 @@ export class CamillaWs {
       name = Object.keys(message)[0];
       body = message[name] ?? {};
     } catch {
-      this.resync("risposta non decodificabile");
+      this.resync(t("risposta non decodificabile"));
       return;
     }
     const entry = this.pending.shift();
@@ -276,9 +276,9 @@ export class CamillaWs {
     clearTimeout(entry.timer);
 
     if (name === "Invalid") {
-      entry.reject(new CamillaError(entry.name, body.error, `${entry.name}: comando non valido (${String(body.error)})`));
+      entry.reject(new CamillaError(entry.name, body.error, t("{name}: comando non valido ({err})", { name: entry.name, err: String(body.error) })));
     } else if (name !== entry.name) {
-      entry.reject(new CamillaError(entry.name, null, `${entry.name}: ricevuta la risposta di ${name}`));
+      entry.reject(new CamillaError(entry.name, null, t("{name}: ricevuta la risposta di {other}", { name: entry.name, other: name })));
       this.resync(`coda sfasata: atteso ${entry.name}, ricevuto ${name}`);
     } else if (body.result === "Ok") {
       entry.resolve(body.value ?? null);

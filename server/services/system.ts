@@ -12,6 +12,7 @@ import { tailFile } from "./logFiles.ts";
 import { StateStore } from "./stateStore.ts";
 import { VolumeSync, VolumeSyncError } from "./volumeSync.ts";
 import type { VolumeSyncOptions } from "./volumeSync.ts";
+import { msg } from "../i18n.ts";
 
 export interface SystemOptions {
   loaded: LoadedSettings;
@@ -117,11 +118,11 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
   // Le azioni cambiano lo stato del PC: come per /ws, niente richieste da pagine di altri siti.
   const sameOriginOnly = async (request: FastifyRequest, reply: FastifyReply) => {
     if (!isSameOrigin(request.headers.origin, request.headers.host)) {
-      await reply.code(403).send({ error: "origin non consentita" });
+      await reply.code(403).send({ error: msg(request, "origin non consentita") });
     }
   };
 
-  const snapshot = async () => {
+  const snapshot = async (request?: FastifyRequest) => {
     const shortcut = autostartShortcut(platform);
     return {
       platform,
@@ -135,11 +136,11 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
         lan_exposed: isLanExposed(bindAddress()),
         edit_locked: options.editLock?.locked ?? false,
       },
-      volume_sync: volumeSync.status(),
-      camilladsp: await camillaProcess.status(),
+      volume_sync: ((v) => ({ ...v, error: v.error === null ? null : msg(request, v.error) }))(volumeSync.status()),
+      camilladsp: ((c) => ({ ...c, error: c.error === null ? null : msg(request, c.error) }))(await camillaProcess.status()),
       logs: Object.entries(logs).map(([id, entry]) => ({
         id,
-        label: entry.label,
+        label: msg(request, entry.label),
         exists: existsSync(entry.file),
       })),
       autostart: {
@@ -155,7 +156,7 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
   app.get<{ Querystring: { watch?: string } }>("/api/system", async (request) => {
     // watch=1: la vista Sistema è aperta, il volume di Windows va letto anche a funzione spenta
     if (request.query.watch === "1") volumeSync.watch();
-    return snapshot();
+    return snapshot(request);
   });
 
   app.post<{ Body: unknown }>(
@@ -164,7 +165,7 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
     async (request, reply) => {
       const body = request.body;
       if (!body || typeof body !== "object" || Array.isArray(body)) {
-        return reply.code(400).send({ error: "corpo JSON mancante" });
+        return reply.code(400).send({ error: msg(request, "corpo JSON mancante") });
       }
       const { enabled, db_min, db_max, mute_until_synced, bidirectional } = body as Record<string, unknown>;
       try {
@@ -176,34 +177,34 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
           bidirectional: bidirectional as boolean | undefined,
         });
       } catch (err) {
-        if (err instanceof VolumeSyncError) return reply.code(400).send({ error: err.message });
+        if (err instanceof VolumeSyncError) return reply.code(400).send({ error: msg(request, err.message) });
         throw err;
       }
-      return snapshot();
+      return snapshot(request);
     },
   );
 
   // "Togli mute": decisione manuale quando il volume di Windows non è stato letto.
-  app.post("/api/system/volume-sync/unmute", { preHandler: sameOriginOnly }, async (_request, reply) => {
+  app.post("/api/system/volume-sync/unmute", { preHandler: sameOriginOnly }, async (request, reply) => {
     try {
       if (volumeSync.canUnmuteOffline()) await volumeSync.unmuteOffline();
       else volumeSync.unmute();
     } catch (err) {
-      if (err instanceof VolumeSyncError) return reply.code(409).send({ error: err.message });
+      if (err instanceof VolumeSyncError) return reply.code(409).send({ error: msg(request, err.message) });
       throw err;
     }
-    return snapshot();
+    return snapshot(request);
   });
 
   for (const action of ["start", "stop", "restart"] as const) {
-    app.post(`/api/system/camilladsp/${action}`, { preHandler: sameOriginOnly }, async (_request, reply) => {
+    app.post(`/api/system/camilladsp/${action}`, { preHandler: sameOriginOnly }, async (request, reply) => {
       try {
         await camillaProcess[action]();
       } catch (err) {
-        if (err instanceof CamillaProcessError) return reply.code(409).send({ error: err.message });
+        if (err instanceof CamillaProcessError) return reply.code(409).send({ error: msg(request, err.message) });
         throw err;
       }
-      return snapshot();
+      return snapshot(request);
     });
   }
 
@@ -211,9 +212,9 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
     "/api/system/logs/:id",
     async (request, reply) => {
       const entry = Object.hasOwn(logs, request.params.id) ? logs[request.params.id] : undefined;
-      if (!entry) return reply.code(404).send({ error: "log sconosciuto" });
+      if (!entry) return reply.code(404).send({ error: msg(request, "log sconosciuto") });
       const lines = Math.min(2000, Math.max(1, Number.parseInt(request.query.lines ?? "", 10) || 300));
-      return { id: request.params.id, label: entry.label, ...tailFile(entry.file, lines) };
+      return { id: request.params.id, label: msg(request, entry.label), ...tailFile(entry.file, lines) };
     },
   );
 
@@ -223,7 +224,7 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
     async (request, reply) => {
       const requestExit = options.requestExit;
       if (!requestExit) {
-        return reply.code(501).send({ error: "spegnimento non disponibile in questa modalità" });
+        return reply.code(501).send({ error: msg(request, "spegnimento non disponibile in questa modalità") });
       }
       const body = (request.body ?? {}) as Record<string, unknown>;
       // CamillaDSP si ferma solo se lo ha avviato Studio e l'utente lo ha chiesto espressamente.

@@ -18,6 +18,7 @@ import { StateStore } from "./services/stateStore.ts";
 import { registerSystem } from "./services/system.ts";
 import { allowedHosts, isAllowedHost, registerWsProxy } from "./wsProxy.ts";
 import type { HostSource } from "./wsProxy.ts";
+import { msg } from "./i18n.ts";
 
 export interface AppOptions {
   loaded: LoadedSettings;
@@ -70,12 +71,12 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   // senza PIN non mostra nulla) e per /ws. Il PIN protegge solo /api e /ws, così la pagina può chiederlo.
   app.addHook("onRequest", async (request, reply) => {
     const ip = request.socket.remoteAddress;
-    if (!access.isAllowedIp(ip)) return reply.code(403).send({ error: "indirizzo non consentito" });
+    if (!access.isAllowedIp(ip)) return reply.code(403).send({ error: msg(request, "indirizzo non consentito") });
     const p = (request.raw.url ?? "/").split("?")[0];
     const guarded = p === "/api" || p.startsWith("/api/") || p === "/ws" || p.startsWith("/ws/");
     const open = p === "/api/health" || p === "/api/auth/status" || p === "/api/auth/login";
     if (guarded && !open && !access.isAuthenticated(ip, request.headers.cookie)) {
-      return reply.code(401).send({ error: "PIN richiesto", pin_required: true });
+      return reply.code(401).send({ error: msg(request, "PIN richiesto"), pin_required: true });
     }
   });
 
@@ -96,14 +97,14 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     const url = request.raw.url ?? "/";
     const guarded = url === "/api" || url.startsWith("/api/");
     if (guarded && !isAllowedHost(request.headers.host, hostsFor())) {
-      await reply.code(403).send({ error: "host non consentito" });
+      await reply.code(403).send({ error: msg(request, "host non consentito") });
     }
   });
 
   // Blocco modifiche: le route REST che scrivono rispondono 423 (il proxy /ws filtra i comandi).
   app.addHook("onRequest", async (request, reply) => {
     if (editLock.locked && isLockedRoute(request.method, request.raw.url ?? "/")) {
-      return reply.code(423).send({ error: "Modifiche bloccate" });
+      return reply.code(423).send({ error: msg(request, "Modifiche bloccate") });
     }
   });
 
@@ -165,13 +166,13 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     const url = request.raw.url ?? "/";
     const isApi = url === "/api" || url.startsWith("/api/") || url.startsWith("/ws");
     if (isApi || request.method !== "GET") {
-      return reply.code(404).send({ error: "non trovato" });
+      return reply.code(404).send({ error: msg(request, "non trovato") });
     }
     if (hasBuild) return reply.sendFile("index.html");
     return reply
       .code(503)
       .type("text/plain; charset=utf-8")
-      .send("Interfaccia non ancora compilata. Esegui: npm.cmd run build");
+      .send(msg(request, "Interfaccia non ancora compilata. Esegui: npm.cmd run build"));
   });
 
   return app;

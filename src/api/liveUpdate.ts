@@ -47,7 +47,7 @@ export function needsFullConfigFallback(error: unknown): boolean {
   if (e?.name !== "CamillaError") return false;
   const value = errorValue(error);
   if (value !== null && typeof value === "object" && "InvalidRequestError" in value) return true;
-  return typeof e.message === "string" && e.message.includes("comando non valido");
+  return typeof e.message === "string" && (e.message.includes("comando non valido") || e.message.includes("invalid command"));
 }
 
 export interface CoalescerOptions {

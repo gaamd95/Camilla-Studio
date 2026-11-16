@@ -4,6 +4,7 @@ import type { FastifyInstance } from "fastify";
 import { loadFirResponse, normalizeFirPath } from "./fir.ts";
 import type { LoadedFirResponse } from "./fir.ts";
 import type { StudioSettings } from "./settings.ts";
+import { msg } from "./i18n.ts";
 
 /** Risposte tenute in memoria: una FFT da 262144 punti non va rifatta a ogni richiesta. */
 const MAX_CACHE_ENTRIES = 32;
@@ -41,11 +42,11 @@ export function registerFirRoute(
     const query = request.query as Record<string, string | undefined>;
     const filename = query.filename;
     if (typeof filename !== "string" || filename.trim() === "") {
-      return reply.code(400).send({ code: "bad_request", error: "parametro `filename` mancante" });
+      return reply.code(400).send({ code: "bad_request", error: msg(request, "parametro `filename` mancante") });
     }
     const channel = query.channel === undefined || query.channel === "" ? 0 : Number(query.channel);
     if (!Number.isInteger(channel) || channel < 0) {
-      return reply.code(400).send({ code: "bad_request", error: "`channel` deve essere un intero ≥ 0" });
+      return reply.code(400).send({ code: "bad_request", error: msg(request, "`channel` deve essere un intero ≥ 0") });
     }
 
     const file = path.resolve(normalizeFirPath(filename, settings.config_dir));
@@ -53,7 +54,7 @@ export function registerFirRoute(
       return reply.code(403).send({
         code: "forbidden",
         path: file,
-        warning: `Il file è fuori dalle cartelle di CamillaDSP (config_dir, coeff_dir): ${file}`,
+        warning: msg(request, "Il file è fuori dalle cartelle di CamillaDSP (config_dir, coeff_dir): {file}", { file }),
       });
     }
 
@@ -63,12 +64,12 @@ export function registerFirRoute(
     } catch {
       return reply
         .code(404)
-        .send({ code: "not_found", path: file, warning: `File dei coefficienti non trovato: ${file}` });
+        .send({ code: "not_found", path: file, warning: msg(request, "File dei coefficienti non trovato: {file}", { file }) });
     }
     if (!info.isFile()) {
       return reply
         .code(404)
-        .send({ code: "not_found", path: file, warning: `Non è un file: ${file}` });
+        .send({ code: "not_found", path: file, warning: msg(request, "Non è un file: {file}", { file }) });
     }
 
     const key = `${process.platform === "win32" ? file.toLowerCase() : file}|${channel}`;
@@ -85,7 +86,7 @@ export function registerFirRoute(
       if (result.code === "not_found") {
         return reply
           .code(404)
-          .send({ code: "not_found", path: file, warning: `File dei coefficienti non trovato: ${file}` });
+          .send({ code: "not_found", path: file, warning: msg(request, "File dei coefficienti non trovato: {file}", { file }) });
       }
       return reply
         .code(result.code === "invalid" ? 422 : 500)
