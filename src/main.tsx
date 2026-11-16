@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
+import { LangRoot } from "./i18n/LangRoot.tsx";
 import { PinGate } from "./components/PinGate.tsx";
 import { startSession } from "./state/session.ts";
 import { installGestureGuards, installTouchContextMenu } from "./lib/touchContext.ts";
@@ -13,7 +14,7 @@ installGestureGuards();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <PinGate onReady={startSession}>
-      <App />
+      <LangRoot>{() => <App />}</LangRoot>
     </PinGate>
   </StrictMode>,
 );

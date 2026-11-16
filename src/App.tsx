@@ -8,6 +8,8 @@ import { Icon } from "./components/Icon.tsx";
 import type { IconName } from "./components/Icon.tsx";
 import { EditLockToggle, LockGate } from "./components/EditLockToggle.tsx";
 import { UNLOCK_HINT, useEditLock, useEditLockSync } from "./state/lock.ts";
+import { LangSwitch } from "./components/LangSwitch.tsx";
+import { t } from "./i18n/index.ts";
 import { StatusBar } from "./components/StatusBar.tsx";
 import { discardWithConfirm, saveToActive, useBaselineSync, useUnsaved } from "./state/configFiles.ts";
 import { ConfigView } from "./views/ConfigView.tsx";
@@ -74,12 +76,12 @@ export function App() {
       key={v.id}
       type="button"
       className="nav-item"
-      title={v.label}
+      title={t(v.label)}
       aria-current={v.id === viewId ? "page" : undefined}
       onClick={() => setView(v.id)}
     >
       <Icon name={v.icon} />
-      <span className="nav-label">{v.label}</span>
+      <span className="nav-label">{t(v.label)}</span>
       {v.soon && <span className="nav-soon">presto</span>}
     </button>
   );
@@ -97,33 +99,34 @@ export function App() {
             Camilla <b>Studio</b>
           </span>
         </div>
-        <nav className="nav" aria-label="Sezioni">
+        <nav className="nav" aria-label={t("Sezioni")}>
           {MAIN_VIEWS.map(navItem)}
         </nav>
       </aside>
 
       <header className="topbar">
-        <button type="button" className="nav-toggle" onClick={toggleNav} aria-label={nav === "rail" ? "Espandi il menu" : "Comprimi il menu"} aria-expanded={nav === "full"}>
+        <button type="button" className="nav-toggle" onClick={toggleNav} aria-label={nav === "rail" ? t("Espandi il menu") : t("Comprimi il menu")} aria-expanded={nav === "full"}>
           ☰
         </button>
-        <h1>{view.label}</h1>
+        <h1>{t(view.label)}</h1>
         <div className="topbar-right">
           {unsaved && (
             <span className="unsaved-pill" role="status">
-              Modifiche non salvate
+              {t("Modifiche non salvate")}
               <button type="button" onClick={() => void saveToActive()}>
-                Salva
+                {t("Salva")}
               </button>
               <button
                 type="button"
                 disabled={locked}
-                title={locked ? UNLOCK_HINT : "Torna alla config salvata"}
+                title={locked ? UNLOCK_HINT : t("Torna alla config salvata")}
                 onClick={() => void discardWithConfirm()}
               >
-                Scarta
+                {t("Scarta")}
               </button>
             </span>
           )}
+          <LangSwitch />
           <EditLockToggle />
           <ConnectionBadge />
         </div>
