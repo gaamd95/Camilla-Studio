@@ -209,3 +209,14 @@ button { touch-action: manipulation; }
   .meters-view .fader-row { overflow-x: visible; gap: 6px; }
   .meters-view .fader { flex: 1 1 0; min-width: 52px; }
 }
+
+/* barra di stato al tocco: il menu config è un vero pulsante, allineato al centro e senza sbordare */
+@media (pointer: coarse) {
+  .statusbar { align-items: center; }
+  .statusbar .status-item { align-items: center; }
+  .statusbar .cfg-switch-btn {
+    align-items: center; min-height: 36px; margin: 0; padding: 0 12px;
+    border: 1px solid var(--panel-edge); border-radius: 8px; background: rgba(255, 255, 255, 0.04);
+  }
+  .statusbar .cfg-switch { margin-right: 8px; }
+}
