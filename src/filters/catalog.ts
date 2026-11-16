@@ -3,6 +3,7 @@
 // default. Usato dalla palette "+ Blocco" e dal form del pannello laterale.
 
 import type { Filter, Processor } from "../types/camilla.ts";
+import { t } from "../i18n/index.ts";
 
 export type Params = Record<string, unknown>;
 
@@ -388,9 +389,9 @@ const PROCESSOR_FIELDS: Record<string, FormField[]> = {
 
 /** Sottotipi selezionabili nel form (campo "Tipo"), con le etichette italiane. */
 export function subtypeChoices(type: string): ReadonlyArray<{ value: string; label: string }> | null {
-  if (type === "Biquad") return Object.entries(BIQUAD_LABELS).map(([value, label]) => ({ value, label }));
-  if (type === "BiquadCombo") return Object.entries(COMBO_LABELS).map(([value, label]) => ({ value, label }));
-  if (type === "Conv") return Object.entries(CONV_LABELS).map(([value, label]) => ({ value, label }));
+  if (type === "Biquad") return Object.entries(BIQUAD_LABELS).map(([value, label]) => ({ value, label: t(label) }));
+  if (type === "BiquadCombo") return Object.entries(COMBO_LABELS).map(([value, label]) => ({ value, label: t(label) }));
+  if (type === "Conv") return Object.entries(CONV_LABELS).map(([value, label]) => ({ value, label: t(label) }));
   if (type === "Dither") return DITHER_TYPES.map((value) => ({ value, label: value }));
   return null;
 }
@@ -486,10 +487,10 @@ export function glyphFor(type: string, parameters: Params = {}): GlyphName {
 /** Sottotitolo di un blocco: tipo e sottotipo in italiano. */
 export function typeLabel(type: string, parameters: Params = {}): string {
   const sub = typeof parameters.type === "string" ? parameters.type : "";
-  if (type === "Biquad") return BIQUAD_LABELS[sub] ?? "EQ";
-  if (type === "BiquadCombo") return COMBO_LABELS[sub] ?? "EQ combinato";
-  if (type === "Conv") return `FIR · ${CONV_LABELS[sub] ?? sub}`;
-  return TYPE_LABELS[type] ?? type;
+  if (type === "Biquad") return t(BIQUAD_LABELS[sub] ?? "EQ");
+  if (type === "BiquadCombo") return t(COMBO_LABELS[sub] ?? "EQ combinato");
+  if (type === "Conv") return `FIR · ${t(CONV_LABELS[sub] ?? sub)}`;
+  return t(TYPE_LABELS[type] ?? type);
 }
 
 // ---------------------------------------------------------------------------
@@ -521,7 +522,7 @@ export function primaryDef(type: string, parameters: Params = {}): PrimaryDef | 
   switch (type) {
     case "Delay": {
       const d = DELAY_STEPS[String(parameters.unit ?? "ms")] ?? DELAY_STEPS.ms;
-      return { key: "delay", min: 0, ...d };
+      return { key: "delay", min: 0, ...d, unit: t(d.unit) };
     }
     case "Gain":
       return parameters.scale === "linear"

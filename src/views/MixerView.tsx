@@ -17,6 +17,7 @@ import { useStudio } from "../state/store.ts";
 import type { CamillaConfig, Mixer } from "../types/camilla.ts";
 import { MixerCables } from "./MixerCables.tsx";
 import "./mixer.css";
+import { t } from "../i18n/index.ts";
 
 const COARSE = 0.2;
 const FINE = 0.02;
@@ -82,15 +83,15 @@ function Inspector({ config, name, cell, label, liveDb, onPreview, onSet, onClos
     if (v !== cell.db) onSet(v);
   };
   return (
-    <aside className="mx-insp" aria-label="Dettaglio collegamento">
+    <aside className="mx-insp" aria-label={t("Dettaglio collegamento")}>
       <header>
         <strong>{label}</strong>
-        <button type="button" className="mx-x" onClick={onClose} aria-label="Chiudi">
+        <button type="button" className="mx-x" onClick={onClose} aria-label={t("Chiudi")}>
           ×
         </button>
       </header>
       <NumberField
-        label="Guadagno"
+        label={t("Guadagno")}
         unit="dB"
         value={Math.round(num * 10) / 10}
         min={PATCH_MIN_DB}
@@ -105,7 +106,7 @@ function Inspector({ config, name, cell, label, liveDb, onPreview, onSet, onClos
         max={PATCH_MAX_DB}
         step={0.1}
         value={Math.min(PATCH_MAX_DB, num)}
-        aria-label="Guadagno"
+        aria-label={t("Guadagno")}
         onChange={(e) => onPreview(Number(e.currentTarget.value))}
         onPointerUp={(e) => commitSlider(e.currentTarget)}
         onKeyUp={(e) => commitSlider(e.currentTarget)}
@@ -117,7 +118,7 @@ function Inspector({ config, name, cell, label, liveDb, onPreview, onSet, onClos
           aria-pressed={cell.inverted}
           onClick={() => apply(setMixerSourceInverted(config, name, cell.dest, cell.channel, !cell.inverted))}
         >
-          Ø Fase
+          {t("Ø Fase")}
         </button>
         <button
           type="button"
@@ -125,14 +126,14 @@ function Inspector({ config, name, cell, label, liveDb, onPreview, onSet, onClos
           aria-pressed={cell.mute}
           onClick={() => apply(setMixerSourceMute(config, name, cell.dest, cell.channel, !cell.mute))}
         >
-          Mute
+          {t("Mute")}
         </button>
         <button
           type="button"
           className="mx-btn"
           onClick={() => apply(toggleMixerSource(config, name, cell.dest, cell.channel))}
         >
-          Scollega
+          {t("Scollega")}
         </button>
       </div>
     </aside>
@@ -316,7 +317,7 @@ function MixerMatrix({ name, mixer, config, mode }: { name: string; mixer: Mixer
         <div
           className="mx-matrix"
           role="grid"
-          aria-label={`Matrice del mixer ${name}`}
+          aria-label={t("Matrice del mixer {name}", { name })}
           style={{ gridTemplateColumns: `minmax(56px, auto) repeat(${ins.length}, var(--mx-col)) 34px` }}
         >
           <div />
@@ -348,11 +349,11 @@ function MixerMatrix({ name, mixer, config, mode }: { name: string; mixer: Mixer
                       data-on={cell.connected}
                       data-sel={selKey === key}
                       aria-selected={selKey === key}
-                      aria-label={cell.connected ? `${label}, ${formatGain(db)} dB` : `Collega ${label}`}
+                      aria-label={cell.connected ? `${label}, ${formatGain(db)} dB` : t("Collega {label}", { label })}
                       title={
                         cell.connected
-                          ? `${label}: trascina in verticale per il guadagno, doppio clic = 0 dB`
-                          : `Collega ${label}`
+                          ? t("{label}: trascina in verticale per il guadagno, doppio clic = 0 dB", { label })
+                          : t("Collega {label}", { label })
                       }
                       onPointerDown={(e) => onCellPointerDown(e, cell)}
                       onClick={() => {
@@ -368,7 +369,7 @@ function MixerMatrix({ name, mixer, config, mode }: { name: string; mixer: Mixer
                   type="button"
                   className="mx-rowmute"
                   aria-pressed={rowMuted}
-                  title={`Silenzia l'uscita ${outLabel(dest)}`}
+                  title={t("Silenzia l'uscita {name}", { name: outLabel(dest) })}
                   onClick={() => send(setMixerDestMute(config, name, dest, !rowMuted))}
                 >
                   M
@@ -435,7 +436,7 @@ export function MixerView() {
   if (!config) {
     return (
       <section className="panel">
-        <p className="eq-hint">In attesa della configurazione di CamillaDSP…</p>
+        <p className="eq-hint">{t("In attesa della configurazione di CamillaDSP…")}</p>
       </section>
     );
   }
@@ -445,15 +446,15 @@ export function MixerView() {
     <div className="mixer-view">
       <section className="panel mx-panel">
         <header className="eq-toolbar">
-          <div className="mx-seg" role="tablist" aria-label="Vista">
+          <div className="mx-seg" role="tablist" aria-label={t("Vista")}>
             {(["cavi", "tabella"] as const).map((m) => (
               <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => setMode(m)}>
-                {m === "cavi" ? "Cavi" : "Tabella"}
+                {m === "cavi" ? t("Cavi") : t("Tabella")}
               </button>
             ))}
           </div>
           {names.length > 1 && (
-            <div className="chips" role="tablist" aria-label="Mixer">
+            <div className="chips" role="tablist" aria-label={t("Mixer")}>
               {names.map((n) => (
                 <button
                   key={n}
@@ -474,15 +475,15 @@ export function MixerView() {
             </span>
           )}
           <div className="eq-toolbar-spacer" />
-          <button type="button" className="ghost-button" disabled={past === 0} onClick={undo} title="Annulla (Ctrl+Z)">
-            ↶ Annulla
+          <button type="button" className="ghost-button" disabled={past === 0} onClick={undo} title={t("Annulla (Ctrl+Z)")}>
+            ↶ {t("Annulla")}
           </button>
           <button
             type="button"
             className="ghost-button"
             disabled={future === 0}
             onClick={redo}
-            title="Ripristina (Ctrl+Y)"
+            title={t("Ripristina (Ctrl+Y)")}
           >
             ↷
           </button>
@@ -491,19 +492,19 @@ export function MixerView() {
           <div className="eq-banner" role="alert">
             <span>{error}</span>
             <button type="button" className="ghost-button" onClick={clearError}>
-              Chiudi
+              {t("Chiudi")}
             </button>
           </div>
         )}
         {name && mixer ? (
           <MixerMatrix name={name} mixer={mixer} config={config} mode={mode} />
         ) : (
-          <p className="eq-hint">La config non contiene mixer.</p>
+          <p className="eq-hint">{t("La config non contiene mixer.")}</p>
         )}
         <p className="eq-hint mx-hint">
           {mode === "cavi"
-            ? "Trascina da un ingresso a un'uscita per collegare a 0 dB. Rotella sul valore = ±0,5 dB (Maiusc: fine); doppio clic = 0 dB; tasto destro o Canc = scollega."
-            : "Clic su un punto vuoto: collega a 0 dB. Trascina in verticale (Maiusc: fine) o usa la rotella per il guadagno; doppio clic = 0 dB. Frecce, +/−, Invio, Canc da tastiera."}
+            ? t("Trascina da un ingresso a un'uscita per collegare a 0 dB. Rotella sul valore = ±0,5 dB (Maiusc: fine); doppio clic = 0 dB; tasto destro o Canc = scollega.")
+            : t("Clic su un punto vuoto: collega a 0 dB. Trascina in verticale (Maiusc: fine) o usa la rotella per il guadagno; doppio clic = 0 dB. Frecce, +/−, Invio, Canc da tastiera.")}
         </p>
       </section>
     </div>

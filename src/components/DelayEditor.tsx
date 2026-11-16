@@ -3,6 +3,7 @@ import type { FilterParameters } from "../eq/nodes.ts";
 import { commitParameters } from "../state/eq.ts";
 import type { DelayParameters } from "../types/camilla.ts";
 import "../views/pipeline.css";
+import { t } from "../i18n/index.ts";
 
 const asParams = (p: object) => p as unknown as FilterParameters;
 
@@ -11,9 +12,9 @@ export function DelayEditor({ name, parameters }: { name: string; parameters: De
   const send = (patch: Partial<DelayParameters>) => commitParameters(name, asParams({ ...parameters, ...patch }));
   return (
     <div className="pl-editor">
-      <NumberField label="Ritardo" value={parameters.delay} min={0} step={0.01} onCommit={(delay) => send({ delay })} />
+      <NumberField label={t("Ritardo")} value={parameters.delay} min={0} step={0.01} onCommit={(delay) => send({ delay })} />
       <label className="eq-field">
-        <span>Unità</span>
+        <span>{t("Unità")}</span>
         <select
           className="eq-input"
           value={parameters.unit ?? "ms"}
@@ -21,7 +22,7 @@ export function DelayEditor({ name, parameters }: { name: string; parameters: De
         >
           <option value="ms">ms</option>
           <option value="mm">mm</option>
-          <option value="samples">campioni</option>
+          <option value="samples">{t("campioni")}</option>
           <option value="us">µs</option>
         </select>
       </label>

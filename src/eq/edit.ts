@@ -3,6 +3,7 @@
 
 import type { CamillaConfig, Filter, FilterStep, PipelineStep } from "../types/camilla.ts";
 import type { FilterParameters } from "./nodes.ts";
+import { t } from "../i18n/index.ts";
 
 /** Descrizione che contrassegna gli step Filter gestiti da Studio. */
 export const STUDIO_STEP_DESCRIPTION = "Camilla Studio EQ";
@@ -116,7 +117,7 @@ export function addStudioNode(
   type: "Biquad" | "BiquadCombo" = "Biquad",
 ): { config: CamillaConfig; name: string } {
   const set = normalizeChannels(channels);
-  if (set.length === 0) throw new Error("serve almeno un canale");
+  if (set.length === 0) throw new Error(t("serve almeno un canale"));
   const name = nextStudioName(config, set);
   const filter = { type, description: null, parameters } as Filter;
   return {

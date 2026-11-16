@@ -30,6 +30,7 @@ import type {
   PipelineStep,
 } from "../types/camilla.ts";
 import "./pipeline.css";
+import { t } from "../i18n/index.ts";
 
 const TYPE_ICON: Record<string, { glyph: string; title: string }> = {
   Biquad: { glyph: "∿", title: "Biquad" },
@@ -38,9 +39,12 @@ const TYPE_ICON: Record<string, { glyph: string; title: string }> = {
   Gain: { glyph: "±", title: "Gain" },
   Delay: { glyph: "⏱", title: "Delay" },
 };
-const typeIcon = (type: string | undefined) => TYPE_ICON[type ?? ""] ?? { glyph: "•", title: type ?? "filtro mancante" };
+const typeIcon = (type: string | undefined) => {
+  const found = TYPE_ICON[type ?? ""];
+  return found ? { glyph: found.glyph, title: t(found.title) } : { glyph: "•", title: type ?? t("filtro mancante") };
+};
 
-const STRUCTURE_WARNING = "Riordinare o aggiungere step ricostruisce la pipeline: possibile breve click nell'audio.";
+const structureWarning = () => t("Riordinare o aggiungere step ricostruisce la pipeline: possibile breve click nell'audio.");
 
 // ---------------------------------------------------------------------------
 // Finestra di dialogo nella pagina
@@ -74,7 +78,7 @@ function ChannelPicker({ count, labels, value, onChange }: ChannelPickerProps) {
     <div className="pl-channels">
       <label className="pl-check">
         <input type="checkbox" checked={value === null} onChange={(e) => onChange(e.currentTarget.checked ? null : [])} />
-        tutti
+        {t("tutti")}
       </label>
       {Array.from({ length: count }, (_, i) => (
         <label key={i} className="pl-check">
@@ -127,7 +131,7 @@ function StepBlock({ config, step, index, channelCount, chLabel, drag, setBlockR
     body = (
       <div className="pl-body">
         <strong>{step.name}</strong>
-        <span className="pl-sub">{mixer ? `${mixer.channels.in} → ${mixer.channels.out} canali` : "mixer non definito"}</span>
+        <span className="pl-sub">{mixer ? t("{a} → {b} canali", { a: mixer.channels.in, b: mixer.channels.out }) : t("mixer non definito")}</span>
       </div>
     );
   } else if (step.type === "Processor") {
@@ -136,11 +140,11 @@ function StepBlock({ config, step, index, channelCount, chLabel, drag, setBlockR
     body = (
       <div className="pl-body">
         <strong>{step.name}</strong>
-        <span className="pl-sub">{processor?.type ?? "processore non definito"}</span>
+        <span className="pl-sub">{processor?.type ?? t("processore non definito")}</span>
       </div>
     );
   } else {
-    kind = "Filtri";
+    kind = t("Filtri");
     const fs = step as FilterStep;
     const channels = fs.channels ?? null;
     badge = (
@@ -148,10 +152,10 @@ function StepBlock({ config, step, index, channelCount, chLabel, drag, setBlockR
         type="button"
         className="pl-badge"
         aria-expanded={picking}
-        title="Modifica i canali di questo step"
+        title={t("Modifica i canali di questo step")}
         onClick={() => setPicking(!picking)}
       >
-        {channels === null ? "tutti" : channels.map((c) => chLabel(c)).join(", ")}
+        {channels === null ? t("tutti") : channels.map((c) => chLabel(c)).join(", ")}
       </button>
     );
     const choices = availableFilters(config, index);
@@ -177,7 +181,7 @@ function StepBlock({ config, step, index, channelCount, chLabel, drag, setBlockR
                 <button
                   type="button"
                   className="pl-chip"
-                  title={`${icon.title}${editable ? " — clic per modificare" : ""}`}
+                  title={`${icon.title}${editable ? ` — ${t("clic per modificare")}` : ""}`}
                   aria-expanded={editable ? editing === key : undefined}
                   onClick={() => editable && setEditing(editing === key ? null : key)}
                   data-editable={editable}
@@ -192,8 +196,8 @@ function StepBlock({ config, step, index, channelCount, chLabel, drag, setBlockR
                     type="button"
                     className="pl-mini"
                     disabled={i === 0}
-                    aria-label={`Sposta ${name} prima`}
-                    title="Prima"
+                    aria-label={t("Sposta {name} prima", { name })}
+                    title={t("Prima")}
                     onClick={() => apply(moveFilterInStep(config, index, i, i - 1))}
                   >
                     ‹
@@ -202,8 +206,8 @@ function StepBlock({ config, step, index, channelCount, chLabel, drag, setBlockR
                     type="button"
                     className="pl-mini"
                     disabled={i === fs.names.length - 1}
-                    aria-label={`Sposta ${name} dopo`}
-                    title="Dopo"
+                    aria-label={t("Sposta {name} dopo", { name })}
+                    title={t("Dopo")}
                     onClick={() => apply(moveFilterInStep(config, index, i, i + 1))}
                   >
                     ›
@@ -211,8 +215,8 @@ function StepBlock({ config, step, index, channelCount, chLabel, drag, setBlockR
                   <button
                     type="button"
                     className="pl-mini"
-                    aria-label={`Togli ${name} dallo step`}
-                    title="Togli dallo step (il filtro resta definito)"
+                    aria-label={t("Togli {name} dallo step", { name })}
+                    title={t("Togli dallo step (il filtro resta definito)")}
                     onClick={() => apply(removeFilterFromStep(config, index, name))}
                   >
                     ×
@@ -227,14 +231,14 @@ function StepBlock({ config, step, index, channelCount, chLabel, drag, setBlockR
               </li>
             );
           })}
-          {fs.names.length === 0 && <li className="pl-empty">nessun filtro</li>}
+          {fs.names.length === 0 && <li className="pl-empty">{t("nessun filtro")}</li>}
         </ul>
         {adding ? (
           <div className="pl-add">
             <select
               className="eq-input"
               defaultValue=""
-              aria-label="Filtro da aggiungere"
+              aria-label={t("Filtro da aggiungere")}
               onChange={(e) => {
                 const name = e.currentTarget.value;
                 if (name) apply(addFilterToStep(config, index, name));
@@ -242,7 +246,7 @@ function StepBlock({ config, step, index, channelCount, chLabel, drag, setBlockR
               }}
             >
               <option value="" disabled>
-                scegli un filtro…
+                {t("scegli un filtro…")}
               </option>
               {choices.map((n) => (
                 <option key={n} value={n}>
@@ -251,12 +255,12 @@ function StepBlock({ config, step, index, channelCount, chLabel, drag, setBlockR
               ))}
             </select>
             <button type="button" className="ghost-button" onClick={() => setAdding(false)}>
-              Annulla
+              {t("Annulla")}
             </button>
           </div>
         ) : (
           <button type="button" className="ghost-button pl-addbtn" disabled={choices.length === 0} onClick={() => setAdding(true)}>
-            + filtro
+            {t("+ filtro")}
           </button>
         )}
       </div>
@@ -277,8 +281,8 @@ function StepBlock({ config, step, index, channelCount, chLabel, drag, setBlockR
         <span
           className="pl-handle"
           role="button"
-          aria-label={`Trascina lo step ${index + 1} per spostarlo`}
-          title="Trascina per riordinare"
+          aria-label={t("Trascina lo step {n} per spostarlo", { n: index + 1 })}
+          title={t("Trascina per riordinare")}
           onPointerDown={(e) => onHandleDown(index, e)}
         >
           ⠿
@@ -291,12 +295,12 @@ function StepBlock({ config, step, index, channelCount, chLabel, drag, setBlockR
           type="button"
           className="pl-mini pl-bypass"
           aria-pressed={bypassed}
-          title={bypassed ? "Step in bypass: clic per riattivarlo" : "Metti lo step in bypass"}
+          title={bypassed ? t("Step in bypass: clic per riattivarlo") : t("Metti lo step in bypass")}
           onClick={() => apply(setStepBypass(config, index, !bypassed))}
         >
-          Bypass
+          {t("Bypass")}
         </button>
-        <button type="button" className="pl-mini" aria-label={`Elimina lo step ${index + 1}`} title="Elimina lo step" onClick={() => onDelete(index)}>
+        <button type="button" className="pl-mini" aria-label={t("Elimina lo step {n}", { n: index + 1 })} title={t("Elimina lo step")} onClick={() => onDelete(index)}>
           🗑
         </button>
       </header>
@@ -348,7 +352,7 @@ export function PipelineView() {
   if (!config) {
     return (
       <section className="panel">
-        <p className="eq-hint">In attesa della configurazione di CamillaDSP…</p>
+        <p className="eq-hint">{t("In attesa della configurazione di CamillaDSP…")}</p>
       </section>
     );
   }
@@ -426,29 +430,29 @@ export function PipelineView() {
       <section className="panel">
         <header className="eq-toolbar">
           <button type="button" className="ghost-button" onClick={openCreate} disabled={filterNames.length === 0}>
-            + Step di filtri
+            {t("+ Step di filtri")}
           </button>
           <div className="eq-toolbar-spacer" />
-          <button type="button" className="ghost-button" disabled={past === 0} onClick={undo} title="Annulla (Ctrl+Z)">
-            ↶ Annulla
+          <button type="button" className="ghost-button" disabled={past === 0} onClick={undo} title={t("Annulla (Ctrl+Z)")}>
+            ↶ {t("Annulla")}
           </button>
-          <button type="button" className="ghost-button" disabled={future === 0} onClick={redo} title="Ripristina (Ctrl+Y)">
+          <button type="button" className="ghost-button" disabled={future === 0} onClick={redo} title={t("Ripristina (Ctrl+Y)")}>
             ↷
           </button>
         </header>
         <div className="pl-warning" role="note">
-          <span aria-hidden="true">⚠</span> {STRUCTURE_WARNING}
+          <span aria-hidden="true">⚠</span> {structureWarning()}
         </div>
         {error && (
           <div className="eq-banner" role="alert">
             <span>{error}</span>
             <button type="button" className="ghost-button" onClick={clearError}>
-              Chiudi
+              {t("Chiudi")}
             </button>
           </div>
         )}
-        <div className="pl-flow" aria-label="Pipeline" data-dragging={drag !== null}>
-          <div className="pl-terminal">Ingresso · {config.devices.capture.channels} canali</div>
+        <div className="pl-flow" aria-label={t("Pipeline")} data-dragging={drag !== null}>
+          <div className="pl-terminal">{t("Ingresso · {n} canali", { n: config.devices.capture.channels })}</div>
           {pipeline.map((step, i) => (
             <StepBlock
               key={`${i}-${step.type}-${"name" in step ? step.name : ""}`}
@@ -463,20 +467,23 @@ export function PipelineView() {
               onDelete={setConfirm}
             />
           ))}
-          <div className="pl-terminal">Uscita · {endCount} canali</div>
+          <div className="pl-terminal">{t("Uscita · {n} canali", { n: endCount })}</div>
         </div>
-        {pipeline.length === 0 && <p className="eq-hint">La pipeline è vuota.</p>}
+        {pipeline.length === 0 && <p className="eq-hint">{t("La pipeline è vuota.")}</p>}
       </section>
 
       {confirm !== null && pipeline[confirm] && (
-        <Dialog title="Eliminare lo step?" onClose={() => setConfirm(null)}>
+        <Dialog title={t("Eliminare lo step?")} onClose={() => setConfirm(null)}>
           <p>
-            Lo step {confirm + 1} ({pipeline[confirm].type === "Filter" ? "Filtri" : pipeline[confirm].type}) viene tolto dalla
-            pipeline. I filtri restano definiti nella config. {STRUCTURE_WARNING}
+            {t("Lo step {n} ({type}) viene tolto dalla pipeline. I filtri restano definiti nella config.", {
+              n: confirm + 1,
+              type: pipeline[confirm].type === "Filter" ? t("Filtri") : pipeline[confirm].type,
+            })}{" "}
+            {structureWarning()}
           </p>
           <div className="pl-dialog-actions">
             <button type="button" className="ghost-button" onClick={() => setConfirm(null)}>
-              Annulla
+              {t("Annulla")}
             </button>
             <button
               type="button"
@@ -486,16 +493,16 @@ export function PipelineView() {
                 setConfirm(null);
               }}
             >
-              Elimina
+              {t("Elimina")}
             </button>
           </div>
         </Dialog>
       )}
 
       {creating && (
-        <Dialog title="Nuovo step di filtri" onClose={() => setCreating(false)}>
+        <Dialog title={t("Nuovo step di filtri")} onClose={() => setCreating(false)}>
           <label className="eq-field">
-            <span>Primo filtro</span>
+            <span>{t("Primo filtro")}</span>
             <select className="eq-input" value={newFilter} onChange={(e) => setNewFilter(e.currentTarget.value)}>
               {filterNames.map((n) => (
                 <option key={n} value={n}>
@@ -505,7 +512,7 @@ export function PipelineView() {
             </select>
           </label>
           <div className="eq-field">
-            <span>Canali</span>
+            <span>{t("Canali")}</span>
             <ChannelPicker
               count={endCount}
               labels={labelFor(pipeline.length)}
@@ -513,10 +520,10 @@ export function PipelineView() {
               onChange={setNewChannels}
             />
           </div>
-          <p className="pl-sub">Lo step viene aggiunto in coda alla pipeline; poi si può trascinare dove serve.</p>
+          <p className="pl-sub">{t("Lo step viene aggiunto in coda alla pipeline; poi si può trascinare dove serve.")}</p>
           <div className="pl-dialog-actions">
             <button type="button" className="ghost-button" onClick={() => setCreating(false)}>
-              Annulla
+              {t("Annulla")}
             </button>
             <button
               type="button"
@@ -527,7 +534,7 @@ export function PipelineView() {
                 setCreating(false);
               }}
             >
-              Aggiungi
+              {t("Aggiungi")}
             </button>
           </div>
         </Dialog>

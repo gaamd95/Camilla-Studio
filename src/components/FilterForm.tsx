@@ -10,6 +10,7 @@ import type { DelayParameters, GainParameters } from "../types/camilla.ts";
 import { DelayEditor } from "./DelayEditor.tsx";
 import { GainEditor } from "./GainEditor.tsx";
 import { NumberField } from "./NumberField.tsx";
+import { t } from "../i18n/index.ts";
 
 /** I tipi che CamillaDSP aggiorna al volo senza ricostruire la pipeline. */
 const LIVE_TYPES = new Set(["Biquad", "BiquadCombo", "Gain", "Delay"]);
@@ -53,7 +54,7 @@ function TextField({ label, value, hint, onCommit }: { label: string; value: str
     setDraft(null);
   };
   return (
-    <label className="eq-field fm-wide" title={hint}>
+    <label className="eq-field fm-wide" title={hint ? t(hint) : undefined}>
       <span>{label}</span>
       <input
         className="eq-input"
@@ -65,7 +66,7 @@ function TextField({ label, value, hint, onCommit }: { label: string; value: str
           else if (e.key === "Escape") setDraft(null);
         }}
       />
-      {hint && <small className="fm-hint">{hint}</small>}
+      {hint && <small className="fm-hint">{t(hint)}</small>}
     </label>
   );
 }
@@ -84,9 +85,9 @@ function Optional({
   if (!field.optional) return <>{children}</>;
   return (
     <div className="fm-optional">
-      <label className="pl-check" title="Se disattivato vale il predefinito di CamillaDSP">
+      <label className="pl-check" title={t("Se disattivato vale il predefinito di CamillaDSP")}>
         <input type="checkbox" checked={active} onChange={(e) => onToggle(e.currentTarget.checked)} />
-        <span>{field.label}</span>
+        <span>{t(field.label)}</span>
       </label>
       {active && children}
     </div>
@@ -103,7 +104,7 @@ function FieldRow({ field, parameters, set }: { field: FieldDef; parameters: Par
       return (
         <Optional field={field} active={present} onToggle={toggle}>
           <NumberField
-            label={field.optional ? "" : field.label}
+            label={field.optional ? "" : t(field.label)}
             value={typeof raw === "number" ? raw : 0}
             min={field.min}
             max={field.max}
@@ -117,11 +118,11 @@ function FieldRow({ field, parameters, set }: { field: FieldDef; parameters: Par
       return (
         <Optional field={field} active={present} onToggle={(on) => set({ [field.key]: on ? field.options![0].value : null })}>
           <label className="eq-field">
-            {!field.optional && <span>{field.label}</span>}
+            {!field.optional && <span>{t(field.label)}</span>}
             <select className="eq-input" value={String(raw ?? field.options![0].value)} onChange={(e) => set({ [field.key]: e.currentTarget.value })}>
               {field.options!.map((o) => (
                 <option key={o.value} value={o.value}>
-                  {o.label}
+                  {t(o.label)}
                 </option>
               ))}
             </select>
@@ -132,17 +133,17 @@ function FieldRow({ field, parameters, set }: { field: FieldDef; parameters: Par
       return (
         <label className="pl-check">
           <input type="checkbox" checked={raw === true} onChange={(e) => set({ [field.key]: e.currentTarget.checked })} />
-          <span>{field.label}</span>
+          <span>{t(field.label)}</span>
         </label>
       );
     case "text":
-      return <TextField label={field.label} value={typeof raw === "string" ? raw : ""} hint={field.hint} onCommit={(v) => set({ [field.key]: v })} />;
+      return <TextField label={t(field.label)} value={typeof raw === "string" ? raw : ""} hint={field.hint} onCommit={(v) => set({ [field.key]: v })} />;
     case "numbers": {
       const text = Array.isArray(raw) ? raw.join(", ") : "";
       return (
         <Optional field={field} active={present} onToggle={toggle}>
           <TextField
-            label={field.optional ? "" : field.label}
+            label={field.optional ? "" : t(field.label)}
             value={text}
             hint={field.hint}
             onCommit={(v) => {
@@ -168,7 +169,7 @@ function AltRow({ field, parameters, replace }: { field: AltFieldDef; parameters
     <>
       {field.choices.length > 1 && (
         <label className="eq-field">
-          <span>Larghezza come</span>
+          <span>{t("Larghezza come")}</span>
           <select
             className="eq-input"
             value={current.key}
@@ -179,14 +180,14 @@ function AltRow({ field, parameters, replace }: { field: AltFieldDef; parameters
           >
             {field.choices.map((c) => (
               <option key={c.key} value={c.key}>
-                {c.label}
+                {t(c.label)}
               </option>
             ))}
           </select>
         </label>
       )}
       <NumberField
-        label={field.choices.length > 1 ? current.label : "Q"}
+        label={field.choices.length > 1 ? t(current.label) : "Q"}
         value={value}
         min={current.min}
         max={current.max}
@@ -213,7 +214,7 @@ export function FilterForm({ name, kind, type, parameters }: FilterFormProps) {
     <div className="pl-editor fm-form">
       {choices && (
         <label className="eq-field">
-          <span>Tipo</span>
+          <span>{t("Tipo")}</span>
           <select
             className="eq-input"
             value={String(parameters.type ?? "")}
@@ -234,7 +235,7 @@ export function FilterForm({ name, kind, type, parameters }: FilterFormProps) {
           <FieldRow key={(field as FieldDef).key} field={field as FieldDef} parameters={parameters} set={set} />
         ),
       )}
-      {fields.length === 0 && !choices && <p className="fm-hint">Questo blocco non ha parametri.</p>}
+      {fields.length === 0 && !choices && <p className="fm-hint">{t("Questo blocco non ha parametri.")}</p>}
     </div>
   );
 }

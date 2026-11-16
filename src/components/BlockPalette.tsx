@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PALETTE } from "../filters/catalog.ts";
 import type { GlyphName, PaletteEntry } from "../filters/catalog.ts";
+import { t } from "../i18n/index.ts";
 
 const P: Record<GlyphName, React.ReactNode> = {
   gain: <path d="M4 16 12 6l8 10M4 20h16" />,
@@ -77,24 +78,24 @@ export function BlockPalette({ x, y, onPick, onClose }: BlockPaletteProps) {
     const q = query.trim().toLowerCase();
     const map = new Map<string, PaletteEntry[]>();
     for (const e of PALETTE) {
-      if (q && !`${e.label} ${e.group} ${e.hint}`.toLowerCase().includes(q)) continue;
+      if (q && !`${t(e.label)} ${t(e.group)} ${t(e.hint)}`.toLowerCase().includes(q)) continue;
       map.set(e.group, [...(map.get(e.group) ?? []), e]);
     }
     return [...map];
   }, [query]);
 
   return (
-    <div ref={ref} className="bp-menu" data-ui style={{ left: x, top: y }} role="menu" aria-label="Aggiungi blocco">
-      <input className="eq-input bp-search" placeholder="Cerca un blocco…" value={query} autoFocus onChange={(e) => setQuery(e.currentTarget.value)} />
+    <div ref={ref} className="bp-menu" data-ui style={{ left: x, top: y }} role="menu" aria-label={t("Aggiungi blocco")}>
+      <input className="eq-input bp-search" placeholder={t("Cerca un blocco…")} value={query} autoFocus onChange={(e) => setQuery(e.currentTarget.value)} />
       <div className="bp-list">
-        {groups.length === 0 && <p className="bp-empty">Nessun blocco trovato</p>}
+        {groups.length === 0 && <p className="bp-empty">{t("Nessun blocco trovato")}</p>}
         {groups.map(([group, entries]) => (
           <section key={group}>
-            <h4>{group}</h4>
+            <h4>{t(group)}</h4>
             {entries.map((e) => (
-              <button key={e.id} type="button" role="menuitem" className="bp-item" title={e.hint} onClick={() => onPick(e)}>
+              <button key={e.id} type="button" role="menuitem" className="bp-item" title={t(e.hint)} onClick={() => onPick(e)}>
                 <Glyph name={e.icon} />
-                <span>{e.label}</span>
+                <span>{t(e.label)}</span>
               </button>
             ))}
           </section>

@@ -81,6 +81,7 @@ import { openEq } from "../state/ui.ts";
 import type { CamillaConfig, DelayParameters, Filter, GainParameters } from "../types/camilla.ts";
 import { PipelineView } from "./PipelineView.tsx";
 import "./graph.css";
+import { t } from "../i18n/index.ts";
 
 const MARGIN = 40;
 const MIN_K = 0.25;
@@ -137,7 +138,7 @@ function definitionOf(config: CamillaConfig, node: GraphNode): { type: string; p
 
 function blockDetail(config: CamillaConfig, node: GraphNode): string {
   const def = definitionOf(config, node);
-  if (!def) return "non definito";
+  if (!def) return t("non definito");
   if (def.kind === "filter") {
     const filter = config.filters![node.filter!] as Filter;
     if (filter.type === "Gain") return formatSignedDb(gainDb(filter.parameters as GainParameters));
@@ -169,11 +170,11 @@ function primaryOfNode(config: CamillaConfig, node: GraphNode): { def: PrimaryDe
 /** Il valore principale scritto sul nodo (con `override` durante la rotella). */
 function primaryText(type: string, def: PrimaryDef, params: Params, override?: number): string {
   const v = override ?? primaryNumber(def, params);
-  if (type === "Volume") return `Fader ${String(params.fader ?? "")}`;
+  if (type === "Volume") return t("Fader {name}", { name: String(params.fader ?? "") });
   if (v === null) return typeLabel(type, params);
   if (type === "Delay") return formatDelay({ delay: v, unit: (params.unit as DelayParameters["unit"]) ?? "ms" });
   if (type === "Gain" && def.unit === "") return `× ${String(v).replace(".", ",")}`;
-  if (type === "Loudness") return `Rif. ${formatSignedDb(v)}`;
+  if (type === "Loudness") return t("Rif. {v}", { v: formatSignedDb(v) });
   return formatSignedDb(v);
 }
 
@@ -196,7 +197,7 @@ function InlineNumber({ initial, unit, className, onDone }: { initial: string; u
         ref={ref}
         defaultValue={initial}
         inputMode="decimal"
-        aria-label="Valore"
+        aria-label={t("Valore")}
         onKeyDown={(e) => {
           if (e.key === "Enter") finish(true);
           else if (e.key === "Escape") {
@@ -255,7 +256,7 @@ function NameField({ value, onCommit }: { value: string; onCommit: (v: string) =
   };
   return (
     <label className="eq-field">
-      <span>Nome</span>
+      <span>{t("Nome")}</span>
       <input
         className="eq-input"
         value={draft ?? value}
@@ -282,13 +283,13 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
         <header>
           <div>
             <strong>{labels[node.channel ?? 0]}</strong>
-            <small>{node.kind === "input" ? "Ingresso del dispositivo" : "Uscita del dispositivo"}</small>
+            <small>{node.kind === "input" ? t("Ingresso del dispositivo") : t("Uscita del dispositivo")}</small>
           </div>
-          <button type="button" className="ghost-button" onClick={onClose} aria-label="Chiudi pannello">
+          <button type="button" className="ghost-button" onClick={onClose} aria-label={t("Chiudi pannello")}>
             ✕
           </button>
         </header>
-        <p className="gr-note">Trascina dalla porta a un'altra porta per collegare. Ogni cavo porta un solo canale.</p>
+        <p className="gr-note">{t("Trascina dalla porta a un'altra porta per collegare. Ogni cavo porta un solo canale.")}</p>
       </aside>
     );
   }
@@ -299,17 +300,17 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
       <aside className="gr-panel" data-ui>
         <header>
           <div>
-            <strong>Mixer {node.mixer}</strong>
-            <small>Mescola e smista i canali</small>
+            <strong>{t("Mixer {name}", { name: node.mixer ?? "" })}</strong>
+            <small>{t("Mescola e smista i canali")}</small>
           </div>
-          <button type="button" className="ghost-button" onClick={onClose} aria-label="Chiudi pannello">
+          <button type="button" className="ghost-button" onClick={onClose} aria-label={t("Chiudi pannello")}>
             ✕
           </button>
         </header>
         {mixer && (
           <div className="pl-editor">
             <NumberField
-              label="Ingressi"
+              label={t("Ingressi")}
               disabled={ctx.locked}
               value={mixer.channels.in}
               min={1}
@@ -320,7 +321,7 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
               }}
             />
             <NumberField
-              label="Uscite"
+              label={t("Uscite")}
               disabled={ctx.locked}
               value={mixer.channels.out}
               min={1}
@@ -333,13 +334,12 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
           </div>
         )}
         <p className="gr-note">
-          Il routing interno è la tabella nel nodo (colonne = ingressi, righe = uscite): clic su una casella vuota per
-          collegare a 0 dB, clic sul valore per modificarlo (o la rotella), tasto destro per fase, mute e scollega.
+          {t("Il routing interno è la tabella nel nodo (colonne = ingressi, righe = uscite): clic su una casella vuota per collegare a 0 dB, clic sul valore per modificarlo (o la rotella), tasto destro per fase, mute e scollega.")}
         </p>
         <div className="gr-actions">
           {confirm ? (
             <span className="gr-confirm">
-              Eliminare?
+              {t("Eliminare?")}
               <button
                 type="button"
                 className="ghost-button danger"
@@ -348,15 +348,15 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
                   onClose();
                 }}
               >
-                Sì, elimina
+                {t("Sì, elimina")}
               </button>
               <button type="button" className="ghost-button" onClick={() => setConfirm(false)}>
-                Annulla
+                {t("Annulla")}
               </button>
             </span>
           ) : (
             <button type="button" className="ghost-button danger" disabled={ctx.locked} onClick={() => setConfirm(true)}>
-              Elimina
+              {t("Elimina")}
             </button>
           )}
         </div>
@@ -379,7 +379,7 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
     const kind = node.filter !== undefined ? "filter" : "processor";
     const next = kind === "filter" ? renameFilter(config, name, to) : renameProcessor(config, name, to);
     if (!next) {
-      ctx.toast("Nome non valido o già usato da un altro filtro o processor");
+      ctx.toast(t("Nome non valido o già usato da un altro filtro o processor"));
       return;
     }
     const r = renameRef(graph, kind, name, to);
@@ -413,50 +413,50 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
       <header>
         <div>
           <strong>{name}</strong>
-          <small>{def ? typeLabel(def.type, def.parameters) : "Non definito"}{free ? " · non collegato" : ""}</small>
+          <small>{def ? typeLabel(def.type, def.parameters) : t("Non definito")}{free ? ` · ${t("non collegato")}` : ""}</small>
         </div>
-        <button type="button" className="ghost-button" onClick={onClose} aria-label="Chiudi pannello">
+        <button type="button" className="ghost-button" onClick={onClose} aria-label={t("Chiudi pannello")}>
           ✕
         </button>
       </header>
-      {ctx.locked && <p className="gr-note">Pipeline bloccata: parametri in sola lettura.</p>}
+      {ctx.locked && <p className="gr-note">{t("Pipeline bloccata: parametri in sola lettura.")}</p>}
       <fieldset className="gr-fieldset" disabled={ctx.locked}>
       <NameField value={name} onCommit={rename} />
       <div className="gr-ports-row">
-        <span className="gr-label">Numero di canali</span>
-        <div className="gr-stepper" role="group" aria-label="Numero di canali">
-          <button type="button" className="ghost-button" disabled={ctx.locked || ports <= 1} aria-label="Un canale in meno" onClick={() => setPorts(ports - 1)}>
+        <span className="gr-label">{t("Numero di canali")}</span>
+        <div className="gr-stepper" role="group" aria-label={t("Numero di canali")}>
+          <button type="button" className="ghost-button" disabled={ctx.locked || ports <= 1} aria-label={t("Un canale in meno")} onClick={() => setPorts(ports - 1)}>
             −
           </button>
           <output aria-live="polite">{ports}</output>
-          <button type="button" className="ghost-button" disabled={ctx.locked || ports >= maxPorts} aria-label="Un canale in più" onClick={() => setPorts(ports + 1)}>
+          <button type="button" className="ghost-button" disabled={ctx.locked || ports >= maxPorts} aria-label={t("Un canale in più")} onClick={() => setPorts(ports + 1)}>
             +
           </button>
         </div>
-        {ports < maxPorts && ports > 1 && portCh.some((c, i) => i === ports - 1 && c !== null) && <span className="gr-note">Togliere l'ultima porta stacca i suoi cavi.</span>}
+        {ports < maxPorts && ports > 1 && portCh.some((c, i) => i === ports - 1 && c !== null) && <span className="gr-note">{t("Togliere l'ultima porta stacca i suoi cavi.")}</span>}
       </div>
       {sharedWith > 0 && (
-        <p className="gr-note gr-shared-note">Questo filtro è usato anche da altri {sharedWith} blocchi: una modifica vale per tutti.</p>
+        <p className="gr-note gr-shared-note">{t("Questo filtro è usato anche da altri {n} blocchi: una modifica vale per tutti.", { n: sharedWith })}</p>
       )}
       {def && <FilterForm name={name} kind={def.kind} type={def.type} parameters={def.parameters} />}
       </fieldset>
       <div className="gr-channels">
-        <span className="gr-label">Canali sulle porte</span>
+        <span className="gr-label">{t("Canali sulle porte")}</span>
         {channels.length > 0 ? (
           <ol className="gr-port-list">
             {portCh.map((c, i) => (
               <li key={i}>
-                Porta {i + 1}: {c === null ? <em>vuota</em> : names[c] ?? `Canale ${c + 1}`}
+                {t("Porta {n}:", { n: i + 1 })} {c === null ? <em>{t("vuota")}</em> : names[c] ?? t("Canale {n}", { n: c + 1 })}
               </li>
             ))}
           </ol>
         ) : (
-          <span className="gr-note">Nessuno: i canali si decidono con i cavi.</span>
+          <span className="gr-note">{t("Nessuno: i canali si decidono con i cavi.")}</span>
         )}
       </div>
       {def && EQ_TYPES.has(def.type) && (
         <button type="button" className="ghost-button" onClick={() => openEq(channels[0] ?? 0)}>
-          Apri nell'EQ
+          {t("Apri nell'EQ")}
         </button>
       )}
       <fieldset className="gr-fieldset" disabled={ctx.locked}>
@@ -467,24 +467,24 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
           aria-pressed={node.bypassed === true}
           onClick={() => ctx.commit(updateNode(graph, node.id, { bypassed: node.bypassed !== true }), config)}
         >
-          {node.bypassed ? "Riattiva" : "Bypass"}
+          {node.bypassed ? t("Riattiva") : t("Bypass")}
         </button>
         <button type="button" className="ghost-button" disabled={ctx.locked} onClick={duplicate}>
-          Duplica
+          {t("Duplica")}
         </button>
         {confirm ? (
           <span className="gr-confirm">
-            Eliminare?
+            {t("Eliminare?")}
             <button type="button" className="ghost-button danger" onClick={remove}>
-              Sì, elimina
+              {t("Sì, elimina")}
             </button>
             <button type="button" className="ghost-button" onClick={() => setConfirm(false)}>
-              Annulla
+              {t("Annulla")}
             </button>
           </span>
         ) : (
           <button type="button" className="ghost-button danger" disabled={ctx.locked} onClick={() => setConfirm(true)}>
-            Elimina
+            {t("Elimina")}
           </button>
         )}
       </div>
@@ -505,7 +505,7 @@ function MixCableEditor({ sel, at, config, locked, onClose }: { sel: Extract<Sel
   return (
     <fieldset className="gr-cable-editor gr-fieldset" disabled={locked} data-ui style={{ left: at.x, top: at.y + 14 }}>
       <NumberField
-        label="Guadagno"
+        label={t("Guadagno")}
         unit="dB"
         step={0.5}
         value={Number.isFinite(db) ? db : -60}
@@ -513,11 +513,11 @@ function MixCableEditor({ sel, at, config, locked, onClose }: { sel: Extract<Sel
       />
       <label className="pl-check">
         <input type="checkbox" checked={source.inverted === true} onChange={(e) => applyStructural(setMixerSourceInverted(config, mixer, dest, channel, e.currentTarget.checked))} />
-        Inverti (Ø)
+        {t("Inverti (Ø)")}
       </label>
       <label className="pl-check">
         <input type="checkbox" checked={source.mute === true} onChange={(e) => applyStructural(setMixerSourceMute(config, mixer, dest, channel, e.currentTarget.checked))} />
-        Muto
+        {t("Muto")}
       </label>
       <button
         type="button"
@@ -528,7 +528,7 @@ function MixCableEditor({ sel, at, config, locked, onClose }: { sel: Extract<Sel
           onClose();
         }}
       >
-        Scollega
+        {t("Scollega")}
       </button>
     </fieldset>
   );
@@ -548,7 +548,6 @@ function loadSnap(): boolean {
   }
 }
 
-const LOCKED_TEXT = "Modifiche bloccate";
 const WHEEL_DEBOUNCE_MS = 400;
 
 function distanceToCable(a: Point, b: Point, p: Point): number {
@@ -723,7 +722,7 @@ export function PipelineGraphView() {
   /** Rifiuta un'azione strutturale quando la Pipeline è bloccata. */
   const refuseIfLocked = (): boolean => {
     if (!lockedRef.current) return false;
-    setToast(LOCKED_TEXT);
+    setToast(t("Modifiche bloccate"));
     setPulse((n) => n + 1);
     return true;
   };
@@ -938,9 +937,9 @@ export function PipelineGraphView() {
       <div className="gr-list-wrap">
         <div className="gr-toolbar">
           <button type="button" className="ghost-button" aria-pressed="true" onClick={() => setList(false)}>
-            Vista elenco
+            {t("Vista elenco")}
           </button>
-          <span className="gr-hint">Clicca per tornare alla vista a nodi.</span>
+          <span className="gr-hint">{t("Clicca per tornare alla vista a nodi.")}</span>
         </div>
         <PipelineView />
       </div>
@@ -948,7 +947,7 @@ export function PipelineGraphView() {
   }
 
   if (!storeConfig || !config || !graph || !compiled) {
-    return <p className="ch-nodata">Nessuna configurazione: collegati a CamillaDSP per vedere la pipeline.</p>;
+    return <p className="ch-nodata">{t("Nessuna configurazione: collegati a CamillaDSP per vedere la pipeline.")}</p>;
   }
 
   const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
@@ -1225,7 +1224,7 @@ export function PipelineGraphView() {
       const want = pending.side === "out" ? "in" : "out";
       const counts = portCounts(node, config);
       if ((want === "in" ? counts.inputs : counts.outputs) === 1) tapConnect({ node: id, port: 0, side: want });
-      else setToast("Tocca una porta del blocco");
+      else setToast(t("Tocca una porta del blocco"));
       return;
     }
     // bloccato: il clic seleziona soltanto (niente EQ, niente modifica sul posto)
@@ -1386,8 +1385,8 @@ export function PipelineGraphView() {
   const meta = effectiveMeta(storeConfig, metaDraft);
   const errors = compiled.errors;
   const status = compiled.ok
-    ? "Grafo valido · applicato"
-    : `Da completare: ${errors[0]?.message ?? "il grafo non è valido"}${errors.length > 1 ? ` (+${errors.length - 1})` : ""}`;
+    ? t("Grafo valido · applicato")
+    : `${t("Da completare:")} ${errors[0]?.message ?? t("il grafo non è valido")}${errors.length > 1 ? ` (+${errors.length - 1})` : ""}`;
 
   const cableColor = (c: Cable) => (cableErrors.has(c.id) ? RED : nodeColor(c.channel));
   const wireEnds = wire ? (wire.reverse ? { a: { x: wire.x, y: wire.y }, b: wire.anchor } : { a: wire.anchor, b: { x: wire.x, y: wire.y } }) : null;
@@ -1406,54 +1405,54 @@ export function PipelineGraphView() {
   return (
     <div className="gr-view">
       <div className="gr-toolbar" data-ui>
-        <button type="button" className="ghost-button" disabled={past === 0} onClick={undo} title="Annulla (Ctrl+Z)">
-          ↶ Annulla
+        <button type="button" className="ghost-button" disabled={past === 0} onClick={undo} title={t("Annulla (Ctrl+Z)")}>
+          ↶ {t("Annulla")}
         </button>
-        <button type="button" className="ghost-button" disabled={future === 0} onClick={redo} title="Ripristina (Ctrl+Y)">
+        <button type="button" className="ghost-button" disabled={future === 0} onClick={redo} title={t("Ripristina (Ctrl+Y)")}>
           ↷
         </button>
         <button type="button" className="ghost-button cfg-primary" disabled={locked} onClick={openPaletteFromButton}>
-          + Blocco
+          {t("+ Blocco")}
         </button>
         <button type="button" className="ghost-button" onClick={fit}>
-          Adatta alla finestra
+          {t("Adatta alla finestra")}
         </button>
         <button type="button" className="ghost-button" disabled={locked} onClick={rearrange}>
-          Disposizione automatica
+          {t("Disposizione automatica")}
         </button>
         <button
           type="button"
           className="ghost-button"
           aria-pressed={snap}
           onClick={toggleSnap}
-          title={`Snap alla griglia di ${GRID} px e alle guide di allineamento (Alt = temporaneamente disattivato)`}
+          title={t("Snap alla griglia di {n} px e alle guide di allineamento (Alt = temporaneamente disattivato)", { n: GRID })}
         >
           Snap
         </button>
         <label className="gr-meta">
-          <span>Titolo</span>
+          <span>{t("Titolo")}</span>
           <input className="eq-input" value={meta.title ?? ""} onChange={(e) => setMetaDraft({ title: e.target.value })} />
         </label>
         <label className="gr-meta">
-          <span>Descrizione</span>
+          <span>{t("Descrizione")}</span>
           <input className="eq-input" value={meta.description ?? ""} onChange={(e) => setMetaDraft({ description: e.target.value })} />
         </label>
         <span className="gr-spacer" />
-        <span className="gr-hint">{locked ? "Pipeline bloccata: solo lettura" : "Clic: modifica · Tasto destro: impostazioni · Tieni premuto: sposta"}</span>
+        <span className="gr-hint">{locked ? t("Pipeline bloccata: solo lettura") : t("Clic: modifica · Tasto destro: impostazioni · Tieni premuto: sposta")}</span>
         <button type="button" className="ghost-button" aria-pressed="false" onClick={() => setList(true)}>
-          Vista elenco
+          {t("Vista elenco")}
         </button>
       </div>
       <div className="gr-status" data-ok={compiled.ok} role="status" title={errors.map((x) => x.message).join("\n")}>
         <i aria-hidden="true" />
         <span>{status}</span>
-        {compiled.ok && <small>I blocchi senza cavi restano nella config ma non elaborano il suono. Trascina da una porta all'altra per collegare.</small>}
+        {compiled.ok && <small>{t("I blocchi senza cavi restano nella config ma non elaborano il suono. Trascina da una porta all'altra per collegare.")}</small>}
       </div>
       {error && (
         <div className="eq-banner" role="alert">
           <span>{error}</span>
           <button type="button" className="ghost-button" onClick={clearError}>
-            Chiudi
+            {t("Chiudi")}
           </button>
         </div>
       )}
@@ -1485,7 +1484,7 @@ export function PipelineGraphView() {
                 <g key={c.id} className="gr-cg" data-kind="patch" data-selected={selected} data-error={err !== undefined} data-drop={dropCable === c.id}>
                   <path className="gr-cable" d={d} stroke={cableColor(c)} />
                   <path className="gr-cable-hit" d={d} data-cable={c.id}>
-                    <title>{err ?? `Canale ${c.channel + 1}`}</title>
+                    <title>{err ?? t("Canale {n}", { n: c.channel + 1 })}</title>
                   </path>
                 </g>
               );
@@ -1524,8 +1523,8 @@ export function PipelineGraphView() {
               >
                 {n.kind === "mixer" && (
                   <>
-                    <span className="gr-node-title">Mixer · {n.mixer}</span>
-                    {free && <span className="gr-free-tag">non collegato</span>}
+                    <span className="gr-node-title">{t("Mixer · {name}", { name: n.mixer ?? "" })}</span>
+                    {free && <span className="gr-free-tag">{t("non collegato")}</span>}
                     {config.mixers?.[n.mixer ?? ""] && (() => {
                       const mixer = config.mixers![n.mixer!];
                       const cells = patchCells(mixer);
@@ -1537,15 +1536,15 @@ export function PipelineGraphView() {
                             </span>
                           ))}
                           {Array.from({ length: mixer.channels.in }, (_, c) => {
-                            const t = tracePortChannel(graph, n.id, "in", c);
-                            return t ? (
+                            const tp = tracePortChannel(graph, n.id, "in", c);
+                            return tp ? (
                               <span key={`im${c}`} className="gr-mx-inmeter" style={{ top: MIXER_PAD + c * MIXER_ROW }}>
-                                <NodeMeter side={t.side} channel={t.channel} size="mini" />
+                                <NodeMeter side={tp.side} channel={tp.channel} size="mini" />
                               </span>
                             ) : null;
                           })}
                           {cells.map((row, dest) => {
-                            const t = tracePortChannel(graph, n.id, "out", dest);
+                            const tp = tracePortChannel(graph, n.id, "out", dest);
                             return (
                               <div key={`r${dest}`} className="gr-mx-row" data-muted={row[0]?.rowMute === true} style={{ top: MIXER_PAD + dest * MIXER_ROW, height: MIXER_ROW }}>
                                 {row.map((cell) => {
@@ -1560,7 +1559,7 @@ export function PipelineGraphView() {
                                       data-on={cell.connected}
                                       data-muted={muted}
                                       style={{ left: MIXER_GUTTER + cell.channel * MIXER_CELL_W, width: MIXER_CELL_W }}
-                                      title={cell.connected ? "Clic: modifica · rotella: ±0,5 dB · tasto destro: Ø, mute, scollega" : "Clic: collega a 0 dB"}
+                                      title={cell.connected ? t("Clic: modifica · rotella: ±0,5 dB · tasto destro: Ø, mute, scollega") : t("Clic: collega a 0 dB")}
                                     >
                                       {editing(key) ? (
                                         <InlineNumber
@@ -1589,9 +1588,9 @@ export function PipelineGraphView() {
                                     </span>
                                   );
                                 })}
-                                {t && (
+                                {tp && (
                                   <span className="gr-mx-outmeter" style={{ left: MIXER_GUTTER + mixer.channels.in * MIXER_CELL_W + 6 }}>
-                                    <NodeMeter side={t.side} channel={t.channel} size="mini" />
+                                    <NodeMeter side={tp.side} channel={tp.channel} size="mini" />
                                   </span>
                                 )}
                               </div>
@@ -1623,7 +1622,7 @@ export function PipelineGraphView() {
                       ) : (
                         <span className="gr-node-detail" data-editable={prim !== null && !prim.def.readonly}>
                           {free
-                            ? "non collegato"
+                            ? t("non collegato")
                             : prim && preview?.key === `p:${n.id}`
                               ? primaryText(prim.type, prim.def, prim.params, preview.value)
                               : blockDetail(config, n)}
@@ -1690,11 +1689,11 @@ export function PipelineGraphView() {
           {selCable && nodeById.has(selCable.from.node) && nodeById.has(selCable.to.node) && (
             <div className="gr-cable-editor" data-ui style={{ left: cableMid(portAt(selCable.from, "out"), portAt(selCable.to, "in")).x, top: cableMid(portAt(selCable.from, "out"), portAt(selCable.to, "in")).y + 12 }}>
               <span className="gr-cable-info">
-                Canale {selCable.channel + 1}
+                {t("Canale {n}", { n: selCable.channel + 1 })}
                 {cableErrors.get(selCable.id) ? ` · ${cableErrors.get(selCable.id)}` : ""}
               </span>
               <button type="button" className="ghost-button danger" onClick={deleteSelectedCable.current}>
-                Stacca (Canc)
+                {t("Stacca (Canc)")}
               </button>
             </div>
           )}
@@ -1710,12 +1709,12 @@ export function PipelineGraphView() {
           </div>
         )}
         {locked && (
-          <div className="gr-lock-badge" key={pulse} data-pulse={pulse > 0} aria-label="Pipeline bloccata">
+          <div className="gr-lock-badge" key={pulse} data-pulse={pulse > 0} aria-label={t("Pipeline bloccata")}>
             <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
               <rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" />
               <path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" />
             </svg>
-            Bloccata
+            {t("Bloccata")}
           </div>
         )}
         {touchUi && selection?.type === "node" && !panel && (() => {
@@ -1726,13 +1725,13 @@ export function PipelineGraphView() {
           const size = nodeSize(sn, config);
           return (
             <div className="gr-stepper-float" data-ui style={{ left: view.x + (at.x + size.w / 2) * view.k, top: view.y + (at.y + size.h) * view.k + 8 }}>
-              <button type="button" className="ghost-button" aria-label="Diminuisci" onClick={() => stepNodeValue(sn, -1, fine)}>
+              <button type="button" className="ghost-button" aria-label={t("Diminuisci")} onClick={() => stepNodeValue(sn, -1, fine)}>
                 −
               </button>
-              <button type="button" className="ghost-button" aria-pressed={fine} onClick={() => setFine(!fine)} title="Passo fine">
-                Fine
+              <button type="button" className="ghost-button" aria-pressed={fine} onClick={() => setFine(!fine)} title={t("Passo fine")}>
+                {t("Fine")}
               </button>
-              <button type="button" className="ghost-button" aria-label="Aumenta" onClick={() => stepNodeValue(sn, 1, fine)}>
+              <button type="button" className="ghost-button" aria-label={t("Aumenta")} onClick={() => stepNodeValue(sn, 1, fine)}>
                 +
               </button>
             </div>
@@ -1740,14 +1739,14 @@ export function PipelineGraphView() {
         })()}
         {pending && (
           <div className="gr-pending-hint" data-ui>
-            {pending.side === "out" ? "Tocca un ingresso per collegare" : "Tocca un'uscita per collegare"} · tocca il vuoto per annullare
+            {pending.side === "out" ? t("Tocca un ingresso per collegare") : t("Tocca un'uscita per collegare")} · {t("tocca il vuoto per annullare")}
           </div>
         )}
         {selNode && <NodePanel node={selNode} ctx={ctx} onClose={() => setPanel(null)} />}
       </div>
       {eqOverlay && (
         <div className="gr-eq-backdrop" onPointerDown={(e) => e.target === e.currentTarget && setEqOverlay(null)}>
-          <div className="gr-eq-card" role="dialog" aria-label="Editor EQ">
+          <div className="gr-eq-card" role="dialog" aria-label={t("Editor EQ")}>
             <header className="gr-eq-head">
               <strong>EQ</strong>
               <span className="gr-eq-spacer" />
@@ -1760,9 +1759,9 @@ export function PipelineGraphView() {
                   openEq(channel, filter ?? undefined);
                 }}
               >
-                Apri pagina EQ
+                {t("Apri pagina EQ")}
               </button>
-              <button type="button" className="ghost-button" onClick={() => setEqOverlay(null)} aria-label="Chiudi">
+              <button type="button" className="ghost-button" onClick={() => setEqOverlay(null)} aria-label={t("Chiudi")}>
                 ×
               </button>
             </header>

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { setLabelDraft, useEq } from "../state/eq.ts";
 import type { LabelSide } from "../state/eq.ts";
 import { useStudio } from "../state/store.ts";
+import { t } from "../i18n/index.ts";
 
 /**
  * Rinomina dei canali. Le etichette stanno nella config di CamillaDSP
@@ -19,7 +20,7 @@ export function LabelEditor({ side }: { side: LabelSide }) {
   return (
     <div className="label-editor">
       <button type="button" className="ghost-button" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? "Chiudi" : "Rinomina"}
+        {open ? t("Chiudi") : t("Rinomina")}
         {draft && !open ? " •" : ""}
       </button>
       {open && (
@@ -45,8 +46,8 @@ export function LabelEditor({ side }: { side: LabelSide }) {
           ))}
           <p className="panel-note">
             {draft
-              ? "Bozza non salvata: i nomi saranno scritti nella config di CamillaDSP con il salvataggio (in arrivo)."
-              : "I nomi fanno parte della config di CamillaDSP."}
+              ? t("Bozza non salvata: i nomi saranno scritti nella config di CamillaDSP con il salvataggio (in arrivo).")
+              : t("I nomi fanno parte della config di CamillaDSP.")}
           </p>
         </div>
       )}

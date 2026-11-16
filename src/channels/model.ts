@@ -7,6 +7,7 @@ import { linToDb } from "../eq/freq.ts";
 import { formatFreq, nodeFromFilter, subtypeLabel } from "../eq/nodes.ts";
 import { MAIN_CHANNEL, coversAllOutputs } from "../eq/plot.ts";
 import type { CamillaConfig, ConvParameters, DelayParameters, GainParameters } from "../types/camilla.ts";
+import { t } from "../i18n/index.ts";
 
 export type BlockKind = "eq" | "fir" | "gain" | "delay" | "other";
 
@@ -56,7 +57,7 @@ export function formatSignedDb(db: number): string {
 
 export function formatDelay(p: DelayParameters): string {
   const value = (Math.round(p.delay * 100) / 100).toString().replace(".", ",");
-  const unit = { ms: "ms", us: "µs", mm: "mm", samples: "campioni" }[p.unit ?? "ms"] ?? "ms";
+  const unit = { ms: "ms", us: "µs", mm: "mm", samples: t("campioni") }[p.unit ?? "ms"] ?? "ms";
   return `${value} ${unit}`;
 }
 
@@ -68,7 +69,7 @@ export function gainDb(p: { gain?: number | null; scale?: "dB" | "linear" | null
 }
 
 function gainLabel(p: GainParameters): string {
-  if (p.mute) return "muto";
+  if (p.mute) return t("muto");
   const db = gainDb(p);
   const text = Number.isFinite(db) ? formatSignedDb(db) : `${MINUS}∞ dB`;
   return p.inverted ? `Ø ${text}` : text;
@@ -86,9 +87,9 @@ export function sourceText(
   const mixer = last ? config.mixers?.[last.name] : undefined;
   if (!mixer) return null;
   const entry = mixer.mapping.find((m) => m.dest === channel);
-  if (!entry || entry.mute) return "muto";
+  if (!entry || entry.mute) return t("muto");
   const sources = entry.sources.filter((s) => !s.mute && gainFactor(s) !== 0);
-  if (sources.length === 0) return "muto";
+  if (sources.length === 0) return t("muto");
   const firstMixer = mixers.length === 1;
   const name = (ch: number) => (firstMixer ? labels.capture[ch] : undefined) ?? `Ch ${ch + 1}`;
   const sorted = [...sources].sort((a, b) => a.channel - b.channel);
@@ -138,7 +139,7 @@ function makeBlock(items: ChainItem[], isMain: boolean): BlockModel {
         ...common,
         kind: "eq",
         label: single ? eqSingleLabel(first) : "EQ",
-        detail: single ? null : `${n} ${n === 1 ? "filtro" : "filtri"}`,
+        detail: single ? null : `${n} ${n === 1 ? t("filtro") : t("filtri")}`,
         title: items.map((i) => i.name).join(", "),
         curveDb: curveOf(items),
       };

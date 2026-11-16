@@ -30,6 +30,7 @@ import { makeBiquadCombo } from "./biquadcombo.ts";
 import type { BiquadComboParameters } from "./biquadcombo.ts";
 import { MIN_DB, dbToLin, unityResponse, unwrapPhaseDeg } from "./freq.ts";
 import type { ComplexResponse } from "./freq.ts";
+import { t } from "../i18n/index.ts";
 
 /** Curva di un FIR come la restituisce `GET /api/fir`. */
 export interface FirCurve {
@@ -361,20 +362,20 @@ function filterContribution(
       };
     case "Conv": {
       const p = filter.parameters as ConvParameters;
-      if (p.type === "Dummy") return { kind: "fir", response: unityResponse(n), note: "Dummy: impulso unitario" };
+      if (p.type === "Dummy") return { kind: "fir", response: unityResponse(n), note: t("Dummy: impulso unitario") };
       if (p.type === "Values") {
         const values = p.values ?? [];
         if (values.length > MAX_INLINE_TAPS) {
-          return { kind: "fir", response: null, note: `${values.length} coefficienti: curva non calcolata` };
+          return { kind: "fir", response: null, note: t("{n} coefficienti: curva non calcolata", { n: values.length }) };
         }
         return { kind: "fir", response: tapsResponse(values, freqs, samplerate) };
       }
       if (p.type === "Raw") {
-        return { kind: "fir", response: null, note: "Conv Raw: curva non ancora disponibile" };
+        return { kind: "fir", response: null, note: t("Conv Raw: curva non ancora disponibile") };
       }
       const state = options.fir?.[firKey(p)];
       if (!state || state.status === "loading") {
-        return { kind: "fir", response: null, note: "curva del FIR in caricamento" };
+        return { kind: "fir", response: null, note: t("curva del FIR in caricamento") };
       }
       if (state.status !== "ok") {
         return { kind: "fir", response: null, note: state.message, warning: `${name}: ${state.message}` };
@@ -382,14 +383,14 @@ function filterContribution(
       const response = firOntoGrid(state.curve, freqs, samplerate);
       if (state.curve.samplerate !== samplerate) {
         const message =
-          `il wav è a ${state.curve.samplerate} Hz ma la config lavora a ${samplerate} Hz: ` +
-          "CamillaDSP usa i coefficienti così come sono, la risposta risulta scalata in frequenza";
+          t("il wav è a {a} Hz ma la config lavora a {b} Hz: ", { a: state.curve.samplerate, b: samplerate }) +
+          t("CamillaDSP usa i coefficienti così come sono, la risposta risulta scalata in frequenza");
         return { kind: "fir", response, note: message, warning: `${name}: ${message}` };
       }
       return { kind: "fir", response };
     }
     default:
-      return { kind: "other", response: null, note: `${filter.type}: non rappresentato nel grafico` };
+      return { kind: "other", response: null, note: `${filter.type}: ${t("non rappresentato nel grafico")}` };
   }
 }
 
@@ -435,13 +436,13 @@ export function computeChannelChain(
         response: scalarResponse(n, source ? gainFactor(source) : 0),
       };
       if (!source) {
-        item.note = "nessuna sorgente attiva: canale muto";
-        warnings.push(`Il mixer "${step.name}" non manda alcun segnale a questo canale.`);
+        item.note = t("nessuna sorgente attiva: canale muto");
+        warnings.push(t("Il mixer \"{name}\" non manda alcun segnale a questo canale.", { name: step.name }));
       } else if ((hop.sourceCount ?? 1) > 1) {
-        item.note = `somma ${hop.sourceCount} ingressi: curva riferita a In ${source.channel + 1}`;
+        item.note = t("somma {n} ingressi: curva riferita a In {ch}", { n: hop.sourceCount ?? 0, ch: source.channel + 1 });
         warnings.push(
-          `Il mixer "${step.name}" somma ${hop.sourceCount} ingressi su questo canale: la curva è ` +
-            `riferita al solo In ${source.channel + 1}, il livello reale dipende dal segnale.`,
+          t("Il mixer \"{name}\" somma {n} ingressi su questo canale: la curva è ", { name: step.name, n: hop.sourceCount ?? 0 }) +
+            t("riferita al solo In {ch}, il livello reale dipende dal segnale.", { ch: source.channel + 1 }),
         );
       }
       items.push(item);
@@ -450,7 +451,7 @@ export function computeChannelChain(
       for (const name of step.names) {
         const filter = config.filters?.[name];
         if (!filter) {
-          warnings.push(`Il filtro "${name}" è nella pipeline ma non è definito.`);
+          warnings.push(t("Il filtro \"{name}\" è nella pipeline ma non è definito.", { name }));
           continue;
         }
         const contribution = filterContribution(name, filter, freqs, samplerate, options);
@@ -473,7 +474,7 @@ export function computeChannelChain(
         });
       }
     } else if (!step.bypassed) {
-      warnings.push(`Il processore "${step.name}" non è lineare: non compare nella curva.`);
+      warnings.push(t("Il processore \"{name}\" non è lineare: non compare nella curva.", { name: step.name }));
     }
   }
 

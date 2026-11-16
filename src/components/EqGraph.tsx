@@ -21,6 +21,7 @@ import type { DbRange, NodeView, PlotScale } from "../eq/plot.ts";
 import { useEq } from "../state/eq.ts";
 import { useStudio } from "../state/store.ts";
 import type { CamillaConfig } from "../types/camilla.ts";
+import { t } from "../i18n/index.ts";
 
 /** Quello che è stato disegnato l'ultima volta: serve a chi gestisce il puntatore. */
 export interface GraphScene {
@@ -446,7 +447,7 @@ export function EqGraph(props: EqGraphProps) {
 
   return (
     <div className="eq-graph">
-      <canvas ref={canvasRef} data-own-press data-no-zoom aria-label="Risposta in frequenza del canale selezionato" />
+      <canvas ref={canvasRef} data-own-press data-no-zoom aria-label={t("Risposta in frequenza del canale selezionato")} />
     </div>
   );
 }

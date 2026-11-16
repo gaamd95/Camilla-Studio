@@ -16,11 +16,12 @@ import { applyStructural, clearError, commitParameters, dismissExternalChange, e
 import { useChannelLabels } from "../state/labels.ts";
 import { useStudio } from "../state/store.ts";
 import type { CamillaConfig, DelayParameters, GainParameters } from "../types/camilla.ts";
+import { t } from "../i18n/index.ts";
 
 const PROBE = [1000];
 
 function formatGainDb(db: number): string {
-  if (db <= -300) return "muto";
+  if (db <= -300) return t("muto");
   const rounded = Math.round(db * 10) / 10;
   return `${rounded > 0 ? "+" : ""}${rounded} dB`;
 }
@@ -31,12 +32,12 @@ function describeItem(item: ChainItem): string {
     case "mixer": {
       const level = item.response ? linToDb(Math.abs(item.response.re[0])) : 0;
       const inverted = item.response !== null && item.response.re[0] < 0;
-      return `${formatGainDb(level)}${inverted ? " · invertito" : ""}`;
+      return `${formatGainDb(level)}${inverted ? ` · ${t("invertito")}` : ""}`;
     }
     case "gain": {
       const p = item.filter?.parameters as GainParameters;
       const factor = gainFactor(p);
-      return `${formatGainDb(linToDb(Math.abs(factor)))}${factor < 0 ? " · invertito" : ""}`;
+      return `${formatGainDb(linToDb(Math.abs(factor)))}${factor < 0 ? ` · ${t("invertito")}` : ""}`;
     }
     case "delay": {
       const p = item.filter?.parameters as DelayParameters;
@@ -56,7 +57,7 @@ function outputsLabel(outputs: readonly number[], labels: readonly string[]): st
 function ChainStrip({ items, views }: { items: ChainItem[]; views: NodeView[] }) {
   const colors = new Map(views.map((v) => [v.node.name, v.color]));
   return (
-    <ol className="eq-chain" aria-label="Catena di elaborazione del canale">
+    <ol className="eq-chain" aria-label={t("Catena di elaborazione del canale")}>
       {items.map((item) => (
         <li key={item.id} className="eq-chain-item" data-kind={item.kind} data-bypassed={item.bypassed} title={item.note}>
           {colors.has(item.name) && <i style={{ background: colors.get(item.name) }} />}
@@ -71,7 +72,7 @@ function ChainStrip({ items, views }: { items: ChainItem[]; views: NodeView[] })
 
 export function NodeTable({ views, labels, onGoMain }: { views: NodeView[]; labels: string[]; onGoMain: () => void }) {
   if (views.length === 0) {
-    return <p className="panel-note">Su questo canale non ci sono filtri parametrici.</p>;
+    return <p className="panel-note">{t("Su questo canale non ci sono filtri parametrici.")}</p>;
   }
   return (
     <div className="eq-rows">
@@ -84,14 +85,14 @@ export function NodeTable({ views, labels, onGoMain }: { views: NodeView[]; labe
             <b>{view.node.name}</b>
             {view.locked ? (
               <small>
-                filtro del Main ·{" "}
+                {t("filtro del Main")} ·{" "}
                 <button type="button" className="link-button" onClick={onGoMain}>
-                  modifica nel Main
+                  {t("modifica nel Main")}
                 </button>
               </small>
             ) : view.shared && (
-              <small title="Modificarlo cambia anche gli altri canali che lo usano">
-                condiviso · {outputsLabel(view.usedByOutputs, labels)}
+              <small title={t("Modificarlo cambia anche gli altri canali che lo usano")}>
+                {t("condiviso")} · {outputsLabel(view.usedByOutputs, labels)}
               </small>
             )}
           </span>
@@ -114,7 +115,7 @@ function paramsOf(config: CamillaConfig, name: string): FilterParameters | null 
 }
 
 function changeType(config: CamillaConfig, view: NodeView, typeId: string): void {
-  const choice = NODE_TYPES.find((t) => t.id === typeId);
+  const choice = NODE_TYPES.find((nt) => nt.id === typeId);
   if (!choice) return;
   const next = convertNode(view.node, choice);
   if (next.type === view.node.filterType) commitParameters(view.node.name, next.parameters);
@@ -130,7 +131,7 @@ function NodePanel({ view, config, params }: { view: NodeView; config: CamillaCo
   const { node } = view;
   const name = node.name;
   const samplerate = config.devices.samplerate;
-  const typeId = NODE_TYPES.find((t) => t.subtype === node.subtype)?.id ?? "";
+  const typeId = NODE_TYPES.find((nt) => nt.subtype === node.subtype)?.id ?? "";
   const widthKind = node.widthKind;
   return (
     <div className="eq-node-panel">
@@ -139,18 +140,18 @@ function NodePanel({ view, config, params }: { view: NodeView; config: CamillaCo
       </span>
       <b className="eq-node-name">{name}</b>
       <label className="eq-field">
-        <span>Tipo</span>
+        <span>{t("Tipo")}</span>
         <select className="select" value={typeId} onChange={(e) => changeType(config, view, e.currentTarget.value)}>
           {typeId === "" && <option value="">{subtypeLabel(node.subtype)}</option>}
-          {NODE_TYPES.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.label}
+          {NODE_TYPES.map((nt) => (
+            <option key={nt.id} value={nt.id}>
+              {t(nt.label)}
             </option>
           ))}
         </select>
       </label>
       <NumberField
-        label="Frequenza"
+        label={t("Frequenza")}
         unit="Hz"
         value={node.freq}
         min={FREQ_MIN_HZ}
@@ -160,7 +161,7 @@ function NodePanel({ view, config, params }: { view: NodeView; config: CamillaCo
       />
       {node.gain !== null && (
         <NumberField
-          label="Guadagno"
+          label={t("Guadagno")}
           unit="dB"
           value={node.gain}
           min={-GAIN_LIMIT_DB}
@@ -171,7 +172,7 @@ function NodePanel({ view, config, params }: { view: NodeView; config: CamillaCo
       )}
       {widthKind === "order" && node.width !== null && (
         <label className="eq-field">
-          <span>Pendenza</span>
+          <span>{t("Pendenza")}</span>
           <select
             className="select"
             value={node.width}
@@ -179,7 +180,7 @@ function NodePanel({ view, config, params }: { view: NodeView; config: CamillaCo
           >
             {ORDERS.map((o) => (
               <option key={o} value={o}>
-                {o * 6} dB/ott
+                {o * 6} dB/{t("ott")}
               </option>
             ))}
           </select>
@@ -196,12 +197,12 @@ function NodePanel({ view, config, params }: { view: NodeView; config: CamillaCo
       <div className="eq-node-actions">
         {view.bypass !== "unsupported" && (
           <button type="button" className="ghost-button" aria-pressed={view.bypassed} onClick={() => toggleBypass(config, view)}>
-            {view.bypassed ? "Riattiva" : "Bypass"}
+            {view.bypassed ? t("Riattiva") : t("Bypass")}
           </button>
         )}
         {view.studio && (
           <button type="button" className="ghost-button danger" onClick={() => applyStructural(removeFilter(config, name))}>
-            Elimina
+            {t("Elimina")}
           </button>
         )}
       </div>
@@ -236,26 +237,26 @@ function NodeMenu({ menu, view, config, onClose }: { menu: MenuState; view: Node
   return (
     <div className="eq-menu" style={{ left: menu.x, top: menu.y }} onPointerDown={(e) => e.stopPropagation()} role="menu">
       <div className="eq-menu-title">{node.name}</div>
-      {NODE_TYPES.map((t) => (
+      {NODE_TYPES.map((nt) => (
         <button
-          key={t.id}
+          key={nt.id}
           type="button"
           role="menuitemradio"
-          aria-checked={t.subtype === node.subtype}
-          onClick={run(() => changeType(config, view, t.id))}
+          aria-checked={nt.subtype === node.subtype}
+          onClick={run(() => changeType(config, view, nt.id))}
         >
-          {t.label}
+          {t(nt.label)}
         </button>
       ))}
       <hr />
       {view.bypass !== "unsupported" && (
         <button type="button" role="menuitem" onClick={run(() => toggleBypass(config, view))}>
-          {view.bypassed ? "Riattiva" : "Bypass"}
+          {view.bypassed ? t("Riattiva") : t("Bypass")}
         </button>
       )}
       {view.studio && (
         <button type="button" role="menuitem" className="danger" onClick={run(() => applyStructural(removeFilter(config, node.name)))}>
-          Elimina
+          {t("Elimina")}
         </button>
       )}
     </div>
@@ -338,8 +339,8 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA")) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === "INPUT" || el.tagName === "SELECT" || el.tagName === "TEXTAREA")) return;
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
       if (readOnly) {
@@ -376,9 +377,9 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
     return (
       <div className="empty">
         <div className="empty-title">
-          {connection === "closed" ? "CamillaDSP non raggiungibile" : "Connessione a CamillaDSP…"}
+          {connection === "closed" ? t("CamillaDSP non raggiungibile") : t("Connessione a CamillaDSP…")}
         </div>
-        <p>Il grafico compare appena viene letta la configurazione.</p>
+        <p>{t("Il grafico compare appena viene letta la configurazione.")}</p>
       </div>
     );
   }
@@ -387,20 +388,20 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
   const selectedParams = selected ? paramsOf(config, selected) : null;
   const hasFir = chainHasFir(chain);
   const firLoading = chain.items.some(
-    (item) => item.kind === "fir" && !item.response && item.note === "curva del FIR in caricamento",
+    (item) => item.kind === "fir" && !item.response && item.note === t("curva del FIR in caricamento"),
   );
 
   return (
     <>
       <section className="panel eq-panel">
         <header className="eq-toolbar">
-          {showChannels && <div className="chips" role="tablist" aria-label="Canale di uscita">
+          {showChannels && <div className="chips" role="tablist" aria-label={t("Canale di uscita")}>
             <button
               type="button"
               role="tab"
               className="chip chip-main"
               aria-selected={isMain}
-              title="Filtri che agiscono su tutte le uscite"
+              title={t("Filtri che agiscono su tutte le uscite")}
               onClick={() => setChannel(MAIN_CHANNEL)}
             >
               Main
@@ -419,15 +420,15 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
             ))}
           </div>}
           <div className="eq-toolbar-spacer" />
-          <button type="button" className="ghost-button" disabled={readOnly || past === 0} onClick={undo} title="Annulla (Ctrl+Z)">
-            ↶ Annulla
+          <button type="button" className="ghost-button" disabled={readOnly || past === 0} onClick={undo} title={t("Annulla (Ctrl+Z)")}>
+            ↶ {t("Annulla")}
           </button>
-          <button type="button" className="ghost-button" disabled={readOnly || future === 0} onClick={redo} title="Ripristina (Ctrl+Y)">
+          <button type="button" className="ghost-button" disabled={readOnly || future === 0} onClick={redo} title={t("Ripristina (Ctrl+Y)")}>
             ↷
           </button>
           <label className="toggle">
             <input type="checkbox" checked={showSingles} onChange={(e) => setShowSingles(e.currentTarget.checked)} />
-            Curve singole
+            {t("Curve singole")}
           </label>
           <label className="toggle" data-disabled={!hasFir}>
             <input
@@ -440,17 +441,17 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
           </label>
           <label className="toggle">
             <input type="checkbox" checked={showPhase} onChange={(e) => setShowPhase(e.currentTarget.checked)} />
-            Fase
+            {t("Fase")}
           </label>
           {showPhase && (
-            <label className="toggle" title="Aggiunge alla fase il ritardo dei filtri Delay">
+            <label className="toggle" title={t("Aggiunge alla fase il ritardo dei filtri Delay")}>
               <input type="checkbox" checked={showDelay} onChange={(e) => setShowDelay(e.currentTarget.checked)} />
-              Ritardi
+              {t("Ritardi")}
             </label>
           )}
           <select
             className="select"
-            aria-label="Scala verticale"
+            aria-label={t("Scala verticale")}
             value={range.id}
             onChange={(e) => setRangeId(e.currentTarget.value)}
           >
@@ -464,7 +465,7 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
 
         {externalChange && (
           <div className="eq-banner">
-            La configurazione è stata cambiata da un altro programma: il grafico mostra quella nuova.
+            {t("La configurazione è stata cambiata da un altro programma: il grafico mostra quella nuova.")}
             <button type="button" className="ghost-button" onClick={dismissExternalChange}>
               OK
             </button>
@@ -474,7 +475,7 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
           <div className="eq-banner" data-kind="error">
             {error}
             <button type="button" className="ghost-button" onClick={clearError}>
-              Chiudi
+              {t("Chiudi")}
             </button>
           </div>
         )}
@@ -492,21 +493,21 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
 
         <div className="eq-legend">
           <span className="legend-item" data-line="total">
-            EQ, guadagni e mixer
+            {t("EQ, guadagni e mixer")}
           </span>
           {hasFir && showFir && (
             <span className="legend-item" data-line="fir">
-              Totale con i FIR
+              {t("Totale con i FIR")}
             </span>
           )}
           {showPhase && (
             <span className="legend-item" data-line="phase">
-              Fase{showDelay ? "" : " (senza ritardi)"}
+              {t("Fase")}{showDelay ? "" : ` ${t("(senza ritardi)")}`}
             </span>
           )}
           <span className="legend-note">
             {config.devices.samplerate / 1000} kHz
-            {chain.sourceChannel !== null && ` · da In ${chain.sourceChannel + 1}`}
+            {chain.sourceChannel !== null && ` · ${t("da In {n}", { n: chain.sourceChannel + 1 })}`}
           </span>
         </div>
 
@@ -516,8 +517,7 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
           </fieldset>
         ) : (
           <p className="panel-note eq-hint">
-            Trascina un nodo per frequenza e guadagno · rotella (o Alt+trascina) per Q / pendenza · Shift per la
-            regolazione fine · doppio clic su un punto vuoto per aggiungere una campana · tasto destro sul nodo per il menu.
+            {t("Trascina un nodo per frequenza e guadagno · rotella (o Alt+trascina) per Q / pendenza · Shift per la regolazione fine · doppio clic su un punto vuoto per aggiungere una campana · tasto destro sul nodo per il menu.")}
           </p>
         )}
         {menu && (

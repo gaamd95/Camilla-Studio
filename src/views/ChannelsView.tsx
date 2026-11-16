@@ -27,6 +27,7 @@ import { useStudio } from "../state/store.ts";
 import { openEq, setView } from "../state/ui.ts";
 import type { ConvParameters, DelayParameters, GainParameters } from "../types/camilla.ts";
 import "./channels.css";
+import { t } from "../i18n/index.ts";
 
 const GRID = logFreqGrid(20, 20000, 48);
 const asParams = (p: object) => p as unknown as FilterParameters;
@@ -140,12 +141,12 @@ function ChannelFader({ name, label, params }: { name: string; label: string; pa
         className="ch-fader-rail"
         role="slider"
         tabIndex={0}
-        aria-label={`Guadagno ${label}`}
+        aria-label={t("Guadagno {name}", { name: label })}
         aria-orientation="vertical"
         aria-valuemin={CH_GAIN_MIN_DB}
         aria-valuemax={CH_GAIN_MAX_DB}
         aria-valuenow={shown}
-        title="Trascina · Maiusc = fine · doppio clic = 0 dB"
+        title={t("Trascina · Maiusc = fine · doppio clic = 0 dB")}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
@@ -180,7 +181,7 @@ function BlockButton({
   labels: string[];
   onClick: () => void;
 }) {
-  const shared = block.shared ? `Condiviso con: ${block.sharedWith.map((c) => labels[c] ?? `Out ${c + 1}`).join(", ")}` : "";
+  const shared = block.shared ? t("Condiviso con: {list}", { list: block.sharedWith.map((c) => labels[c] ?? `Out ${c + 1}`).join(", ") }) : "";
   return (
     <button
       type="button"
@@ -188,7 +189,7 @@ function BlockButton({
       data-kind={block.kind}
       data-bypassed={block.bypassed}
       aria-pressed={selected}
-      title={[block.title, shared, block.bypassed ? "In bypass" : ""].filter(Boolean).join(" · ")}
+      title={[block.title, shared, block.bypassed ? t("In bypass") : ""].filter(Boolean).join(" · ")}
       onClick={onClick}
     >
       {block.shared && (
@@ -224,17 +225,17 @@ function Strip({
     <section className="ch-strip" data-main={strip.isMain} aria-label={strip.title}>
       <header className="ch-head">
         <h2 title={strip.title}>{strip.title}</h2>
-        <span className="ch-source" title="Sorgente dal mixer">
-          {strip.isMain ? "tutte le uscite" : (strip.source ?? "—")}
+        <span className="ch-source" title={t("Sorgente dal mixer")}>
+          {strip.isMain ? t("tutte le uscite") : (strip.source ?? "—")}
         </span>
       </header>
       {strip.hasMain && (
-        <span className="ch-chip" title="I filtri del Main agiscono anche su questa uscita">
+        <span className="ch-chip" title={t("I filtri del Main agiscono anche su questa uscita")}>
           + Main
         </span>
       )}
       <div className="ch-blocks">
-        {strip.blocks.length === 0 && <span className="ch-empty">nessun filtro</span>}
+        {strip.blocks.length === 0 && <span className="ch-empty">{t("nessun filtro")}</span>}
         {strip.blocks.map((b) => (
           <BlockButton
             key={b.id}
@@ -261,7 +262,7 @@ function Strip({
                 type="button"
                 className="ch-mute"
                 aria-pressed={gainParams.mute === true}
-                title="Muto (sul filtro Gain del canale)"
+                title={t("Muto (sul filtro Gain del canale)")}
                 onClick={() => commitParameters(strip.ownGain!, asParams({ ...gainParams, mute: !gainParams.mute }))}
               >
                 M
@@ -270,7 +271,7 @@ function Strip({
             </div>
           ) : (
             <button type="button" className="ghost-button ch-add-gain" onClick={addGain} disabled={!config}>
-              Aggiungi guadagno
+              {t("Aggiungi guadagno")}
             </button>
           )}
         </footer>
@@ -294,14 +295,14 @@ function EditorPanel({ strip, block, labels }: { strip: StripModel; block: Block
   const where = strip.isMain ? "Main" : strip.title;
 
   return (
-    <section className="ch-panel" aria-label="Modifica blocco">
+    <section className="ch-panel" aria-label={t("Modifica blocco")}>
       <header className="ch-panel-head">
         <h3>
           {where} · {block.kind === "eq" ? "EQ" : block.kind === "fir" ? "FIR" : block.label}
         </h3>
         {block.shared && (
           <span className="ch-panel-note">
-            Condiviso con {block.sharedWith.map((c) => labels[c] ?? `Out ${c + 1}`).join(", ")}: la modifica vale anche lì.
+            {t("Condiviso con {list}: la modifica vale anche lì.", { list: block.sharedWith.map((c) => labels[c] ?? `Out ${c + 1}`).join(", ") })}
           </span>
         )}
         {canBypass && config && step && (
@@ -311,7 +312,7 @@ function EditorPanel({ strip, block, labels }: { strip: StripModel; block: Block
             aria-pressed={block.bypassed}
             onClick={() => applyStructural(setStepBypass(config, first.stepIndex, !block.bypassed))}
           >
-            {block.bypassed ? "Riattiva" : "Bypass"}
+            {block.bypassed ? t("Riattiva") : t("Bypass")}
           </button>
         )}
       </header>
@@ -331,13 +332,13 @@ function EditorPanel({ strip, block, labels }: { strip: StripModel; block: Block
                         } · ${formatWidth(node)}`
                       : (item.filter?.type ?? "")}
                   </span>
-                  {item.bypassed && <em>bypass</em>}
+                  {item.bypassed && <em>{t("bypass")}</em>}
                 </li>
               );
             })}
           </ul>
           <button type="button" className="ch-open" onClick={() => openEq(strip.channel)}>
-            Apri nell&apos;EQ
+            {t("Apri nell'EQ")}
           </button>
         </>
       )}
@@ -351,16 +352,16 @@ function EditorPanel({ strip, block, labels }: { strip: StripModel; block: Block
 
       {block.kind === "fir" && filter?.type === "Conv" && (
         <dl className="ch-facts">
-          <dt>File</dt>
+          <dt>{t("File")}</dt>
           <dd>{(filter.parameters as ConvParameters).filename ?? "—"}</dd>
-          <dt>Canale del file</dt>
+          <dt>{t("Canale del file")}</dt>
           <dd>{(filter.parameters as ConvParameters).channel ?? 0}</dd>
-          <dt>Frequenza</dt>
+          <dt>{t("Frequenza")}</dt>
           <dd>{firInfo(fir[firKey(filter.parameters as ConvParameters)])}</dd>
           {!canBypass && (
             <>
-              <dt>Bypass</dt>
-              <dd>Non disponibile: lo step contiene più filtri (usa la Pipeline).</dd>
+              <dt>{t("Bypass")}</dt>
+              <dd>{t("Non disponibile: lo step contiene più filtri (usa la Pipeline).")}</dd>
             </>
           )}
         </dl>
@@ -369,10 +370,10 @@ function EditorPanel({ strip, block, labels }: { strip: StripModel; block: Block
       {block.kind === "other" && (
         <>
           <p className="ch-panel-note">
-            {first.name} · {filter?.type ?? "filtro mancante"}
+            {first.name} · {filter?.type ?? t("filtro mancante")}
           </p>
           <button type="button" className="ch-open" onClick={() => setView("pipeline")}>
-            Apri nella Pipeline
+            {t("Apri nella Pipeline")}
           </button>
         </>
       )}
@@ -381,7 +382,7 @@ function EditorPanel({ strip, block, labels }: { strip: StripModel; block: Block
 }
 
 function firInfo(state: ReturnType<typeof useEq.getState>["fir"][string] | undefined): string {
-  if (!state || state.status === "loading") return "in lettura…";
+  if (!state || state.status === "loading") return t("in lettura…");
   if (state.status === "ok") return `${state.curve.samplerate} Hz`;
   return state.message;
 }
@@ -413,13 +414,13 @@ export function ChannelsView() {
   }, [config, selectedBlock?.kind]);
 
   if (!config) {
-    return <p className="ch-nodata">Nessuna configurazione: collegati a CamillaDSP per vedere i canali.</p>;
+    return <p className="ch-nodata">{t("Nessuna configurazione: collegati a CamillaDSP per vedere i canali.")}</p>;
   }
 
   return (
     <div className="channels-view">
       <div className="ch-toolbar">
-        <span>Un canale per uscita: clicca un blocco per modificarlo.</span>
+        <span>{t("Un canale per uscita: clicca un blocco per modificarlo.")}</span>
         <LabelEditor side="playback" />
       </div>
       <div className="ch-console">

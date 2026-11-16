@@ -5,6 +5,7 @@ import { cablePath } from "../graph/model.ts";
 import { CABLE_OPTS, activeCables, cableLayout, hitOutput } from "../mixer/cables.ts";
 import type { Hover, Pt } from "../mixer/cables.ts";
 import type { Mixer } from "../types/camilla.ts";
+import { t } from "../i18n/index.ts";
 
 export interface MixerCablesProps {
   mixer: Mixer;
@@ -75,7 +76,7 @@ export function MixerCables(p: MixerCablesProps) {
       viewBox={`0 0 ${layout.width} ${layout.height}`}
       style={{ aspectRatio: `${layout.width} / ${layout.height}` }}
       role="group"
-      aria-label="Cavi del mixer"
+      aria-label={t("Cavi del mixer")}
     >
       <g>
         {layout.cables.map((c) => {
@@ -138,7 +139,7 @@ export function MixerCables(p: MixerCablesProps) {
             onPointerUp={endDrag}
             onPointerCancel={endDrag}
           >
-            <title>{`Trascina su un'uscita per collegare ${inLabel(i)}`}</title>
+            <title>{t("Trascina su un'uscita per collegare {name}", { name: inLabel(i) })}</title>
           </circle>
         </g>
       ))}
@@ -171,7 +172,7 @@ export function MixerCables(p: MixerCablesProps) {
             >
               <circle r={11} />
               <text>M</text>
-              <title>{`Silenzia l'uscita ${outLabel(i)}`}</title>
+              <title>{t("Silenzia l'uscita {name}", { name: outLabel(i) })}</title>
             </g>
           </g>
         );
@@ -213,7 +214,7 @@ export function MixerCables(p: MixerCablesProps) {
                 </text>
               )}
               <title>
-                {`${inLabel(c.channel)} → ${outLabel(c.dest)}: rotella = ±0,5 dB, doppio clic = 0 dB, tasto destro = scollega`}
+                {`${inLabel(c.channel)} → ${outLabel(c.dest)}: ${t("rotella = ±0,5 dB, doppio clic = 0 dB, tasto destro = scollega")}`}
               </title>
             </g>
           );

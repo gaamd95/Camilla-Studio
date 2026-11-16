@@ -10,6 +10,7 @@ import { canonical } from "../eq/edit.ts";
 import type { CamillaConfig, Filter, Mixer, PipelineStep, Processor } from "../types/camilla.ts";
 import { blockPorts, makeCable, portCounts } from "./model.ts";
 import type { Cable, Graph, GraphNode, PortRef } from "./model.ts";
+import { t } from "../i18n/index.ts";
 
 // ---------------------------------------------------------------------------
 // Config -> grafo
@@ -121,7 +122,7 @@ export interface CompileResult {
   errors: GraphError[];
 }
 
-const chName = (c: number) => `canale ${c + 1}`;
+const chName = (c: number) => t("canale {n}", { n: c + 1 });
 
 const portKey = (p: PortRef) => `${p.node}#${p.port}`;
 
@@ -129,10 +130,10 @@ export function compileGraph(graph: Graph, config: CamillaConfig): CompileResult
   const errors: GraphError[] = [];
   const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
   const describe = (n: GraphNode): string => {
-    if (n.kind === "input") return `Ingresso ${(n.channel ?? 0) + 1}`;
-    if (n.kind === "output") return `Uscita ${(n.channel ?? 0) + 1}`;
-    if (n.kind === "mixer") return `il mixer "${n.mixer}"`;
-    return `il blocco "${n.filter ?? n.processor}"`;
+    if (n.kind === "input") return t("Ingresso {n}", { n: (n.channel ?? 0) + 1 });
+    if (n.kind === "output") return t("Uscita {n}", { n: (n.channel ?? 0) + 1 });
+    if (n.kind === "mixer") return t("il mixer \"{name}\"", { name: n.mixer ?? "" });
+    return t("il blocco \"{name}\"", { name: n.filter ?? n.processor ?? "" });
   };
 
   // 1. cavi ben formati
@@ -141,29 +142,29 @@ export function compileGraph(graph: Graph, config: CamillaConfig): CompileResult
     const a = nodes.get(cable.from.node);
     const b = nodes.get(cable.to.node);
     if (!a || !b) {
-      errors.push({ message: "Il cavo collega un nodo che non esiste", cableId: cable.id });
+      errors.push({ message: t("Il cavo collega un nodo che non esiste"), cableId: cable.id });
       continue;
     }
     const pa = portCounts(a, config);
     const pb = portCounts(b, config);
     if (!Number.isInteger(cable.from.port) || !Number.isInteger(cable.to.port) || cable.from.port < 0 || cable.from.port >= pa.outputs || cable.to.port < 0 || cable.to.port >= pb.inputs) {
-      errors.push({ message: "Il cavo usa una porta che non esiste", cableId: cable.id });
+      errors.push({ message: t("Il cavo usa una porta che non esiste"), cableId: cable.id });
       continue;
     }
     if (a.kind === "input" && cable.channel !== a.channel) {
-      errors.push({ message: `${describe(a)} porta solo il suo canale`, cableId: cable.id });
+      errors.push({ message: t("{d} porta solo il suo canale", { d: describe(a) }), cableId: cable.id });
       continue;
     }
     if (a.kind === "mixer" && cable.channel !== cable.from.port) {
-      errors.push({ message: `Dall'uscita ${cable.from.port + 1} del mixer esce solo il ${chName(cable.from.port)}`, cableId: cable.id });
+      errors.push({ message: t("Dall'uscita {n} del mixer esce solo il {ch}", { n: cable.from.port + 1, ch: chName(cable.from.port) }), cableId: cable.id });
       continue;
     }
     if (b.kind === "output" && cable.channel !== b.channel) {
-      errors.push({ message: `${describe(b)} accetta solo il ${chName(b.channel ?? 0)}`, cableId: cable.id });
+      errors.push({ message: t("{d} accetta solo il {ch}", { d: describe(b), ch: chName(b.channel ?? 0) }), cableId: cable.id });
       continue;
     }
     if (b.kind === "mixer" && cable.channel !== cable.to.port) {
-      errors.push({ message: `All'ingresso ${cable.to.port + 1} del mixer entra solo il ${chName(cable.to.port)}`, cableId: cable.id });
+      errors.push({ message: t("All'ingresso {n} del mixer entra solo il {ch}", { n: cable.to.port + 1, ch: chName(cable.to.port) }), cableId: cable.id });
       continue;
     }
     cables.push(cable);
@@ -180,11 +181,11 @@ export function compileGraph(graph: Graph, config: CamillaConfig): CompileResult
     const ko = portKey(cable.from);
     const ki = portKey(cable.to);
     if (seenOut.has(ko)) {
-      errors.push({ message: `Il ${chName(cable.channel)} non si può dividere senza un mixer`, cableId: cable.id });
+      errors.push({ message: t("Il {ch} non si può dividere senza un mixer", { ch: chName(cable.channel) }), cableId: cable.id });
       continue;
     }
     if (seenIn.has(ki)) {
-      errors.push({ message: `Una porta accetta un solo cavo: per unire più canali serve un mixer`, cableId: cable.id });
+      errors.push({ message: t("Una porta accetta un solo cavo: per unire più canali serve un mixer"), cableId: cable.id });
       continue;
     }
     seenOut.add(ko);
@@ -206,15 +207,15 @@ export function compileGraph(graph: Graph, config: CamillaConfig): CompileResult
     const ins = incoming.get(n.id) ?? [];
     const outs = outgoing.get(n.id) ?? [];
     if (n.kind === "input" && outs.length === 0) {
-      errors.push({ message: `${describe(n)} non è collegato`, nodeId: n.id });
+      errors.push({ message: t("{d} non è collegato", { d: describe(n) }), nodeId: n.id });
     } else if (n.kind === "output" && ins.length === 0) {
-      errors.push({ message: `${describe(n)} non è collegata`, nodeId: n.id });
+      errors.push({ message: t("{d} non è collegata", { d: describe(n) }), nodeId: n.id });
     } else if (n.kind === "block") {
       if (n.filter !== undefined && !config.filters?.[n.filter]) {
-        errors.push({ message: `Il filtro "${n.filter}" non è definito`, nodeId: n.id });
+        errors.push({ message: t("Il filtro \"{name}\" non è definito", { name: n.filter }), nodeId: n.id });
       }
       if (n.processor !== undefined && !config.processors?.[n.processor]) {
-        errors.push({ message: `Il processor "${n.processor}" non è definito`, nodeId: n.id });
+        errors.push({ message: t("Il processor \"{name}\" non è definito", { name: n.processor }), nodeId: n.id });
       }
       if (ins.length + outs.length === 0) continue;
       const seenCh = new Map<number, number>();
@@ -222,16 +223,16 @@ export function compileGraph(graph: Graph, config: CamillaConfig): CompileResult
         const cin = ins.find((c) => c.to.port === i);
         const cout = outs.find((c) => c.from.port === i);
         if (cin && !cout) {
-          errors.push({ message: `${describe(n)}, porta ${i + 1}: il ${chName(cin.channel)} entra ma non esce, collega l'uscita`, cableId: cin.id, nodeId: n.id, port: i });
+          errors.push({ message: t("{d}, porta {p}: il {ch} entra ma non esce, collega l'uscita", { d: describe(n), p: i + 1, ch: chName(cin.channel) }), cableId: cin.id, nodeId: n.id, port: i });
         } else if (cout && !cin) {
-          errors.push({ message: `${describe(n)}, porta ${i + 1}: il ${chName(cout.channel)} esce ma non vi entra, collega l'ingresso`, cableId: cout.id, nodeId: n.id, port: i });
+          errors.push({ message: t("{d}, porta {p}: il {ch} esce ma non vi entra, collega l'ingresso", { d: describe(n), p: i + 1, ch: chName(cout.channel) }), cableId: cout.id, nodeId: n.id, port: i });
         } else if (cin && cout) {
           if (cin.channel !== cout.channel) {
-            errors.push({ message: `${describe(n)}, porta ${i + 1}: entra il ${chName(cin.channel)} ma esce il ${chName(cout.channel)}`, cableId: cout.id, nodeId: n.id, port: i });
+            errors.push({ message: t("{d}, porta {p}: entra il {ch} ma esce il {ch2}", { d: describe(n), p: i + 1, ch: chName(cin.channel), ch2: chName(cout.channel) }), cableId: cout.id, nodeId: n.id, port: i });
           }
           if (seenCh.has(cin.channel)) {
             errors.push({
-              message: `${describe(n)}: il ${chName(cin.channel)} è su due porte (${seenCh.get(cin.channel)! + 1} e ${i + 1})`,
+              message: t("{d}: il {ch} è su due porte ({a} e {b})", { d: describe(n), ch: chName(cin.channel), a: seenCh.get(cin.channel)! + 1, b: i + 1 }),
               cableId: cin.id,
               nodeId: n.id,
               port: i,
@@ -243,18 +244,18 @@ export function compileGraph(graph: Graph, config: CamillaConfig): CompileResult
     } else if (n.kind === "mixer") {
       const mixer = config.mixers?.[n.mixer ?? ""];
       if (!mixer) {
-        errors.push({ message: `Il mixer "${n.mixer}" non è definito`, nodeId: n.id });
+        errors.push({ message: t("Il mixer \"{name}\" non è definito", { name: n.mixer ?? "" }), nodeId: n.id });
         continue;
       }
       if (ins.length + outs.length === 0) continue;
       for (let i = 0; i < mixer.channels.in; i++) {
         if (!ins.some((c) => c.to.port === i)) {
-          errors.push({ message: `${describe(n)}: l'ingresso ${i + 1} non è collegato`, nodeId: n.id });
+          errors.push({ message: t("{d}: l'ingresso {n} non è collegato", { d: describe(n), n: i + 1 }), nodeId: n.id });
         }
       }
       for (let j = 0; j < mixer.channels.out; j++) {
         if (!outs.some((c) => c.from.port === j)) {
-          errors.push({ message: `${describe(n)}: l'uscita ${j + 1} non è collegata`, nodeId: n.id });
+          errors.push({ message: t("{d}: l'uscita {n} non è collegata", { d: describe(n), n: j + 1 }), nodeId: n.id });
         }
       }
     }
@@ -288,12 +289,12 @@ export function compileGraph(graph: Graph, config: CamillaConfig): CompileResult
       errors.push({
         message:
           channels.size > 1
-            ? "Ordine incompatibile: i canali attraversano gli stessi blocchi in ordine diverso"
-            : `Ciclo nel grafo (${chName(closing.channel)})`,
+            ? t("Ordine incompatibile: i canali attraversano gli stessi blocchi in ordine diverso")
+            : t("Ciclo nel grafo ({ch})", { ch: chName(closing.channel) }),
         cableId: closing.id,
       });
     } else {
-      errors.push({ message: "Ciclo nel grafo" });
+      errors.push({ message: t("Ciclo nel grafo") });
     }
   }
 
@@ -309,13 +310,13 @@ export function compileGraph(graph: Graph, config: CamillaConfig): CompileResult
         const l = outLevel.get(c.from.node) ?? 0;
         if (first) level = l;
         else if (l !== level) {
-          errors.push({ message: "I canali che si incontrano qui hanno attraversato mixer diversi", cableId: c.id });
+          errors.push({ message: t("I canali che si incontrano qui hanno attraversato mixer diversi"), cableId: c.id });
         }
         first = false;
       }
       if (n.kind === "mixer") mixerAtLevel.set(level, n);
       if (n.kind === "output" && level !== mixerCount) {
-        errors.push({ message: `${describe(n)}: ogni canale deve attraversare tutti i mixer`, nodeId: n.id });
+        errors.push({ message: t("{d}: ogni canale deve attraversare tutti i mixer", { d: describe(n) }), nodeId: n.id });
       }
       if (n.kind === "block" && n.processor !== undefined) {
         const total =
@@ -323,7 +324,7 @@ export function compileGraph(graph: Graph, config: CamillaConfig): CompileResult
             ? config.devices.capture.channels
             : (config.mixers?.[mixerAtLevel.get(level - 1)?.mixer ?? ""]?.channels.out ?? 0);
         if ((incoming.get(n.id) ?? []).length !== total) {
-          errors.push({ message: `${describe(n)} lavora su tutti i canali (${total}): collegali tutti`, nodeId: n.id });
+          errors.push({ message: t("{d} lavora su tutti i canali ({total}): collegali tutti", { d: describe(n), total }), nodeId: n.id });
         }
       }
       outLevel.set(n.id, level + (n.kind === "mixer" ? 1 : 0));

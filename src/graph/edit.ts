@@ -4,6 +4,7 @@
 import type { CamillaConfig } from "../types/camilla.ts";
 import { blockPorts, makeCable, portCounts } from "./model.ts";
 import type { Cable, Graph, GraphNode, PortRef } from "./model.ts";
+import { t } from "../i18n/index.ts";
 
 export function uniqueNodeId(graph: Graph, base: string): string {
   const used = new Set(graph.nodes.map((n) => n.id));
@@ -61,22 +62,22 @@ export type ConnectResult = { ok: true; graph: Graph; added: Cable[] } | { ok: f
 function place(rest: Graph, config: CamillaConfig, from: PortRef, to: PortRef, channel: number): ConnectResult {
   const a = rest.nodes.find((n) => n.id === from.node);
   const b = rest.nodes.find((n) => n.id === to.node);
-  if (!a || !b || a.id === b.id) return { ok: false, reason: "Collegamento non possibile" };
+  if (!a || !b || a.id === b.id) return { ok: false, reason: t("Collegamento non possibile") };
   if (from.port < 0 || to.port < 0 || from.port >= portCounts(a, config).outputs || to.port >= portCounts(b, config).inputs) {
-    return { ok: false, reason: "Collega una porta di uscita a una porta di ingresso" };
+    return { ok: false, reason: t("Collega una porta di uscita a una porta di ingresso") };
   }
-  if (b.kind === "output" && b.channel !== channel) return { ok: false, reason: "Questa uscita accetta un altro canale" };
-  if (b.kind === "mixer" && to.port !== channel) return { ok: false, reason: "Questo ingresso del mixer accetta un altro canale" };
-  if (a.kind === "mixer" && from.port !== channel) return { ok: false, reason: "Da questa uscita del mixer esce un altro canale" };
-  if (a.kind === "input" && a.channel !== channel) return { ok: false, reason: "Questo ingresso porta un altro canale" };
+  if (b.kind === "output" && b.channel !== channel) return { ok: false, reason: t("Questa uscita accetta un altro canale") };
+  if (b.kind === "mixer" && to.port !== channel) return { ok: false, reason: t("Questo ingresso del mixer accetta un altro canale") };
+  if (a.kind === "mixer" && from.port !== channel) return { ok: false, reason: t("Da questa uscita del mixer esce un altro canale") };
+  if (a.kind === "input" && a.channel !== channel) return { ok: false, reason: t("Questo ingresso porta un altro canale") };
   if (a.kind === "block" && !channelsAt(rest, from).includes(channel)) {
-    return { ok: false, reason: "Il blocco non riceve questo canale su questa porta: collega prima il suo ingresso" };
+    return { ok: false, reason: t("Il blocco non riceve questo canale su questa porta: collega prima il suo ingresso") };
   }
   if (rest.cables.some((c) => c.from.node === from.node && c.from.port === from.port)) {
-    return { ok: false, reason: "Questa uscita è già collegata: un canale non si divide senza un mixer" };
+    return { ok: false, reason: t("Questa uscita è già collegata: un canale non si divide senza un mixer") };
   }
   if (b.kind === "block" && rest.cables.some((c) => c.to.node === b.id && c.to.port !== to.port && c.channel === channel)) {
-    return { ok: false, reason: "Questo canale entra già in un'altra porta del blocco" };
+    return { ok: false, reason: t("Questo canale entra già in un'altra porta del blocco") };
   }
   const cable = makeCable(from, to, channel);
   let cables = rest.cables.filter((c) => !(c.to.node === to.node && c.to.port === to.port));
@@ -95,9 +96,9 @@ function place(rest: Graph, config: CamillaConfig, from: PortRef, to: PortRef, c
  */
 export function connectPorts(graph: Graph, config: CamillaConfig, from: PortRef, to: PortRef): ConnectResult {
   const [channel] = channelsAt(graph, from);
-  if (channel === undefined) return { ok: false, reason: "Questa porta non riceve ancora nessun canale: collega prima il suo ingresso" };
+  if (channel === undefined) return { ok: false, reason: t("Questa porta non riceve ancora nessun canale: collega prima il suo ingresso") };
   if (graph.cables.some((c) => c.from.node === from.node && c.from.port === from.port && c.to.node === to.node && c.to.port === to.port)) {
-    return { ok: false, reason: "Questi nodi sono già collegati" };
+    return { ok: false, reason: t("Questi nodi sono già collegati") };
   }
   return place(graph, config, from, to, channel);
 }
@@ -111,7 +112,7 @@ export function moveCableEnd(
   target: PortRef,
 ): ConnectResult {
   const cable = graph.cables.find((c) => c.id === cableId);
-  if (!cable) return { ok: false, reason: "Cavo non trovato" };
+  if (!cable) return { ok: false, reason: t("Cavo non trovato") };
   const rest = removeCable(graph, cableId);
   const from = end === "from" ? target : cable.from;
   const to = end === "to" ? target : cable.to;

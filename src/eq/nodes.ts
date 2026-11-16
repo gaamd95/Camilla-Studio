@@ -5,6 +5,7 @@
 // l'ordine di un passa-alto/passa-basso BiquadCombo.
 
 import type { Filter } from "../types/camilla.ts";
+import { t } from "../i18n/index.ts";
 
 export type FilterParameters = Record<string, unknown> & { type: string };
 
@@ -181,7 +182,7 @@ const SUBTYPE_LABELS: Record<string, string> = {
 };
 
 export function subtypeLabel(subtype: string): string {
-  return SUBTYPE_LABELS[subtype] ?? subtype;
+  return t(SUBTYPE_LABELS[subtype] ?? subtype);
 }
 
 export const DEFAULT_Q = 1.41;
@@ -227,11 +228,11 @@ export function widthLabel(kind: WidthKind | null): string {
     case "q":
       return "Q";
     case "bandwidth":
-      return "Banda (ott.)";
+      return t("Banda (ott.)");
     case "slope":
-      return "Pendenza (dB/ott.)";
+      return t("Pendenza (dB/ott.)");
     case "order":
-      return "Ordine";
+      return t("Ordine");
     default:
       return "";
   }
@@ -249,10 +250,10 @@ export function formatWidth(node: EqNode): string {
     case "q":
       return `Q ${node.width}`;
     case "bandwidth":
-      return `${node.width} ott.`;
+      return `${node.width} ${t("ott.")}`;
     case "slope":
-      return `${node.width} dB/ott.`;
+      return `${node.width} dB/${t("ott.")}`;
     case "order":
-      return `${node.width * 6} dB/ott.`;
+      return `${node.width * 6} dB/${t("ott.")}`;
   }
 }

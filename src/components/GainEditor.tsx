@@ -3,6 +3,7 @@ import type { FilterParameters } from "../eq/nodes.ts";
 import { beginGesture, commitParameters, endGesture, previewParameters } from "../state/eq.ts";
 import type { GainParameters } from "../types/camilla.ts";
 import "../views/pipeline.css";
+import { t } from "../i18n/index.ts";
 
 const asParams = (p: object) => p as unknown as FilterParameters;
 
@@ -17,7 +18,7 @@ export function GainEditor({ name, parameters }: { name: string; parameters: Gai
   return (
     <div className="pl-editor">
       <label className="eq-field pl-slider">
-        <span>Guadagno {scale === "dB" ? "(dB)" : "(lineare)"}</span>
+        <span>{t("Guadagno")} {scale === "dB" ? "(dB)" : t("(lineare)")}</span>
         {scale === "dB" ? (
           <input
             type="range"
@@ -33,7 +34,7 @@ export function GainEditor({ name, parameters }: { name: string; parameters: Gai
         ) : null}
       </label>
       <NumberField
-        label="Valore"
+        label={t("Valore")}
         value={parameters.gain}
         step={scale === "dB" ? 0.1 : 0.01}
         unit={scale === "dB" ? "dB" : ""}
@@ -45,7 +46,7 @@ export function GainEditor({ name, parameters }: { name: string; parameters: Gai
           checked={parameters.inverted === true}
           onChange={(e) => send({ inverted: e.currentTarget.checked })}
         />
-        Inverti fase
+        {t("Inverti fase")}
       </label>
       <label className="pl-check">
         <input
@@ -56,14 +57,14 @@ export function GainEditor({ name, parameters }: { name: string; parameters: Gai
         Mute
       </label>
       <label className="eq-field">
-        <span>Scala</span>
+        <span>{t("Scala")}</span>
         <select
           className="eq-input"
           value={scale}
           onChange={(e) => send({ scale: e.currentTarget.value as "dB" | "linear" })}
         >
           <option value="dB">dB</option>
-          <option value="linear">lineare</option>
+          <option value="linear">{t("lineare")}</option>
         </select>
       </label>
     </div>
