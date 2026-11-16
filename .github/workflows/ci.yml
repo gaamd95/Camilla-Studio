@@ -17,12 +17,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Windows è la piattaforma di riferimento; Linux e macOS seguono la roadmap multipiattaforma.
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        # Windows è la piattaforma di riferimento, Linux segue la roadmap multipiattaforma.
+        # macOS si aggiunge con la Fase 1: sui repository privati costa 10 volte i minuti di Linux.
+        os: [windows-latest, ubuntu-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm

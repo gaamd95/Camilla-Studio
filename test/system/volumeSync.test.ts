@@ -269,7 +269,8 @@ describe("VolumeSync", () => {
     expect(() => s.configure({ enabled: true })).toThrow(/solo su Windows/);
   });
 
-  it.runIf(process.platform === "win32")(
+  // Solo su un PC Windows vero: le macchine della CI non hanno una scheda audio.
+  it.runIf(process.platform === "win32" && !process.env.CI)(
     "lettore PowerShell vero: legge il volume di Windows e lo manda al finto CamillaDSP",
     async () => {
       const s = new VolumeSync({
