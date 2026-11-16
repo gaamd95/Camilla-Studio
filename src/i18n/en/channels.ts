@@ -30,7 +30,7 @@ const en: Record<string, string> = {
   "Main · tutte le uscite": "Main · all outputs",
   "Rinomina": "Rename",
   "Chiudi": "Close",
-  "Bozza non salvata: i nomi saranno scritti nella config di CamillaDSP con il salvataggio (in arrivo).": "Unsaved draft: the names will be written to the CamillaDSP config when saving (coming soon).",
+  "Bozza non salvata: i nomi saranno scritti nella config di CamillaDSP con il salvataggio.": "Unsaved draft: the names will be written to the CamillaDSP config when saving.",
   "I nomi fanno parte della config di CamillaDSP.": "The names are part of the CamillaDSP config.",
   "filtro": "filter",
   "filtri": "filters",

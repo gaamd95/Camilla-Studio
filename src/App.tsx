@@ -17,7 +17,6 @@ import { EqView } from "./views/EqView.tsx";
 import { MetersView } from "./views/MetersView.tsx";
 import { MixerView } from "./views/MixerView.tsx";
 import { PipelineGraphView } from "./views/PipelineGraphView.tsx";
-import { PlaceholderView } from "./views/PlaceholderView.tsx";
 import { SystemView } from "./views/SystemView.tsx";
 
 interface ViewDef {
@@ -25,7 +24,6 @@ interface ViewDef {
   label: string;
   icon: IconName;
   /** Solo per le viste non ancora costruite. */
-  soon?: { milestone: string; text: string };
 }
 
 const MAIN_VIEWS: ViewDef[] = [
@@ -81,7 +79,6 @@ export function App() {
     >
       <Icon name={v.icon} />
       <span className="nav-label">{t(v.label)}</span>
-      {v.soon && <span className="nav-soon">{t("presto")}</span>}
     </button>
   );
 
@@ -131,14 +128,7 @@ export function App() {
       </header>
 
       <main className="content">
-        {view.soon ? (
-          <PlaceholderView
-            icon={view.icon}
-            title={view.label}
-            milestone={view.soon.milestone}
-            text={view.soon.text}
-          />
-        ) : view.id === "channels" ? (
+        {view.id === "channels" ? (
           <LockGate>
             <ChannelsView />
           </LockGate>

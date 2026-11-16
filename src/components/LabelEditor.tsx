@@ -46,7 +46,7 @@ export function LabelEditor({ side }: { side: LabelSide }) {
           ))}
           <p className="panel-note">
             {draft
-              ? t("Bozza non salvata: i nomi saranno scritti nella config di CamillaDSP con il salvataggio (in arrivo).")
+              ? t("Bozza non salvata: i nomi saranno scritti nella config di CamillaDSP con il salvataggio.")
               : t("I nomi fanno parte della config di CamillaDSP.")}
           </p>
         </div>

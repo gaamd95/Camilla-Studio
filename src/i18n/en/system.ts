@@ -217,7 +217,6 @@ const en: Record<string, string> = {
   "Il fader": "The",
   "segue il volume di Windows (sincronizzazione nella pagina Sistema → Volume) e, se è attiva la modalità bidirezionale, muoverlo qui cambia anche il volume di Windows.": "fader follows the Windows volume (sync is in the System → Volume page) and, if bidirectional mode is on, moving it here also changes the Windows volume.",
   "In questa versione fader e mute sono in sola lettura: si potranno muovere da qui dopo i test di M3.": "In this version faders and mute are read-only: they will be movable from here after the M3 tests.",
-  "In arrivo": "Coming soon",
   "Config": "Config",
   "Nessuna config salvata": "No saved config",
   "Config non valida": "Invalid config",

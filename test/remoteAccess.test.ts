@@ -52,7 +52,10 @@ describe("helper degli indirizzi", () => {
 
   it("PIN con sale e limite di tentativi", () => {
     const record = makePinRecord("1234");
-    expect(record).not.toContain("1234");
+    // Solo sale e hash in esadecimale, mai il PIN in chiaro (non si usa not.toContain("1234"):
+    // le cifre possono comparire per caso nell'esadecimale casuale).
+    expect(record).toMatch(/^[0-9a-f]{32}:[0-9a-f]{64}$/);
+    expect(makePinRecord("1234")).not.toBe(record);
     expect(checkPinRecord("1234", record)).toBe(true);
     expect(checkPinRecord("1235", record)).toBe(false);
     let t = 0;

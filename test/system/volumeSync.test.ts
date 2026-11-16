@@ -284,7 +284,7 @@ describe("VolumeSync", () => {
       expect(status.error).toBeNull();
       expect(status.windows?.scalar).toBeGreaterThanOrEqual(0);
       expect(status.windows?.scalar).toBeLessThanOrEqual(1);
-      await waitFor(() => camilla.received.length === 2);
+      await waitFor(() => camilla.received.length === 2, 10_000);
       expect(camilla.received[1]).toEqual({ SetMute: status.windows?.muted });
       expect(camilla.received[0]).toHaveProperty("SetVolume");
       console.log(

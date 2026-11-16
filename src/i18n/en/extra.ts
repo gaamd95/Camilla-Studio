@@ -1,6 +1,5 @@
 /** Testi aggiunti dopo la prima passata di traduzione. */
 export default {
-  "presto": "soon",
   "{name}: nessuna risposta": "{name}: no response",
   "{name}: invio non riuscito ({err})": "{name}: send failed ({err})",
   "risposta non decodificabile": "undecodable response",
