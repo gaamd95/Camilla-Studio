@@ -8,7 +8,6 @@ import { Icon } from "./components/Icon.tsx";
 import type { IconName } from "./components/Icon.tsx";
 import { EditLockToggle, LockGate } from "./components/EditLockToggle.tsx";
 import { UNLOCK_HINT, useEditLock, useEditLockSync } from "./state/lock.ts";
-import { LangSwitch } from "./components/LangSwitch.tsx";
 import { t } from "./i18n/index.ts";
 import { StatusBar } from "./components/StatusBar.tsx";
 import { discardWithConfirm, saveToActive, useBaselineSync, useUnsaved } from "./state/configFiles.ts";
@@ -126,7 +125,6 @@ export function App() {
               </button>
             </span>
           )}
-          <LangSwitch />
           <EditLockToggle />
           <ConnectionBadge />
         </div>
