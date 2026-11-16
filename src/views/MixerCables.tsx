@@ -5,7 +5,7 @@ import { cablePath } from "../graph/model.ts";
 import { CABLE_OPTS, activeCables, cableLayout, hitOutput } from "../mixer/cables.ts";
 import type { Hover, Pt } from "../mixer/cables.ts";
 import type { Mixer } from "../types/camilla.ts";
-import { t } from "../i18n/index.ts";
+import { dec, t } from "../i18n/index.ts";
 
 export interface MixerCablesProps {
   mixer: Mixer;
@@ -24,7 +24,7 @@ export interface MixerCablesProps {
 function readableDb(db: number): string {
   if (!Number.isFinite(db)) return db > 0 ? "+∞" : "−∞";
   const r = Math.round(db * 10) / 10;
-  const s = Math.abs(r).toFixed(1).replace(".", ",");
+  const s = dec(Math.abs(r).toFixed(1));
   return r > 0 ? `+${s}` : r < 0 ? `−${s}` : s;
 }
 

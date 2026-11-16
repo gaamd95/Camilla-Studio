@@ -133,7 +133,7 @@ La vista è divisa in cinque sotto-schede (si ricorda l'ultima aperta su ogni di
 | Volume | Sincronizzazione del volume di Windows; le modifiche si confermano con **Applica** |
 | Accesso remoto | Accesso da altri dispositivi della rete (vedi sotto) |
 | Avvio | Opzioni di avvio di Studio |
-| Preferenze | Preferenze di questa interfaccia, tra cui la **pagina iniziale** (per browser, predefinita Canali); si confermano con **Applica** |
+| Preferenze | Preferenze di questa interfaccia, tra cui la **lingua** (italiano o inglese, di default quella del browser) e la **pagina iniziale** (per browser, predefinita Canali); si confermano con **Applica** |
 
 - **Volume di Windows**: il volume master della scheda predefinita pilota il fader scelto in `studio.yml`
   (`target`). La scala è lineare: 0% = silenzio, subito sopra lo 0% = `db_min`, 100% = `db_max`

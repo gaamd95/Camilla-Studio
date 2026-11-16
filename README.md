@@ -15,7 +15,7 @@ It also works on tablets/iPads.
 > Status: **v0.7**, ready for daily use: listening (meters and faders), channels, EQ, matrix, block pipeline,
 > devices, config management and the System section (managed CamillaDSP, two-way Windows volume).
 
-Note: the interface itself is currently in Italian.
+The interface is available in English and Italian: it follows the browser language and can be changed in System > Preferences.
 
 ## Requirements
 - Windows, with [Node.js](https://nodejs.org) 22.18 or newer (24+ recommended); the installer can install it via winget
@@ -135,7 +135,7 @@ The view is split into five sub-tabs (the last one opened is remembered on each 
 | Volume | Windows volume sync; confirm changes with **Apply** |
 | Accesso remoto (Remote access) | Access from other devices on the network (see below) |
 | Avvio (Startup) | Studio startup options |
-| Preferenze (Preferences) | Preferences for this interface, including the **start page** (per browser, default Channels); confirm with **Apply** |
+| Preferenze (Preferences) | Preferences for this interface, including the **language** (English or Italian, browser language by default) and the **start page** (per browser, default Channels); confirm with **Apply** |
 
 - **Windows volume**: the master volume of the default sound card drives the fader chosen in `studio.yml`
   (`target`). The scale is linear: 0% = silence, just above 0% = `db_min`, 100% = `db_max`

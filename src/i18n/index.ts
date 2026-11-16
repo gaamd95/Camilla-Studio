@@ -49,3 +49,8 @@ export function t(it: string, vars?: Record<string, string | number>): string {
 export function locale(): string {
   return useLang.getState().lang === "en" ? "en-US" : "it-IT";
 }
+
+/** Separatore decimale della lingua: "1.5" → "1,5" in italiano. */
+export function dec(s: string): string {
+  return useLang.getState().lang === "en" ? s : s.replace(".", ",");
+}

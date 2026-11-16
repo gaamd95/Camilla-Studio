@@ -118,7 +118,7 @@ export function App() {
               <button
                 type="button"
                 disabled={locked}
-                title={locked ? UNLOCK_HINT : t("Torna alla config salvata")}
+                title={locked ? t(UNLOCK_HINT) : t("Torna alla config salvata")}
                 onClick={() => void discardWithConfirm()}
               >
                 {t("Scarta")}

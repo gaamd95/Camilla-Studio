@@ -81,7 +81,7 @@ import { openEq } from "../state/ui.ts";
 import type { CamillaConfig, DelayParameters, Filter, GainParameters } from "../types/camilla.ts";
 import { PipelineView } from "./PipelineView.tsx";
 import "./graph.css";
-import { t } from "../i18n/index.ts";
+import { dec, t } from "../i18n/index.ts";
 
 const MARGIN = 40;
 const MIN_K = 0.25;
@@ -173,7 +173,7 @@ function primaryText(type: string, def: PrimaryDef, params: Params, override?: n
   if (type === "Volume") return t("Fader {name}", { name: String(params.fader ?? "") });
   if (v === null) return typeLabel(type, params);
   if (type === "Delay") return formatDelay({ delay: v, unit: (params.unit as DelayParameters["unit"]) ?? "ms" });
-  if (type === "Gain" && def.unit === "") return `× ${String(v).replace(".", ",")}`;
+  if (type === "Gain" && def.unit === "") return `× ${dec(String(v))}`;
   if (type === "Loudness") return t("Rif. {v}", { v: formatSignedDb(v) });
   return formatSignedDb(v);
 }
@@ -1239,7 +1239,7 @@ export function PipelineGraphView() {
       if (c.connected) {
         if (refuseIfLocked()) return;
         const db = Number.isFinite(c.db) ? c.db : PATCH_MIN_DB;
-        setEdit({ key: `m:${node.mixer}|${cell.dest}|${cell.channel}`, initial: String(Math.round(db * 10) / 10).replace(".", ",") });
+        setEdit({ key: `m:${node.mixer}|${cell.dest}|${cell.channel}`, initial: dec(String(Math.round(db * 10) / 10)) });
       } else if (!refuseIfLocked()) {
         applyStructural(toggleMixerSource(config, node.mixer!, cell.dest, cell.channel));
       }
@@ -1258,7 +1258,7 @@ export function PipelineGraphView() {
     if (prim && !prim.def.readonly) {
       const v = primaryNumber(prim.def, prim.params);
       if (v !== null && refuseIfLocked()) return;
-      if (v !== null) setEdit({ key: `p:${node.id}`, initial: String(v).replace(".", ",") });
+      if (v !== null) setEdit({ key: `p:${node.id}`, initial: dec(String(v)) });
     }
   };
 

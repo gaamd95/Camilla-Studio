@@ -7,7 +7,7 @@ import { linToDb } from "../eq/freq.ts";
 import { formatFreq, nodeFromFilter, subtypeLabel } from "../eq/nodes.ts";
 import { MAIN_CHANNEL, coversAllOutputs } from "../eq/plot.ts";
 import type { CamillaConfig, ConvParameters, DelayParameters, GainParameters } from "../types/camilla.ts";
-import { t } from "../i18n/index.ts";
+import { dec, t } from "../i18n/index.ts";
 
 export type BlockKind = "eq" | "fir" | "gain" | "delay" | "other";
 
@@ -51,12 +51,12 @@ const MINUS = "−";
 /** "+3 dB", "−25 dB", "0 dB". */
 export function formatSignedDb(db: number): string {
   const rounded = Math.round(db * 10) / 10;
-  const abs = Math.abs(rounded).toString().replace(".", ",");
+  const abs = dec(Math.abs(rounded).toString());
   return `${rounded > 0 ? "+" : rounded < 0 ? MINUS : ""}${abs} dB`;
 }
 
 export function formatDelay(p: DelayParameters): string {
-  const value = (Math.round(p.delay * 100) / 100).toString().replace(".", ",");
+  const value = dec((Math.round(p.delay * 100) / 100).toString());
   const unit = { ms: "ms", us: "µs", mm: "mm", samples: t("campioni") }[p.unit ?? "ms"] ?? "ms";
   return `${value} ${unit}`;
 }

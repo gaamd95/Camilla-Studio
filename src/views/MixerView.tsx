@@ -17,7 +17,7 @@ import { useStudio } from "../state/store.ts";
 import type { CamillaConfig, Mixer } from "../types/camilla.ts";
 import { MixerCables } from "./MixerCables.tsx";
 import "./mixer.css";
-import { t } from "../i18n/index.ts";
+import { dec, t } from "../i18n/index.ts";
 
 const COARSE = 0.2;
 const FINE = 0.02;
@@ -40,7 +40,7 @@ interface Sel {
 export function readableDb(db: number): string {
   if (!Number.isFinite(db)) return db > 0 ? "+∞" : "−∞";
   const r = Math.round(db * 10) / 10;
-  const s = Math.abs(r).toFixed(1).replace(".", ",");
+  const s = dec(Math.abs(r).toFixed(1));
   return r > 0 ? `+${s}` : r < 0 ? `−${s}` : s;
 }
 
