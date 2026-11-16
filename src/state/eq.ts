@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { t } from "../i18n/index.ts";
 import { LiveUpdater } from "../api/liveUpdate.ts";
 import { validateBiquad } from "../eq/biquad.ts";
 import type { BiquadParameters } from "../eq/biquad.ts";
@@ -53,7 +54,7 @@ function describeError(error: unknown): string {
   const value = (error as { value?: unknown } | null)?.value;
   if (value !== null && typeof value === "object") {
     const [kind, detail] = Object.entries(value as Record<string, unknown>)[0] ?? [];
-    if (kind) return `CamillaDSP ha rifiutato la modifica (${kind}): ${String(detail)}`;
+    if (kind) return t("CamillaDSP ha rifiutato la modifica ({kind}): {detail}", { kind, detail: String(detail) });
   }
   return error instanceof Error ? error.message : String(error);
 }
@@ -145,7 +146,7 @@ function validate(config: CamillaConfig, name: string, parameters: FilterParamet
 /** Blocco modifiche globale: nessuna modifica alla config, solo l'avviso. */
 function editBlocked(): boolean {
   if (!isEditLocked()) return false;
-  if (useEq.getState().error !== LOCKED_TEXT) useEq.setState({ error: LOCKED_TEXT });
+  if (useEq.getState().error !== t(LOCKED_TEXT)) useEq.setState({ error: t(LOCKED_TEXT) });
   return true;
 }
 
@@ -264,12 +265,12 @@ async function loadFir(key: string, parameters: ConvParameters, config: CamillaC
     if (response.ok) {
       setFir(key, { status: "ok", curve: body as FirCurve });
     } else if (response.status === 404 || response.status === 403) {
-      setFir(key, { status: "missing", message: body.warning ?? "file dei coefficienti non trovato" });
+      setFir(key, { status: "missing", message: body.warning ?? t("file dei coefficienti non trovato") });
     } else {
-      setFir(key, { status: "error", message: body.error ?? `errore ${response.status}` });
+      setFir(key, { status: "error", message: body.error ?? t("errore {code}", { code: response.status }) });
     }
   } catch {
-    setFir(key, { status: "error", message: "curva del FIR non disponibile (server non raggiungibile)" });
+    setFir(key, { status: "error", message: t("curva del FIR non disponibile (server non raggiungibile)") });
   }
 }
 

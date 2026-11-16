@@ -1,5 +1,6 @@
 import { Icon } from "../components/Icon.tsx";
 import type { IconName } from "../components/Icon.tsx";
+import { t } from "../i18n/index.ts";
 
 export interface PlaceholderViewProps {
   icon: IconName;
@@ -16,7 +17,7 @@ export function PlaceholderView({ icon, title, milestone, text }: PlaceholderVie
       </div>
       <div className="empty-title">{title}</div>
       <p>{text}</p>
-      <span className="empty-tag">In arrivo · {milestone}</span>
+      <span className="empty-tag">{t("In arrivo")} · {milestone}</span>
     </div>
   );
 }

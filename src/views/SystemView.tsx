@@ -6,6 +6,8 @@ import { RemotePanel } from "./RemotePanel.tsx";
 import { START_VIEW_OPTIONS, isViewId, readStartView, writeStartView } from "../state/startView.ts";
 import { SYSTEM_TABS, readSystemTab, scalePreview, writeSystemTab } from "./system/tabs.ts";
 import type { SystemTabId } from "./system/tabs.ts";
+import { locale, setLang, t, useLang } from "../i18n/index.ts";
+import type { Lang } from "../i18n/index.ts";
 import "./system.css";
 
 const POLL_MS = 500;
@@ -13,7 +15,7 @@ const DB_FLOOR = -80;
 const DB_CEILING = 10;
 
 const formatDb = (db: number | null) =>
-  db === null ? "—" : `${db.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} dB`;
+  db === null ? "—" : `${db.toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} dB`;
 
 function formatDuration(seconds: number | null): string {
   if (seconds === null) return "—";
@@ -21,13 +23,13 @@ function formatDuration(seconds: number | null): string {
   const h = Math.floor((seconds % 86400) / 3600);
   const m = Math.floor((seconds % 3600) / 60);
   const s = seconds % 60;
-  if (d > 0) return `${d} g ${h} h`;
-  if (h > 0) return `${h} h ${m} min`;
-  if (m > 0) return `${m} min ${s} s`;
-  return `${s} s`;
+  if (d > 0) return t("{d} g {h} h", { d, h });
+  if (h > 0) return t("{h} h {m} min", { h, m });
+  if (m > 0) return t("{m} min {s} s", { m, s });
+  return t("{s} s", { s });
 }
 
-const formatTime = (ms: number) => new Date(ms).toLocaleTimeString("it-IT");
+const formatTime = (ms: number) => new Date(ms).toLocaleTimeString(locale());
 
 const PROCESS_LABEL: Record<CamillaProcessState, string> = {
   managed: "Gestito da Studio",
@@ -177,7 +179,7 @@ function UnmuteButton({ status, onStatus }: PanelProps) {
         disabled={busy || !sync.camilla_connected}
         onClick={() => run(() => systemApi.unmute())}
       >
-        Togli mute
+        {t("Togli mute")}
       </button>
       {error && <span className="sys-error">{error}</span>}
     </>
@@ -239,9 +241,9 @@ function VolumeTab({ status, onStatus }: PanelProps) {
     return (
       <section className="panel sys-panel sys-panel-wide">
         <header className="panel-head">
-          <h2>Volume di Windows</h2>
+          <h2>{t("Volume di Windows")}</h2>
         </header>
-        <p className="panel-note">Disponibile solo su Windows: su questo sistema il volume si regola dai fader.</p>
+        <p className="panel-note">{t("Disponibile solo su Windows: su questo sistema il volume si regola dai fader.")}</p>
       </section>
     );
   }
@@ -252,20 +254,20 @@ function VolumeTab({ status, onStatus }: PanelProps) {
     <>
       <section className="panel sys-panel">
         <header className="panel-head">
-          <h2>Sincronizzazione</h2>
-          <span className="panel-sub">segue il volume del PC sul fader {sync.target}</span>
+          <h2>{t("Sincronizzazione")}</h2>
+          <span className="panel-sub">{t("segue il volume del PC sul fader {target}", { target: sync.target })}</span>
         </header>
         <div className="sys-row">
           <Switch
             checked={enabled}
             disabled={busy}
-            label={enabled ? "Sincronizzazione attiva" : "Sincronizzazione spenta"}
+            label={enabled ? t("Sincronizzazione attiva") : t("Sincronizzazione spenta")}
             onToggle={() => setEnabled(!enabled)}
           />
           {sync.enabled && (
             <span className="sys-badge" data-tone={sync.camilla_connected ? "ok" : "warn"}>
               <span className="led" />
-              {sync.camilla_connected ? "collegato a CamillaDSP" : "CamillaDSP non raggiungibile"}
+              {sync.camilla_connected ? t("collegato a CamillaDSP") : t("CamillaDSP non raggiungibile")}
             </span>
           )}
         </div>
@@ -273,7 +275,7 @@ function VolumeTab({ status, onStatus }: PanelProps) {
           <Switch
             checked={bidi}
             disabled={busy}
-            label="Bidirezionale: muovere il fader Main in Studio cambia anche il volume di Windows"
+            label={t("Bidirezionale: muovere il fader Main in Studio cambia anche il volume di Windows")}
             onToggle={() => setBidi(!bidi)}
           />
         </div>
@@ -281,32 +283,30 @@ function VolumeTab({ status, onStatus }: PanelProps) {
           <Switch
             checked={mute}
             disabled={busy}
-            label="Mute all'avvio fino alla sincronizzazione"
+            label={t("Mute all'avvio fino alla sincronizzazione")}
             onToggle={() => setMute(!mute)}
           />
         </div>
         <div className="sys-row">
           <span className="sys-badge" data-tone={safetyTone(sync)}>
             <span className="led" />
-            {sync.enabled ? `Protezione: ${SAFETY_LABEL[sync.safety]}` : "Protezione: inattiva (sincronizzazione spenta)"}
+            {sync.enabled ? t("Protezione: {stato}", { stato: t(SAFETY_LABEL[sync.safety]) }) : t("Protezione: inattiva (sincronizzazione spenta)")}
           </span>
           <UnmuteButton status={status} onStatus={onStatus} />
         </div>
         {!sync.enabled && sync.muted_by_safety && (
           <p className="sys-error">
-            La sincronizzazione è spenta ma il suono potrebbe essere rimasto in mute di sicurezza: usa «Togli mute».
+            {t("La sincronizzazione è spenta ma il suono potrebbe essere rimasto in mute di sicurezza: usa «Togli mute».")}
           </p>
         )}
         {sync.enabled && sync.safety === "timeout" && (
           <p className="sys-error">
-            In mute: volume di Windows non letto. Il suono resta spento finché non arriva la lettura o togli il mute
-            a mano.
+            {t("In mute: volume di Windows non letto. Il suono resta spento finché non arriva la lettura o togli il mute a mano.")}
           </p>
         )}
         {!sync.enabled && (
           <p className="panel-note">
-            Con la sincronizzazione spenta non c'è nessun mute automatico: CamillaDSP parte con il volume che aveva.
-            La protezione funziona solo con la sincronizzazione accesa.
+            {t("Con la sincronizzazione spenta non c'è nessun mute automatico: CamillaDSP parte con il volume che aveva. La protezione funziona solo con la sincronizzazione accesa.")}
           </p>
         )}
         <div className="sys-actions">
@@ -317,25 +317,25 @@ function VolumeTab({ status, onStatus }: PanelProps) {
             disabled={busy || !dirty || invalid}
             onClick={apply}
           >
-            Applica
+            {t("Applica")}
           </button>
           {dirty && (
             <button type="button" className="ghost-button" disabled={busy} onClick={revert}>
-              Annulla
+              {t("Annulla")}
             </button>
           )}
-          {dirty && <span className="panel-note">Modifiche non ancora applicate.</span>}
+          {dirty && <span className="panel-note">{t("Modifiche non ancora applicate.")}</span>}
         </div>
         {(error ?? sync.error) && <p className="sys-error">{error ?? sync.error}</p>}
         <p className="panel-note">
-          Prima di accenderla chiudi <code>volume_sync.py</code>, altrimenti i due si contendono il fader.
+          {t("Prima di accenderla chiudi")} <code>volume_sync.py</code>{t(", altrimenti i due si contendono il fader.")}
         </p>
       </section>
 
       <section className="panel sys-panel">
         <header className="panel-head">
-          <h2>Scala</h2>
-          <span className="panel-sub">da volume di Windows a dB</span>
+          <h2>{t("Scala")}</h2>
+          <span className="panel-sub">{t("da volume di Windows a dB")}</span>
         </header>
         <div className="sys-readout" data-muted={windows?.muted ?? false} data-live={sync.enabled}>
           <div className="sys-readout-values">
@@ -344,7 +344,7 @@ function VolumeTab({ status, onStatus }: PanelProps) {
               →
             </span>
             <span className="sys-readout-big">{formatDb(sync.db)}</span>
-            {windows?.muted && <span className="sys-tag">mute</span>}
+            {windows?.muted && <span className="sys-tag">{t("mute")}</span>}
           </div>
           <div className="sys-bar" aria-hidden="true">
             <i style={{ width: `${windows ? windows.percent : 0}%` }} />
@@ -352,16 +352,16 @@ function VolumeTab({ status, onStatus }: PanelProps) {
           <div className="sys-readout-caption">
             {windows
               ? sync.enabled
-                ? "Volume di Windows → valore inviato a CamillaDSP"
-                : "Anteprima: con la sincronizzazione spenta non viene inviato nulla"
-              : "Lettura del volume di Windows…"}
+                ? t("Volume di Windows → valore inviato a CamillaDSP")
+                : t("Anteprima: con la sincronizzazione spenta non viene inviato nulla")
+              : t("Lettura del volume di Windows…")}
           </div>
         </div>
         <div className="sys-fields">
-          <DbField label="Minimo" hint="con Windows al minimo" value={minText} disabled={busy} onChange={setMinText} />
-          <DbField label="Massimo" hint="con Windows al 100%" value={maxText} disabled={busy} onChange={setMaxText} />
+          <DbField label={t("Minimo")} hint={t("con Windows al minimo")} value={minText} disabled={busy} onChange={setMinText} />
+          <DbField label={t("Massimo")} hint={t("con Windows al 100%")} value={maxText} disabled={busy} onChange={setMaxText} />
         </div>
-        {invalid && <p className="sys-error">Valori non validi: il minimo non può superare il massimo.</p>}
+        {invalid && <p className="sys-error">{t("Valori non validi: il minimo non può superare il massimo.")}</p>}
         <table className="sys-scale">
           <thead>
             <tr>
@@ -373,14 +373,13 @@ function VolumeTab({ status, onStatus }: PanelProps) {
             {preview.map((row) => (
               <tr key={row.percent}>
                 <td>{row.percent}%</td>
-                <td>{row.db === null ? "silenzio" : formatDb(row.db)}</td>
+                <td>{row.db === null ? t("silenzio") : formatDb(row.db)}</td>
               </tr>
             ))}
           </tbody>
         </table>
         <p className="panel-note">
-          La scala è lineare, come in <code>volume_sync.py</code>: 50% sta a metà tra minimo e massimo; allo 0% esatto
-          CamillaDSP va in silenzio. Il massimo può arrivare a +{DB_CEILING} dB.
+          {t("La scala è lineare, come in")} <code>volume_sync.py</code>{t(": 50% sta a metà tra minimo e massimo; allo 0% esatto CamillaDSP va in silenzio. Il massimo può arrivare a +{n} dB.", { n: DB_CEILING })}
         </p>
       </section>
     </>
@@ -399,7 +398,7 @@ function ProcessCard({ status, onStatus }: PanelProps) {
     <section className="panel sys-panel">
       <header className="panel-head">
         <h2>CamillaDSP</h2>
-        <span className="panel-sub">processo</span>
+        <span className="panel-sub">{t("processo")}</span>
       </header>
       <div className="sys-row">
         <span
@@ -407,7 +406,7 @@ function ProcessCard({ status, onStatus }: PanelProps) {
           data-tone={proc.state === "managed" || proc.state === "attached" ? "ok" : proc.state === "waiting" ? "warn" : "off"}
         >
           <span className="led" />
-          {PROCESS_LABEL[proc.state]}
+          {t(PROCESS_LABEL[proc.state])}
         </span>
       </div>
       <dl className="sys-facts">
@@ -416,18 +415,18 @@ function ProcessCard({ status, onStatus }: PanelProps) {
           <dd>{proc.pid ?? "—"}</dd>
         </div>
         <div>
-          <dt>Acceso da</dt>
+          <dt>{t("Acceso da")}</dt>
           <dd>{formatDuration(proc.uptime_s)}</dd>
         </div>
         <div>
-          <dt>Riavvii automatici</dt>
+          <dt>{t("Riavvii automatici")}</dt>
           <dd>{proc.restarts}</dd>
         </div>
         <div>
-          <dt>Ultima chiusura</dt>
+          <dt>{t("Ultima chiusura")}</dt>
           <dd>
             {proc.last_exit
-              ? `${formatTime(proc.last_exit.at)} · ${proc.last_exit.signal ?? `codice ${proc.last_exit.code}`}`
+              ? `${formatTime(proc.last_exit.at)} · ${proc.last_exit.signal ?? t("codice {code}", { code: String(proc.last_exit.code) })}`
               : "—"}
           </dd>
         </div>
@@ -441,35 +440,34 @@ function ProcessCard({ status, onStatus }: PanelProps) {
               disabled={locked || busy || proc.state === "managed" || proc.state === "attached"}
               onClick={() => run(() => systemApi.camilla("start"))}
             >
-              Avvia
+              {t("Avvia")}
             </button>
             <button
               type="button"
               className="ghost-button"
               disabled={locked || busy || proc.state !== "managed"}
-              onClick={() => confirmThen("Riavviare CamillaDSP? L'audio si interrompe per qualche secondo.", "restart")}
+              onClick={() => confirmThen(t("Riavviare CamillaDSP? L'audio si interrompe per qualche secondo."), "restart")}
             >
-              Riavvia
+              {t("Riavvia")}
             </button>
             <button
               type="button"
               className="ghost-button sys-danger"
               disabled={locked || busy || (proc.state !== "managed" && proc.state !== "waiting")}
-              onClick={() => confirmThen("Fermare CamillaDSP? L'audio si interrompe.", "stop")}
+              onClick={() => confirmThen(t("Fermare CamillaDSP? L'audio si interrompe."), "stop")}
             >
-              Ferma
+              {t("Ferma")}
             </button>
           </div>
-          {locked && <p className="panel-note">Blocco modifiche attivo: avvio, riavvio e arresto sono disabilitati.</p>}
+          {locked && <p className="panel-note">{t("Blocco modifiche attivo: avvio, riavvio e arresto sono disabilitati.")}</p>}
           {proc.state === "attached" && (
             <p className="panel-note">
-              CamillaDSP era già in esecuzione quando Studio è partito: Studio non ne avvia un secondo e non lo ferma.
-              Se viene chiuso, Studio lo riavvia da sé.
+              {t("CamillaDSP era già in esecuzione quando Studio è partito: Studio non ne avvia un secondo e non lo ferma. Se viene chiuso, Studio lo riavvia da sé.")}
             </p>
           )}
         </>
       ) : (
-        <p className="panel-note">Studio non gestisce il processo: vedi la scheda «Avvio».</p>
+        <p className="panel-note">{t("Studio non gestisce il processo: vedi la scheda «Avvio».")}</p>
       )}
       {(error ?? proc.error) && <p className="sys-error">{error ?? proc.error}</p>}
     </section>
@@ -483,19 +481,19 @@ function SummaryCards({ status, onStatus }: PanelProps) {
     remoteApi.get().then(setRemote, () => setRemote(null));
   }, []);
   const { studio, volume_sync: sync } = status;
-  const protection = sync.enabled ? SAFETY_LABEL[sync.safety] : "sincronizzazione spenta";
+  const protection = sync.enabled ? t(SAFETY_LABEL[sync.safety]) : t("sincronizzazione spenta");
 
   return (
     <section className="panel sys-panel sys-panel-wide">
       <header className="panel-head">
-        <h2>In sintesi</h2>
+        <h2>{t("In sintesi")}</h2>
       </header>
       <div className="sys-cards">
         <div className="sys-card">
           <h3 className="sys-subhead">Studio</h3>
           <p className="sys-card-main">v{studio.version}</p>
           <p className="panel-note">
-            PID {studio.pid} · acceso da {formatDuration(studio.uptime_s)}
+            {t("PID {pid} · acceso da {durata}", { pid: studio.pid, durata: formatDuration(studio.uptime_s) })}
           </p>
         </div>
         <div className="sys-card">
@@ -504,29 +502,29 @@ function SummaryCards({ status, onStatus }: PanelProps) {
             <>
               <span className="sys-badge" data-tone={sync.enabled ? safetyTone(sync) : "off"}>
                 <span className="led" />
-                {sync.enabled ? "Attivo" : "Spento"}
+                {sync.enabled ? t("Attivo") : t("Spento")}
               </span>
-              <p className="panel-note">Protezione mute: {protection}.</p>
+              <p className="panel-note">{t("Protezione mute: {stato}.", { stato: protection })}</p>
               <div className="sys-actions">
                 <UnmuteButton status={status} onStatus={onStatus} />
               </div>
             </>
           ) : (
-            <p className="panel-note">Solo su Windows.</p>
+            <p className="panel-note">{t("Solo su Windows.")}</p>
           )}
         </div>
         <div className="sys-card">
-          <h3 className="sys-subhead">Blocco modifiche</h3>
+          <h3 className="sys-subhead">{t("Blocco modifiche")}</h3>
           <span className="sys-badge" data-tone={locked ? "warn" : "ok"}>
             <span className="led" />
-            {locked ? "Attivo" : "Non attivo"}
+            {locked ? t("Attivo") : t("Non attivo")}
           </span>
-          <p className="panel-note">{locked ? "Config e processo non si possono cambiare." : "Le modifiche sono permesse."}</p>
+          <p className="panel-note">{locked ? t("Config e processo non si possono cambiare.") : t("Le modifiche sono permesse.")}</p>
         </div>
         <div className="sys-card">
-          <h3 className="sys-subhead">Accesso remoto</h3>
+          <h3 className="sys-subhead">{t("Accesso remoto")}</h3>
           <p className="sys-card-main">
-            {remote ? MODE_SHORT[remote.mode] : "—"}
+            {remote ? t(MODE_SHORT[remote.mode]) : "—"}
           </p>
           <p className="panel-note">
             <code>
@@ -546,11 +544,9 @@ function SummaryCards({ status, onStatus }: PanelProps) {
         <p className="sys-error" role="alert">
           <span className="sys-badge" data-tone="warn">
             <span className="led" />
-            Accessibile in rete
+            {t("Accessibile in rete")}
           </span>{" "}
-          Studio ascolta su <code>{studio.bind_address}</code>: i dispositivi della rete locale ammessi possono pilotare
-          CamillaDSP e leggere o modificare le config. Limita l'accesso (o scegli «Solo questo PC») nella scheda «Accesso
-          remoto».
+          {t("Studio ascolta su")} <code>{studio.bind_address}</code>{t(": i dispositivi della rete locale ammessi possono pilotare CamillaDSP e leggere o modificare le config. Limita l'accesso (o scegli «Solo questo PC») nella scheda «Accesso remoto».")}
         </p>
       )}
     </section>
@@ -584,7 +580,7 @@ function LogsPanel({ status }: { status: SystemStatus }) {
     <section className="panel sys-panel sys-panel-wide">
       <header className="panel-head">
         <h2>Log</h2>
-        <span className="panel-sub">cartella data/</span>
+        <span className="panel-sub">{t("cartella data/")}</span>
       </header>
       <div className="sys-actions">
         {status.logs.map((entry) => (
@@ -601,10 +597,10 @@ function LogsPanel({ status }: { status: SystemStatus }) {
         {log && (
           <>
             <button type="button" className="ghost-button" onClick={() => open(log.id)}>
-              Aggiorna
+              {t("Aggiorna")}
             </button>
             <button type="button" className="ghost-button" onClick={() => setLog(null)}>
-              Chiudi
+              {t("Chiudi")}
             </button>
           </>
         )}
@@ -614,19 +610,19 @@ function LogsPanel({ status }: { status: SystemStatus }) {
         (log.exists ? (
           <>
             <pre className="sys-log" ref={body} tabIndex={0}>
-              {log.text || "(vuoto)"}
+              {log.text || t("(vuoto)")}
             </pre>
             <p className="panel-note">
-              {log.truncated ? "Ultime righe · " : ""}
-              {Math.max(1, Math.round(log.size / 1024)).toLocaleString("it-IT")} kB
+              {log.truncated ? t("Ultime righe · ") : ""}
+              {Math.max(1, Math.round(log.size / 1024)).toLocaleString(locale())} kB
             </p>
           </>
         ) : (
           <p className="panel-note">
-            Questo log non esiste ancora: viene creato quando{" "}
+            {t("Questo log non esiste ancora: viene creato quando")}{" "}
             {log.id === "studio"
-              ? "Studio parte con start-studio-hidden.vbs."
-              : "è Studio ad avviare CamillaDSP (camilladsp.manage: true)."}
+              ? t("Studio parte con start-studio-hidden.vbs.")
+              : t("è Studio ad avviare CamillaDSP (camilladsp.manage: true).")}
           </p>
         ))}
     </section>
@@ -644,8 +640,8 @@ function ShutdownPanel({ status, onShutdown }: { status: SystemStatus; onShutdow
   const shutdown = async () => {
     const alsoCamilla = owned && stopCamilla;
     const question = alsoCamilla
-      ? "Spegnere Camilla Studio e fermare anche CamillaDSP? L'audio si interrompe."
-      : "Spegnere Camilla Studio?";
+      ? t("Spegnere Camilla Studio e fermare anche CamillaDSP? L'audio si interrompe.")
+      : t("Spegnere Camilla Studio?");
     if (!window.confirm(question)) return;
     setBusy(true);
     setError(null);
@@ -661,11 +657,10 @@ function ShutdownPanel({ status, onShutdown }: { status: SystemStatus; onShutdow
   return (
     <section className="panel sys-panel sys-panel-wide">
       <header className="panel-head">
-        <h2>Spegni Studio</h2>
+        <h2>{t("Spegni Studio")}</h2>
       </header>
       <p className="panel-note">
-        Chiude il server di Camilla Studio (utile quando è partito nascosto). CamillaDSP continua a suonare, a meno che
-        lo abbia avviato Studio e tu scelga di fermarlo.
+        {t("Chiude il server di Camilla Studio (utile quando è partito nascosto). CamillaDSP continua a suonare, a meno che lo abbia avviato Studio e tu scelga di fermarlo.")}
       </p>
       <label className="sys-check" data-disabled={!owned}>
         <input
@@ -674,11 +669,11 @@ function ShutdownPanel({ status, onShutdown }: { status: SystemStatus; onShutdow
           disabled={!owned || busy}
           onChange={(event) => setStopCamilla(event.target.checked)}
         />
-        <span>Ferma anche CamillaDSP{!owned && " (non avviato da Studio)"}</span>
+        <span>{t("Ferma anche CamillaDSP")}{!owned && t(" (non avviato da Studio)")}</span>
       </label>
       <div className="sys-actions">
         <button type="button" className="ghost-button sys-danger" disabled={busy || !studio.can_shutdown} onClick={shutdown}>
-          Spegni Studio
+          {t("Spegni Studio")}
         </button>
       </div>
       {error && <p className="sys-error">{error}</p>}
@@ -693,68 +688,62 @@ function StartupTab({ status }: { status: SystemStatus }) {
     <>
       <section className="panel sys-panel">
         <header className="panel-head">
-          <h2>CamillaDSP gestito</h2>
-          <span className="panel-sub">sola lettura</span>
+          <h2>{t("CamillaDSP gestito")}</h2>
+          <span className="panel-sub">{t("sola lettura")}</span>
         </header>
         {proc.manage ? (
           <>
-            <p className="panel-note">Studio avvia CamillaDSP nascosto e lo riavvia da sé se cade. Comando:</p>
+            <p className="panel-note">{t("Studio avvia CamillaDSP nascosto e lo riavvia da sé se cade. Comando:")}</p>
             <p className="sys-command">
               <code>
                 {proc.exe} {proc.args.join(" ")}
               </code>
             </p>
             <p className="panel-note">
-              Per cambiarlo modifica <code>camilladsp</code> in <code>studio.yml</code> e riavvia Studio.
+              {t("Per cambiarlo modifica")} <code>camilladsp</code> {t("in")} <code>studio.yml</code> {t("e riavvia Studio.")}
             </p>
           </>
         ) : (
           <p className="panel-note">
-            Studio non gestisce il processo: CamillaDSP va avviato a parte. Per farlo avviare a Studio (nascosto, senza
-            finestre, con riavvio automatico) imposta <code>camilladsp.manage: true</code> in <code>studio.yml</code> e
-            riavvia Studio.
+            {t("Studio non gestisce il processo: CamillaDSP va avviato a parte. Per farlo avviare a Studio (nascosto, senza finestre, con riavvio automatico) imposta")} <code>camilladsp.manage: true</code> {t("in")} <code>studio.yml</code> {t("e riavvia Studio.")}
           </p>
         )}
       </section>
 
       <section className="panel sys-panel">
         <header className="panel-head">
-          <h2>Avvio automatico</h2>
-          <span className="panel-sub">con Windows</span>
+          <h2>{t("Avvio automatico")}</h2>
+          <span className="panel-sub">{t("con Windows")}</span>
         </header>
         <p className="panel-note">
-          <code>start-studio-hidden.vbs</code> avvia Studio nascosto, senza finestre nella barra delle applicazioni, e apre
-          il browser quando è pronto. <code>start-studio.bat</code> resta per vedere i messaggi a schermo.
+          <code>start-studio-hidden.vbs</code> {t("avvia Studio nascosto, senza finestre nella barra delle applicazioni, e apre il browser quando è pronto.")} <code>start-studio.bat</code> {t("resta per vedere i messaggi a schermo.")}
         </p>
         {autostart.supported ? (
           <>
             <p className="sys-row">
               <span className="sys-badge" data-tone={autostart.installed ? "ok" : "off"}>
                 <span className="led" />
-                {autostart.installed ? "Avvio automatico con Windows: attivo" : "Avvio automatico con Windows: non attivo"}
+                {autostart.installed ? t("Avvio automatico con Windows: attivo") : t("Avvio automatico con Windows: non attivo")}
               </span>
             </p>
             <p className="panel-note">
-              Per {autostart.installed ? "toglierlo" : "attivarlo"}, clic destro → «Esegui con PowerShell» su:
+              {t("Per")} {autostart.installed ? t("toglierlo") : t("attivarlo")}{t(", clic destro → «Esegui con PowerShell» su:")}
             </p>
             <p className="sys-command">
               <code>{autostart.installed ? autostart.uninstall_script : autostart.install_script}</code>
             </p>
           </>
         ) : (
-          <p className="panel-note">L'avvio automatico con gli script inclusi è previsto solo su Windows.</p>
+          <p className="panel-note">{t("L'avvio automatico con gli script inclusi è previsto solo su Windows.")}</p>
         )}
       </section>
 
       <section className="panel sys-panel sys-panel-wide">
         <header className="panel-head">
-          <h2>Icona nella barra di sistema</h2>
+          <h2>{t("Icona nella barra di sistema")}</h2>
         </header>
         <p className="panel-note">
-          Quando Studio parte nascosto (avvio automatico o <code>start-studio-hidden.vbs</code>) compare un'icona
-          vicino all'orologio, nella freccina delle app in background. Clic: apre Studio nel browser. Tasto destro:
-          sincronizza volume (on/off), riavvia CamillaDSP, esci (lasciando acceso CamillaDSP) o esci e ferma
-          CamillaDSP. L'icona è grigia quando CamillaDSP è fermo o il suono è in mute di sicurezza.
+          {t("Quando Studio parte nascosto (avvio automatico o")} <code>start-studio-hidden.vbs</code>{t(") compare un'icona vicino all'orologio, nella freccina delle app in background. Clic: apre Studio nel browser. Tasto destro: sincronizza volume (on/off), riavvia CamillaDSP, esci (lasciando acceso CamillaDSP) o esci e ferma CamillaDSP. L'icona è grigia quando CamillaDSP è fermo o il suono è in mute di sicurezza.")}
         </p>
       </section>
     </>
@@ -762,6 +751,7 @@ function StartupTab({ status }: { status: SystemStatus }) {
 }
 
 function PreferencesTab() {
+  const lang = useLang((s) => s.lang);
   const saved = readStartView();
   const [start, setStart] = useState(saved);
   const [applied, setApplied] = useState(saved);
@@ -769,11 +759,11 @@ function PreferencesTab() {
   return (
     <section className="panel sys-panel">
       <header className="panel-head">
-        <h2>Preferenze di questa interfaccia</h2>
-        <span className="panel-sub">solo per questo dispositivo</span>
+        <h2>{t("Preferenze di questa interfaccia")}</h2>
+        <span className="panel-sub">{t("solo per questo dispositivo")}</span>
       </header>
       <label className="gr-meta">
-        <span>Pagina iniziale</span>
+        <span>{t("Pagina iniziale")}</span>
         <select
           className="eq-input"
           value={start}
@@ -783,12 +773,19 @@ function PreferencesTab() {
         >
           {START_VIEW_OPTIONS.map((o) => (
             <option key={o.id} value={o.id}>
-              {o.label}
+              {t(o.label)}
             </option>
           ))}
         </select>
       </label>
-      <p className="panel-note">È la pagina che si apre all'avvio di Studio su questo browser.</p>
+      <p className="panel-note">{t("È la pagina che si apre all'avvio di Studio su questo browser.")}</p>
+      <label className="gr-meta">
+        <span>{t("Lingua")}</span>
+        <select className="eq-input" value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
+          <option value="it">Italiano</option>
+          <option value="en">English</option>
+        </select>
+      </label>
       <div className="sys-actions">
         <button
           type="button"
@@ -800,9 +797,9 @@ function PreferencesTab() {
             setApplied(start);
           }}
         >
-          Applica
+          {t("Applica")}
         </button>
-        {dirty && <span className="panel-note">Modifiche non ancora applicate.</span>}
+        {dirty && <span className="panel-note">{t("Modifiche non ancora applicate.")}</span>}
       </div>
     </section>
   );
@@ -821,9 +818,9 @@ export function SystemView() {
   if (shutDown) {
     return (
       <div className="empty">
-        <div className="empty-title">Camilla Studio è stato spento</div>
+        <div className="empty-title">{t("Camilla Studio è stato spento")}</div>
         <p>
-          Puoi chiudere questa scheda. Per riaccenderlo usa <code>start-studio-hidden.vbs</code> oppure{" "}
+          {t("Puoi chiudere questa scheda. Per riaccenderlo usa")} <code>start-studio-hidden.vbs</code> {t("oppure")}{" "}
           <code>start-studio.bat</code>.
         </p>
       </div>
@@ -832,33 +829,33 @@ export function SystemView() {
   if (!status) {
     return (
       <div className="empty">
-        <div className="empty-title">{offline ? "Server di Studio non raggiungibile" : "Lettura dello stato…"}</div>
-        {offline && <p>Nuovo tentativo automatico tra poco.</p>}
+        <div className="empty-title">{offline ? t("Server di Studio non raggiungibile") : t("Lettura dello stato…")}</div>
+        {offline && <p>{t("Nuovo tentativo automatico tra poco.")}</p>}
       </div>
     );
   }
 
   return (
     <div className="system-shell">
-      <div className="sys-tabs" role="tablist" aria-label="Sezioni di Sistema">
-        {SYSTEM_TABS.map((t) => (
+      <div className="sys-tabs" role="tablist" aria-label={t("Sezioni di Sistema")}>
+        {SYSTEM_TABS.map((tb) => (
           <button
-            key={t.id}
+            key={tb.id}
             type="button"
             role="tab"
-            id={`sys-tab-${t.id}`}
-            aria-selected={tab === t.id}
+            id={`sys-tab-${tb.id}`}
+            aria-selected={tab === tb.id}
             aria-controls="sys-tabpanel"
             className="sys-tab"
-            onClick={() => select(t.id)}
+            onClick={() => select(tb.id)}
           >
-            {t.label}
+            {t(tb.label)}
           </button>
         ))}
       </div>
       <div className="system-view" role="tabpanel" id="sys-tabpanel" aria-labelledby={`sys-tab-${tab}`} data-offline={offline}>
         {offline && (
-          <p className="sys-error sys-panel-wide">Server di Studio non raggiungibile: i dati qui sotto non sono aggiornati.</p>
+          <p className="sys-error sys-panel-wide">{t("Server di Studio non raggiungibile: i dati qui sotto non sono aggiornati.")}</p>
         )}
         {tab === "stato" && (
           <>

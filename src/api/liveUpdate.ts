@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.ts";
 // Camilla Studio - invio delle modifiche a CamillaDSP mentre si trascina.
 //
 // Regole (dal piano):
@@ -228,7 +229,7 @@ export class LiveUpdater {
       }
     }
     const config = this.getConfig();
-    if (!config?.filters?.[name]) throw new Error(`filtro "${name}" non trovato nella config`);
+    if (!config?.filters?.[name]) throw new Error(t("filtro \"{name}\" non trovato nella config", { name }));
     const filters = { ...config.filters, [name]: { ...config.filters[name], parameters } };
     await this.ws.request({ SetConfigJson: JSON.stringify({ ...config, filters }) });
   }

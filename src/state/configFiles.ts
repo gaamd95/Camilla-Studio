@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from "react";
+import { locale, t } from "../i18n/index.ts";
 import { create } from "zustand";
 import { ApiError, configsApi } from "../api/configs.ts";
 import type { BackupInfo, CoeffInfo, ConfigInfo } from "../api/configs.ts";
@@ -143,7 +144,7 @@ export function setMetaDraft(patch: Partial<Meta>): void {
 /** Blocco modifiche globale: le operazioni sui file non partono e si mostra l'avviso. */
 function fileLocked(): boolean {
   if (!isEditLocked()) return false;
-  set({ error: LOCKED_TEXT });
+  set({ error: t(LOCKED_TEXT) });
   return true;
 }
 
@@ -210,7 +211,7 @@ async function asCamillaSees(file: CamillaConfig, live: CamillaConfig | null): P
 export async function loadBaseline(name: string): Promise<void> {
   try {
     const file = await configsApi.get(name);
-    if (!file.config) throw new Error(file.parse_error ?? "file non leggibile");
+    if (!file.config) throw new Error(file.parse_error ?? t("file non leggibile"));
     const baseline = await asCamillaSees(file.config, useStudio.getState().config);
     set({ baseline, baselineName: name, metaDraft: null });
   } catch {
@@ -267,14 +268,14 @@ async function writeConfig(name: string, overwrite: boolean): Promise<boolean> {
   if (fileLocked()) return false;
   const config = workingForSave();
   if (!config) {
-    await showMessage("Salvataggio non possibile", "Nessuna configurazione letta da CamillaDSP: controlla la connessione.");
+    await showMessage(t("Salvataggio non possibile"), t("Nessuna configurazione letta da CamillaDSP: controlla la connessione."));
     return false;
   }
   try {
     // la convalida è di CamillaDSP stesso: niente file scritto se la config non regge
     await camilla.request({ ValidateConfigJson: JSON.stringify(config) });
   } catch (err) {
-    await showMessage("Configurazione non valida", `CamillaDSP la rifiuta, il file non è stato scritto. ${describeError(err)}`);
+    await showMessage(t("Configurazione non valida"), `${t("CamillaDSP la rifiuta, il file non è stato scritto.")} ${describeError(err)}`);
     return false;
   }
   try {
@@ -282,14 +283,14 @@ async function writeConfig(name: string, overwrite: boolean): Promise<boolean> {
   } catch (err) {
     if (err instanceof ApiError && err.status === 409 && !overwrite) {
       const ok = await askConfirm({
-        title: "Sovrascrivere il file?",
-        body: `"${name}" esiste già. Ne verrà salvata prima una copia di backup.`,
-        confirmLabel: "Sovrascrivi",
+        title: t("Sovrascrivere il file?"),
+        body: t("\"{name}\" esiste già. Ne verrà salvata prima una copia di backup.", { name }),
+        confirmLabel: t("Sovrascrivi"),
         danger: true,
       });
       return ok ? writeConfig(name, true) : false;
     }
-    await showMessage("Salvataggio non riuscito", describeError(err));
+    await showMessage(t("Salvataggio non riuscito"), describeError(err));
     return false;
   }
   // etichette scritte nel file: CamillaDSP le leggerà al prossimo caricamento
@@ -320,15 +321,15 @@ export async function saveToActive(): Promise<void> {
   if (!name) return saveAs();
   if (!isInConfigDir(configPath, useConfigFiles.getState().configDir)) {
     await showMessage(
-      "Salvataggio sulla config attiva non possibile",
-      `La config attiva (${configPath}) è fuori dalla cartella delle config di Studio: "Salva" non la sovrascrive. Usa "Salva con nome" per salvare una copia nella cartella delle config.`,
+      t("Salvataggio sulla config attiva non possibile"),
+      t("La config attiva ({path}) è fuori dalla cartella delle config di Studio: \"Salva\" non la sovrascrive. Usa \"Salva con nome\" per salvare una copia nella cartella delle config.", { path: String(configPath) }),
     );
     return;
   }
   const ok = await askConfirm({
-    title: "Salvare le modifiche?",
-    body: `La configurazione di lavoro sovrascrive "${name}". Prima viene fatta una copia di backup.`,
-    confirmLabel: "Salva",
+    title: t("Salvare le modifiche?"),
+    body: t("La configurazione di lavoro sovrascrive \"{name}\". Prima viene fatta una copia di backup.", { name }),
+    confirmLabel: t("Salva"),
   });
   if (ok) await writeConfig(name, true);
 }
@@ -340,10 +341,10 @@ export function withYml(name: string): string {
 export async function saveAs(): Promise<void> {
   if (fileLocked()) return;
   const typed = await askText({
-    title: "Salva con nome",
-    body: "Nome del nuovo file di config (nella cartella delle config).",
-    input: { label: "Nome file", value: "", placeholder: "nuova-config.yml" },
-    confirmLabel: "Salva",
+    title: t("Salva con nome"),
+    body: t("Nome del nuovo file di config (nella cartella delle config)."),
+    input: { label: t("Nome file"), value: "", placeholder: "nuova-config.yml" },
+    confirmLabel: t("Salva"),
   });
   if (typed) await writeConfig(withYml(typed), false);
 }
@@ -359,16 +360,16 @@ export async function switchConfig(name: string, unsaved: boolean): Promise<void
   if (fileLocked()) return;
   const text = switchPrompt(name, unsaved);
   if (!unsaved) {
-    if (await askConfirm({ ...text, confirmLabel: "Carica", danger: true })) await applyLoad(name);
+    if (await askConfirm({ ...text, confirmLabel: t("Carica"), danger: true })) await applyLoad(name);
     return;
   }
-  const choice = await askChoice({ ...text, confirmLabel: "Salva prima", altLabel: "Carica senza salvare" });
+  const choice = await askChoice({ ...text, confirmLabel: t("Salva prima"), altLabel: t("Carica senza salvare") });
   if (choice === null) return;
   if (choice === "ok") {
     const configPath = useStudio.getState().configPath;
     const active = activeConfigName(configPath);
     if (!active || !isInConfigDir(configPath, useConfigFiles.getState().configDir)) {
-      await showMessage("Salvataggio non possibile", 'La config attiva è fuori dalla cartella delle config: usa "Salva con nome".');
+      await showMessage(t("Salvataggio non possibile"), t("La config attiva è fuori dalla cartella delle config: usa \"Salva con nome\"."));
       return;
     }
     if (!(await writeConfig(active, true))) return;
@@ -380,11 +381,11 @@ export async function loadIntoCamilla(name: string, unsaved: boolean): Promise<v
   if (fileLocked()) return;
   if (!useConfigFiles.getState().configDir) return;
   const ok = await askConfirm({
-    title: `Caricare "${name}" in CamillaDSP?`,
+    title: t("Caricare \"{name}\" in CamillaDSP?", { name }),
     body:
-      "CamillaDSP ricarica la configurazione: l'audio può interrompersi o fare un rumore per un istante. Abbassa il volume prima di continuare." +
-      (unsaved ? " Le modifiche non salvate della config di lavoro andranno perse." : ""),
-    confirmLabel: "Carica",
+      t("CamillaDSP ricarica la configurazione: l'audio può interrompersi o fare un rumore per un istante. Abbassa il volume prima di continuare.") +
+      (unsaved ? " " + t("Le modifiche non salvate della config di lavoro andranno perse.") : ""),
+    confirmLabel: t("Carica"),
     danger: true,
   });
   if (ok) await applyLoad(name);
@@ -402,7 +403,7 @@ async function applyLoad(name: string): Promise<void> {
       await camilla.request("Reload");
     } catch (err) {
       if (previous) await camilla.request({ SetConfigFilePath: previous }).catch(() => undefined);
-      throw new Error(`CamillaDSP non ha caricato "${name}": ${describeError(err)}`);
+      throw new Error(`${t("CamillaDSP non ha caricato \"{name}\":", { name })} ${describeError(err)}`);
     }
     await sleep(800);
     const [path, config, labels] = await Promise.all([
@@ -424,9 +425,9 @@ async function applyLoad(name: string): Promise<void> {
 export async function duplicate(name: string): Promise<void> {
   if (fileLocked()) return;
   const to = await askText({
-    title: "Duplica",
-    input: { label: "Nome della copia", value: name.replace(/\.ya?ml$/i, "") + " copia.yml" },
-    confirmLabel: "Duplica",
+    title: t("Duplica"),
+    input: { label: t("Nome della copia"), value: name.replace(/\.ya?ml$/i, "") + t(" copia.yml") },
+    confirmLabel: t("Duplica"),
   });
   if (to) await runAction(() => configsApi.duplicate(name, withYml(to)));
 }
@@ -434,9 +435,9 @@ export async function duplicate(name: string): Promise<void> {
 export async function rename(name: string): Promise<void> {
   if (fileLocked()) return;
   const to = await askText({
-    title: "Rinomina",
-    input: { label: "Nuovo nome", value: name },
-    confirmLabel: "Rinomina",
+    title: t("Rinomina"),
+    input: { label: t("Nuovo nome"), value: name },
+    confirmLabel: t("Rinomina"),
   });
   if (to && withYml(to) !== name) {
     await runAction(() => configsApi.rename(name, withYml(to), useStudio.getState().configPath));
@@ -446,9 +447,9 @@ export async function rename(name: string): Promise<void> {
 export async function remove(name: string): Promise<void> {
   if (fileLocked()) return;
   const ok = await askConfirm({
-    title: `Eliminare "${name}"?`,
-    body: "Il file viene tolto dalla cartella delle config; ne resta una copia nei backup, da cui si può ripristinare.",
-    confirmLabel: "Elimina",
+    title: t("Eliminare \"{name}\"?", { name }),
+    body: t("Il file viene tolto dalla cartella delle config; ne resta una copia nei backup, da cui si può ripristinare."),
+    confirmLabel: t("Elimina"),
     danger: true,
   });
   if (ok) await runAction(() => configsApi.remove(name, useStudio.getState().configPath));
@@ -457,9 +458,9 @@ export async function remove(name: string): Promise<void> {
 export async function restore(backup: BackupInfo): Promise<void> {
   if (fileLocked()) return;
   const ok = await askConfirm({
-    title: "Ripristinare il backup?",
-    body: `"${backup.name}" torna come era il ${new Date(backup.at).toLocaleString("it-IT")}. La versione attuale del file viene prima salvata nei backup.`,
-    confirmLabel: "Ripristina",
+    title: t("Ripristinare il backup?"),
+    body: t("\"{name}\" torna come era il {data}. La versione attuale del file viene prima salvata nei backup.", { name: backup.name, data: new Date(backup.at).toLocaleString(locale()) }),
+    confirmLabel: t("Ripristina"),
     danger: true,
   });
   if (!ok) return;
@@ -478,9 +479,9 @@ export async function uploadCoeff(file: File): Promise<void> {
     } catch (err) {
       if (!(err instanceof ApiError && err.status === 409)) throw err;
       const ok = await askConfirm({
-        title: "Sostituire il file?",
-        body: `"${file.name}" esiste già nella cartella dei coefficienti. Il file attuale non viene salvato nei backup.`,
-        confirmLabel: "Sostituisci",
+        title: t("Sostituire il file?"),
+        body: t("\"{name}\" esiste già nella cartella dei coefficienti. Il file attuale non viene salvato nei backup.", { name: file.name }),
+        confirmLabel: t("Sostituisci"),
         danger: true,
       });
       if (ok) await configsApi.uploadCoeff(file, true);
@@ -496,11 +497,11 @@ export async function removeCoeff(name: string): Promise<void> {
       baseName(String((f.parameters as { filename?: string }).filename ?? "")).toLowerCase() === name.toLowerCase(),
   );
   const ok = await askConfirm({
-    title: `Eliminare "${name}"?`,
+    title: t("Eliminare \"{name}\"?", { name }),
     body: used
-      ? "Attenzione: questo file è usato da un filtro della config di lavoro. Il file viene eliminato definitivamente (non c'è backup)."
-      : "Il file viene eliminato definitivamente (non c'è backup).",
-    confirmLabel: "Elimina",
+      ? t("Attenzione: questo file è usato da un filtro della config di lavoro. Il file viene eliminato definitivamente (non c'è backup).")
+      : t("Il file viene eliminato definitivamente (non c'è backup)."),
+    confirmLabel: t("Elimina"),
     danger: true,
   });
   if (ok) await runAction(() => configsApi.removeCoeff(name));
@@ -520,7 +521,7 @@ export interface DiscardDeps {
  * Restituisce un messaggio d'errore, oppure null se è andato tutto bene.
  */
 export async function discardChanges(deps: DiscardDeps = { request: (c) => camilla.request(c) }): Promise<string | null> {
-  if (isEditLocked()) return LOCKED_TEXT;
+  if (isEditLocked()) return t(LOCKED_TEXT);
   const { baseline } = useConfigFiles.getState();
   try {
     if (baseline) await deps.request({ SetConfigJson: JSON.stringify(baseline) });
@@ -538,11 +539,11 @@ export async function discardChanges(deps: DiscardDeps = { request: (c) => camil
 /** Pulsante "Scarta": conferma in pagina, poi ripristina. */
 export async function discardWithConfirm(): Promise<void> {
   if (fileLocked()) return;
-  const name = useConfigFiles.getState().baselineName ?? "config attiva";
+  const name = useConfigFiles.getState().baselineName ?? t("config attiva");
   const ok = await askConfirm({
-    title: "Scartare le modifiche?",
-    body: `Scartare le modifiche e tornare alla config salvata (${name})? L'audio può avere un breve stacco.`,
-    confirmLabel: "Scarta",
+    title: t("Scartare le modifiche?"),
+    body: t("Scartare le modifiche e tornare alla config salvata ({name})? L'audio può avere un breve stacco.", { name }),
+    confirmLabel: t("Scarta"),
     danger: true,
   });
   if (!ok) return;

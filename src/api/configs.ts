@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.ts";
 /** Client REST dei file di config, dei backup e dei coefficienti (/api/configs, /api/backups, /api/coeffs). */
 import type { CamillaConfig } from "../types/camilla.ts";
 
@@ -64,7 +65,7 @@ async function call<T>(method: string, url: string, body?: unknown, raw?: BodyIn
   }
   if (!response.ok) {
     const message = (data as { error?: string } | null)?.error;
-    throw new ApiError(message ?? `Richiesta non riuscita (${response.status})`, response.status);
+    throw new ApiError(message ?? t("Richiesta non riuscita ({code})", { code: response.status }), response.status);
   }
   return data as T;
 }

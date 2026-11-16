@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.ts";
 import type {
   CamillaConfig,
   ChannelLabels,
@@ -32,7 +33,7 @@ export class CamillaError extends Error {
 
 /** La richiesta non è partita, o la connessione è caduta prima della risposta. */
 export class CamillaDisconnectedError extends Error {
-  constructor(message = "non connesso a CamillaDSP") {
+  constructor(message = t("non connesso a CamillaDSP")) {
     super(message);
     this.name = "CamillaDisconnectedError";
   }
@@ -42,7 +43,7 @@ export class CamillaDisconnectedError extends Error {
 export class CamillaWriteBlockedError extends Error {
   readonly locked: boolean;
   constructor(command: string, locked = false) {
-    super(locked ? "Modifiche bloccate" : `${command}: scrittura non consentita`);
+    super(locked ? t("Modifiche bloccate") : t("{command}: scrittura non consentita", { command }));
     this.locked = locked;
     this.name = "CamillaWriteBlockedError";
   }
@@ -167,7 +168,7 @@ export class CamillaWs {
   close(): void {
     this.wanted = false;
     this.clearReconnectTimer();
-    this.dropSocket(new CamillaDisconnectedError("connessione chiusa"));
+    this.dropSocket(new CamillaDisconnectedError(t("connessione chiusa")));
   }
 
   /** Invia un comando e restituisce il `value` della risposta. */
@@ -254,7 +255,7 @@ export class CamillaWs {
     };
     socket.onclose = () => {
       if (this.socket !== socket) return;
-      this.dropSocket(new CamillaDisconnectedError("connessione persa"));
+      this.dropSocket(new CamillaDisconnectedError(t("connessione persa")));
       this.scheduleReconnect();
     };
   }

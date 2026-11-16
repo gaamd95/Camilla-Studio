@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.ts";
 /** Client REST della sezione "Sistema" (/api/system). I tipi ricalcano server/services. */
 
 export interface VolumeSyncStatus {
@@ -83,7 +84,7 @@ async function request<T>(url: string, body?: unknown): Promise<T> {
   }
   if (!response.ok) {
     const message = (data as { error?: string } | null)?.error;
-    throw new Error(message ?? `Richiesta non riuscita (${response.status})`);
+    throw new Error(message ?? t("Richiesta non riuscita ({code})", { code: response.status }));
   }
   return data as T;
 }

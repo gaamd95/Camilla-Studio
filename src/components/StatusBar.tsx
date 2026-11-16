@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { activeConfigName, refreshLists, switchConfig, useConfigFiles, useUnsaved } from "../state/configFiles.ts";
+import { locale, t } from "../i18n/index.ts";
 import { UNLOCK_HINT, useEditLock } from "../state/lock.ts";
 import { useStudio } from "../state/store.ts";
 import type { StopReason } from "../types/camilla.ts";
@@ -61,14 +62,14 @@ function ConfigSwitcher({ path }: { path: string | null }) {
 
   return (
     <div className="status-item cfg-switch" ref={ref} title={path ?? undefined}>
-      <span className="status-label">Config</span>
-      <button type="button" className="cfg-switch-btn" aria-haspopup="listbox" aria-expanded={open} disabled={busy || locked} title={locked ? UNLOCK_HINT : undefined} onClick={() => setOpen(!open)}>
+      <span className="status-label">{t("Config")}</span>
+      <button type="button" className="cfg-switch-btn" aria-haspopup="listbox" aria-expanded={open} disabled={busy || locked} title={locked ? t(UNLOCK_HINT) : undefined} onClick={() => setOpen(!open)}>
         <span className="status-value">{active ?? DASH}</span>
         <span aria-hidden="true">▴</span>
       </button>
       {open && (
-        <ul className="cfg-switch-menu" role="listbox" aria-label="Config salvate">
-          {configs.length === 0 && <li className="cfg-switch-empty">Nessuna config salvata</li>}
+        <ul className="cfg-switch-menu" role="listbox" aria-label={t("Config salvate")}>
+          {configs.length === 0 && <li className="cfg-switch-empty">{t("Nessuna config salvata")}</li>}
           {configs.map((c) => {
             const isActive = c.name === active;
             return (
@@ -76,7 +77,7 @@ function ConfigSwitcher({ path }: { path: string | null }) {
                 <button
                   type="button"
                   disabled={!c.valid && !isActive}
-                  title={c.valid ? c.description ?? undefined : "Config non valida"}
+                  title={c.valid ? c.description ?? undefined : t("Config non valida")}
                   onClick={() => {
                     setOpen(false);
                     if (!isActive) void switchConfig(c.name, unsaved);
@@ -107,30 +108,30 @@ export function StatusBar() {
     <footer className="statusbar">
       <div className="status-item status-state" data-state={s.state ?? "unknown"}>
         <span className="led" />
-        <span className="status-value">{s.state ? (STATE_TEXT[s.state] ?? s.state) : DASH}</span>
+        <span className="status-value">{s.state ? (STATE_TEXT[s.state] ? t(STATE_TEXT[s.state]) : s.state) : DASH}</span>
       </div>
-      {stop && <Item label="Motivo dello stop" value={stop} />}
+      {stop && <Item label={t("Motivo dello stop")} value={stop} />}
       <Item
-        label="Capture rate"
-        value={s.captureRate === null ? DASH : `${s.captureRate.toLocaleString("it-IT")} Hz`}
+        label={t("Capture rate")}
+        value={s.captureRate === null ? DASH : `${s.captureRate.toLocaleString(locale())} Hz`}
         title={
           nominalRate === null
             ? undefined
-            : `Frequenza misurata in ingresso (nominale: ${nominalRate.toLocaleString("it-IT")} Hz)`
+            : t("Frequenza misurata in ingresso (nominale: {rate} Hz)", { rate: nominalRate.toLocaleString(locale()) })
         }
       />
       <Item
-        label="Rate adjust"
+        label={t("Rate adjust")}
         value={s.rateAdjust === null ? DASH : s.rateAdjust.toFixed(4)}
-        title="Correzione della velocità applicata (0 = disattivata)"
+        title={t("Correzione della velocità applicata (0 = disattivata)")}
       />
       <Item
-        label="Buffer"
+        label={t("Buffer")}
         value={s.bufferLevel === null ? DASH : String(s.bufferLevel)}
-        title="Livello del buffer di uscita, in campioni"
+        title={t("Livello del buffer di uscita, in campioni")}
       />
-      <Item label="Carico DSP" value={percent(s.processingLoad)} />
-      <Item label="Resampler" value={percent(s.resamplerLoad)} title="Carico del resampler" />
+      <Item label={t("Carico DSP")} value={percent(s.processingLoad)} />
+      <Item label={t("Resampler")} value={percent(s.resamplerLoad)} title={t("Carico del resampler")} />
       <div className="status-spacer" />
       {config && <ConfigSwitcher path={s.configPath} />}
       <Item label="CamillaDSP" value={s.version ? `v${s.version}` : DASH} />

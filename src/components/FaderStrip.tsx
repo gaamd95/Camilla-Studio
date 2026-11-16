@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { t } from "../i18n/index.ts";
 import { formatDb } from "../lib/meterMath.ts";
 
 export const FADER_MIN_DB = -80;
@@ -47,7 +48,7 @@ export function FaderStrip({ name, volume, mute, enabled, note, onVolume, onMute
           <input
             className="fader-input"
             type="range"
-            aria-label={`Volume ${name}`}
+            aria-label={t("Volume {name}", { name })}
             aria-orientation="vertical"
             min={FADER_MIN_DB}
             max={FADER_MAX_DB}
@@ -72,7 +73,7 @@ export function FaderStrip({ name, volume, mute, enabled, note, onVolume, onMute
         disabled={!enabled || shown === null}
         onClick={() => onMute(!mute)}
       >
-        Mute
+        {t("Mute")}
       </button>
       <span className="fader-note">{note ?? " "}</span>
     </div>

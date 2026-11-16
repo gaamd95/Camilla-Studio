@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { remoteApi } from "../api/system.ts";
+import { t } from "../i18n/index.ts";
 
 let started = false;
 
@@ -39,7 +40,7 @@ export function PinGate({ onReady, children }: { onReady: () => void; children: 
       <h1>
         Camilla <b>Studio</b>
       </h1>
-      <p>Inserisci il PIN per collegarti.</p>
+      <p>{t("Inserisci il PIN per collegarti.")}</p>
       <input
         className="eq-input"
         type="password"
@@ -50,7 +51,7 @@ export function PinGate({ onReady, children }: { onReady: () => void; children: 
         onChange={(e) => setPin(e.target.value)}
       />
       <button type="submit" className="ghost-button cfg-primary" disabled={pin.length < 4}>
-        Entra
+        {t("Entra")}
       </button>
       {error && <p className="sys-error">{error}</p>}
     </form>

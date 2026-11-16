@@ -1,3 +1,5 @@
+import { t } from "../i18n/index.ts";
+import { locale } from "../i18n/index.ts";
 import { FaderStrip } from "../components/FaderStrip.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { MeterBank } from "../components/MeterBank.tsx";
@@ -23,12 +25,12 @@ export function MetersView() {
     return (
       <div className="empty">
         <div className="empty-title">
-          {connection === "closed" ? "CamillaDSP non raggiungibile" : "Connessione a CamillaDSP…"}
+          {connection === "closed" ? t("CamillaDSP non raggiungibile") : t("Connessione a CamillaDSP…")}
         </div>
         <p>
           {connection === "closed"
-            ? "Controlla che CamillaDSP sia avviato con il websocket attivo. Nuovo tentativo automatico tra poco."
-            : "Lettura della configurazione in corso."}
+            ? t("Controlla che CamillaDSP sia avviato con il websocket attivo. Nuovo tentativo automatico tra poco.")
+            : t("Lettura della configurazione in corso.")}
         </p>
       </div>
     );
@@ -38,41 +40,41 @@ export function MetersView() {
     <div className="meters-view">
       <section className="panel panel-meters">
         <header className="panel-head">
-          <h2>Ingressi</h2>
-          <span className="panel-sub">{capture.length} canali · dBFS</span>
+          <h2>{t("Ingressi")}</h2>
+          <span className="panel-sub">{t("{n} canali", { n: capture.length })} · dBFS</span>
         </header>
         <MeterBank side="capture" labels={capture} />
       </section>
 
       <section className="panel panel-meters">
         <header className="panel-head">
-          <h2>Uscite</h2>
-          <span className="panel-sub">{playback.length} canali · dBFS</span>
+          <h2>{t("Uscite")}</h2>
+          <span className="panel-sub">{t("{n} canali", { n: playback.length })} · dBFS</span>
         </header>
         <MeterBank side="playback" labels={playback} />
         <div className="clip-counter" data-clipped={(clipped ?? 0) > 0}>
           <span className="led" />
-          <span className="clip-count">{clipped === null ? "—" : clipped.toLocaleString("it-IT")}</span>
-          <span className="clip-label">campioni in clip</span>
+          <span className="clip-count">{clipped === null ? "—" : clipped.toLocaleString(locale())}</span>
+          <span className="clip-label">{t("campioni in clip")}</span>
           <button
             type="button"
             className="ghost-button"
             disabled={!WRITES_ENABLED}
-            title={WRITES_ENABLED ? "Azzera il contatore" : "Disponibile quando saranno attive le scritture"}
+            title={WRITES_ENABLED ? t("Azzera il contatore") : t("Disponibile quando saranno attive le scritture")}
             onClick={() => camilla.resetClippedSamples().catch(swallow)}
           >
-            Azzera
+            {t("Azzera")}
           </button>
         </div>
       </section>
 
       <section className="panel panel-faders">
         <header className="panel-head">
-          <h2>Volume</h2>
+          <h2>{t("Volume")}</h2>
           {!WRITES_ENABLED && (
             <span className="readonly-tag">
               <Icon name="lock" size={13} />
-              sola lettura
+              {t("sola lettura")}
             </span>
           )}
         </header>
@@ -84,16 +86,15 @@ export function MetersView() {
               volume={faders[i]?.volume ?? null}
               mute={faders[i]?.mute ?? false}
               enabled={WRITES_ENABLED}
-              note={i === 0 ? "segue Windows" : undefined}
+              note={i === 0 ? t("segue Windows") : undefined}
               onVolume={(db) => camilla.setFaderVolume(i, db).catch(swallow)}
               onMute={(mute) => camilla.setFaderMute(i, mute).catch(swallow)}
             />
           ))}
         </div>
         <p className="panel-note">
-          Il fader <b>Main</b> segue il volume di Windows (sincronizzazione nella pagina Sistema → Volume) e, se è
-          attiva la modalità bidirezionale, muoverlo qui cambia anche il volume di Windows.{" "}
-          {!WRITES_ENABLED && "In questa versione fader e mute sono in sola lettura: si potranno muovere da qui dopo i test di M3."}
+          {t("Il fader")} <b>Main</b> {t("segue il volume di Windows (sincronizzazione nella pagina Sistema → Volume) e, se è attiva la modalità bidirezionale, muoverlo qui cambia anche il volume di Windows.")}{" "}
+          {!WRITES_ENABLED && t("In questa versione fader e mute sono in sola lettura: si potranno muovere da qui dopo i test di M3.")}
         </p>
       </section>
     </div>

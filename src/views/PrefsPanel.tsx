@@ -1,17 +1,20 @@
 import { useState } from "react";
+import { setLang, t, useLang } from "../i18n/index.ts";
+import type { Lang } from "../i18n/index.ts";
 import { START_VIEW_OPTIONS, isViewId, readStartView, writeStartView } from "../state/startView.ts";
 
 /** Preferenze che valgono solo per questo browser/dispositivo. */
 export function PrefsPanel() {
   const [start, setStart] = useState(() => readStartView());
+  const lang = useLang((s) => s.lang);
   return (
     <section className="panel sys-panel">
       <header className="panel-head">
-        <h2>Preferenze di questa interfaccia</h2>
-        <span className="panel-sub">solo per questo dispositivo</span>
+        <h2>{t("Preferenze di questa interfaccia")}</h2>
+        <span className="panel-sub">{t("solo per questo dispositivo")}</span>
       </header>
       <label className="gr-meta">
-        <span>Pagina iniziale</span>
+        <span>{t("Pagina iniziale")}</span>
         <select
           className="eq-input"
           value={start}
@@ -23,12 +26,19 @@ export function PrefsPanel() {
         >
           {START_VIEW_OPTIONS.map((o) => (
             <option key={o.id} value={o.id}>
-              {o.label}
+              {t(o.label)}
             </option>
           ))}
         </select>
       </label>
-      <p className="panel-note">È la pagina che si apre all'avvio di Studio su questo browser.</p>
+      <p className="panel-note">{t("È la pagina che si apre all'avvio di Studio su questo browser.")}</p>
+      <label className="gr-meta">
+        <span>{t("Lingua")}</span>
+        <select className="eq-input" value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
+          <option value="it">Italiano</option>
+          <option value="en">English</option>
+        </select>
+      </label>
     </section>
   );
 }

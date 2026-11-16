@@ -24,6 +24,7 @@ import {
   validateDraft,
 } from "../devices/model.ts";
 import type { DeviceSide, FieldDef, Section } from "../devices/model.ts";
+import { locale, t } from "../i18n/index.ts";
 import { camilla } from "../state/client.ts";
 import { askConfirm } from "../state/dialogs.ts";
 import { applyDraft, discardDraft, editDraft, effectiveDraft, isDirty, useDevicesDraft } from "../state/devicesDraft.ts";
@@ -69,7 +70,7 @@ function TextInput({ field, value, onChange }: Pick<FieldProps, "field" | "value
         className="eq-input dev-input"
         inputMode={field.kind === "text" ? "text" : "decimal"}
         value={shown}
-        placeholder={field.defaultText ?? ""}
+        placeholder={field.defaultText ? t(field.defaultText) : ""}
         aria-invalid={problem !== null}
         onChange={(e) => {
           setText(e.currentTarget.value);
@@ -100,9 +101,9 @@ function Field({ field, value, error, onChange, devices }: FieldProps) {
         value={current}
         onChange={(e) => onChange(e.currentTarget.value === "" ? null : e.currentTarget.value === "true")}
       >
-        <option value="">{`${DEFAULT_LABEL}${field.defaultText ? ` (${field.defaultText})` : ""}`}</option>
-        <option value="true">Sì</option>
-        <option value="false">No</option>
+        <option value="">{`${t(DEFAULT_LABEL)}${field.defaultText ? ` (${t(field.defaultText)})` : ""}`}</option>
+        <option value="true">{t("Sì")}</option>
+        <option value="false">{t("No")}</option>
       </select>
     );
   } else if (field.kind === "select" || field.kind === "format") {
@@ -118,12 +119,12 @@ function Field({ field, value, error, onChange, devices }: FieldProps) {
         onChange={(e) => onChange(e.currentTarget.value === "" ? null : e.currentTarget.value)}
       >
         {(!field.required || empty) && (
-          <option value="">{`${DEFAULT_LABEL}${field.defaultText ? ` (${field.defaultText})` : ""}`}</option>
+          <option value="">{`${t(DEFAULT_LABEL)}${field.defaultText ? ` (${t(field.defaultText)})` : ""}`}</option>
         )}
         {!empty && !known && <option value={String(value)}>{String(value)}</option>}
         {options.map((o) => (
           <option key={o.value} value={o.value}>
-            {o.label}
+            {t(o.label)}
           </option>
         ))}
       </select>
@@ -141,39 +142,39 @@ function Field({ field, value, error, onChange, devices }: FieldProps) {
             if (v === "__custom") return;
             onChange(v === "" ? null : v);
           }}
-          aria-label={`${field.label}: dispositivi trovati`}
+          aria-label={t("{campo}: dispositivi trovati", { campo: t(field.label) })}
         >
-          <option value="">{`${DEFAULT_LABEL}${field.defaultText ? ` (${field.defaultText})` : ""}`}</option>
+          <option value="">{`${t(DEFAULT_LABEL)}${field.defaultText ? ` (${t(field.defaultText)})` : ""}`}</option>
           {list.map((d) => (
             <option key={d.value} value={d.value}>
               {d.label}
             </option>
           ))}
-          {!empty && !known && <option value="__custom">Nome scritto a mano</option>}
+          {!empty && !known && <option value="__custom">{t("Nome scritto a mano")}</option>}
         </select>
-        <TextInput field={{ ...field, kind: "text", defaultText: "oppure scrivi il nome" }} value={value} onChange={onChange} />
+        <TextInput field={{ ...field, kind: "text", defaultText: t("oppure scrivi il nome") }} value={value} onChange={onChange} />
       </div>
     );
   } else {
     control = (
       <div className="dev-with-unit">
         <TextInput field={field} value={value} onChange={onChange} />
-        {field.unit && <small className="dev-unit">{field.unit}</small>}
+        {field.unit && <small className="dev-unit">{t(field.unit)}</small>}
       </div>
     );
   }
   return (
     <div className="dev-field" data-invalid={error ? "true" : undefined} data-default={empty ? "true" : undefined}>
       <span className="dev-label">
-        {field.label}
-        {field.required && <i title="obbligatorio"> *</i>}
+        {t(field.label)}
+        {field.required && <i title={t("obbligatorio")}> *</i>}
       </span>
       {control}
       {error && <span className="dev-error">{error}</span>}
       <small className="dev-help">
-        {field.help}
+        {t(field.help)}
         {empty && !field.required && field.kind !== "boolean" && field.kind !== "select" && field.kind !== "format" && (
-          <em> Vuoto = predefinito di CamillaDSP{field.defaultText ? ` (${field.defaultText})` : ""}.</em>
+          <em> {t("Vuoto = predefinito di CamillaDSP")}{field.defaultText ? ` (${t(field.defaultText)})` : ""}.</em>
         )}
       </small>
     </div>
@@ -198,7 +199,7 @@ function LabelsEditor({
   if (count === 0) return null;
   return (
     <div className="dev-field dev-wide">
-      <span className="dev-label">Etichette dei canali</span>
+      <span className="dev-label">{t("Etichette dei canali")}</span>
       <div className="dev-labels">
         {Array.from({ length: count }, (_, i) => (
           <LabelInput
@@ -213,7 +214,7 @@ function LabelsEditor({
         ))}
       </div>
       {error && <span className="dev-error">{error}</span>}
-      <small className="dev-help">Nomi mostrati al posto di «Canale N». Vuoto = nessuna etichetta.</small>
+      <small className="dev-help">{t("Nomi mostrati al posto di «Canale N». Vuoto = nessuna etichetta.")}</small>
     </div>
   );
 }
@@ -227,7 +228,7 @@ function LabelInput({ index, value, onCommit }: { index: number; value: string; 
       <input
         className="eq-input"
         value={text ?? value}
-        placeholder={`Canale ${index + 1}`}
+        placeholder={t("Canale {n}", { n: index + 1 })}
         onChange={(e) => setText(e.currentTarget.value)}
         onBlur={() => {
           if (text !== null && text !== value) onCommit(text);
@@ -297,12 +298,12 @@ function DeviceCard({
   const edit = (change: (d: Section) => Section) =>
     editDraft(config, (draft) => ({ ...draft, [side]: change(draft[side] as Section) }) as typeof draft);
   const typeOptions = types.includes(type) || type === "" ? types : [type, ...types];
-  const title = side === "capture" ? "Cattura" : "Riproduzione";
+  const title = side === "capture" ? t("Cattura") : t("Riproduzione");
   return (
-    <Card title={title} sub={side === "capture" ? "da dove entra l'audio" : "dove esce l'audio"}>
+    <Card title={title} sub={side === "capture" ? t("da dove entra l'audio") : t("dove esce l'audio")}>
       <div className="dev-grid">
         <div className="dev-field">
-          <span className="dev-label">Tipo</span>
+          <span className="dev-label">{t("Tipo")}</span>
           <select
             className="eq-input dev-input"
             value={type}
@@ -311,13 +312,13 @@ function DeviceCard({
               if (next !== type) edit((d) => changeDeviceType(side, d, next));
             }}
           >
-            {typeOptions.map((t) => (
-              <option key={t} value={t}>
-                {typeLabel(t)}
+            {typeOptions.map((tp) => (
+              <option key={tp} value={tp}>
+                {t(typeLabel(tp))}
               </option>
             ))}
           </select>
-          <small className="dev-help">Sistema audio o sorgente usati da questo lato. L'elenco viene da CamillaDSP.</small>
+          <small className="dev-help">{t("Sistema audio o sorgente usati da questo lato. L'elenco viene da CamillaDSP.")}</small>
         </div>
         {fields.map((field) => (
           <Field
@@ -347,8 +348,8 @@ function Live({ label, value, unit, digits = 0 }: { label: string; value: number
     <div className="dev-live">
       <span>{label}</span>
       <b>
-        {value === null ? "—" : value.toLocaleString("it-IT", { minimumFractionDigits: digits, maximumFractionDigits: digits })}
-        {value !== null && unit ? ` ${unit}` : ""}
+        {value === null ? "—" : value.toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits })}
+        {value !== null && unit ? ` ${t(unit)}` : ""}
       </b>
     </div>
   );
@@ -394,7 +395,7 @@ export function DevicesView() {
   if (!config || !draft) {
     return (
       <div className="devices-view">
-        <p className="panel-note">{connected ? "Lettura della configurazione…" : "Non connesso a CamillaDSP: i dispositivi non sono disponibili."}</p>
+        <p className="panel-note">{connected ? t("Lettura della configurazione…") : t("Non connesso a CamillaDSP: i dispositivi non sono disponibili.")}</p>
       </div>
     );
   }
@@ -415,9 +416,9 @@ export function DevicesView() {
   const ask = async () => {
     if (errorCount(errors) > 0 || !dirty) return;
     const ok = await askConfirm({
-      title: "Applicare i dispositivi?",
-      body: "L'audio si interromperà per qualche secondo mentre CamillaDSP riapre i dispositivi.",
-      confirmLabel: "Applica dispositivi",
+      title: t("Applicare i dispositivi?"),
+      body: t("L'audio si interromperà per qualche secondo mentre CamillaDSP riapre i dispositivi."),
+      confirmLabel: t("Applica dispositivi"),
       danger: true,
     });
     if (ok) await apply();
@@ -429,28 +430,27 @@ export function DevicesView() {
         <div className="dev-bar-text">
           {dirty ? (
             <span className="dev-pill" role="status">
-              Modifiche ai dispositivi non applicate
+              {t("Modifiche ai dispositivi non applicate")}
             </span>
           ) : (
-            <span className="dev-clean">Nessuna modifica in sospeso</span>
+            <span className="dev-clean">{t("Nessuna modifica in sospeso")}</span>
           )}
           <small>
-            Le modifiche restano una bozza finché non premi «Applica dispositivi». Per tenerle dopo un riavvio salva
-            la config dalla pagina Config.
+            {t("Le modifiche restano una bozza finché non premi «Applica dispositivi». Per tenerle dopo un riavvio salva la config dalla pagina Config.")}
           </small>
         </div>
         <div className="dev-bar-actions">
           <button type="button" className="ghost-button" disabled={!dirty || busy} onClick={discardDraft}>
-            Annulla modifiche
+            {t("Annulla modifiche")}
           </button>
           <button
             type="button"
             className="ghost-button dev-apply"
             disabled={!dirty || busy || !connected || errorCount(errors) > 0}
             onClick={() => void ask()}
-            title={errorCount(errors) > 0 ? "Correggi prima i campi segnalati" : undefined}
+            title={errorCount(errors) > 0 ? t("Correggi prima i campi segnalati") : undefined}
           >
-            {busy ? "Verifica…" : "Applica dispositivi"}
+            {busy ? t("Verifica…") : t("Applica dispositivi")}
           </button>
         </div>
       </div>
@@ -459,10 +459,10 @@ export function DevicesView() {
           {error ?? applyError}
         </p>
       )}
-      {!typesLive && connected && <p className="panel-note">Elenco dei tipi non letto da CamillaDSP: uso quello predefinito.</p>}
+      {!typesLive && connected && <p className="panel-note">{t("Elenco dei tipi non letto da CamillaDSP: uso quello predefinito.")}</p>}
 
       <div className="dev-columns">
-        <Card title="Generali" sub="elaborazione e volume">
+        <Card title={t("Generali")} sub={t("elaborazione e volume")}>
           <div className="dev-grid">
             {GENERAL_FIELDS.map((f) => (
               <Field key={f.key} field={f} value={getPath(section, f.key)} error={errors[f.key]} onChange={(v) => setGeneral(f.key, v)} />
@@ -473,15 +473,15 @@ export function DevicesView() {
         <DeviceCard side="capture" device={draft.capture as Section} config={config} errors={errors} types={types.capture} connected={connected} />
         <DeviceCard side="playback" device={draft.playback as Section} config={config} errors={errors} types={types.playback} connected={connected} />
 
-        <Card title="Resampler e rate adjust" sub="conversione di frequenza e sincronizzazione">
-          <div className="dev-lives" aria-label="Valori dal vivo">
-            <Live label="Frequenza di cattura misurata" value={captureRate} unit="Hz" />
-            <Live label="Rate adjust" value={rateAdjust} digits={5} />
-            <Live label="Livello del buffer" value={bufferLevel} unit="campioni" />
+        <Card title={t("Resampler e rate adjust")} sub={t("conversione di frequenza e sincronizzazione")}>
+          <div className="dev-lives" aria-label={t("Valori dal vivo")}>
+            <Live label={t("Frequenza di cattura misurata")} value={captureRate} unit="Hz" />
+            <Live label={t("Rate adjust")} value={rateAdjust} digits={5} />
+            <Live label={t("Livello del buffer")} value={bufferLevel} unit="campioni" />
           </div>
           <div className="dev-grid">
             <div className="dev-field" data-invalid={errors["resampler.type"] ? "true" : undefined}>
-              <span className="dev-label">Resampler</span>
+              <span className="dev-label">{t("Resampler")}</span>
               <select
                 className="eq-input dev-input"
                 value={resamplerType}
@@ -489,14 +489,14 @@ export function DevicesView() {
                   editDraft(config, (d) => ({ ...d, resampler: changeResamplerType(e.currentTarget.value) as typeof d.resampler }))
                 }
               >
-                {RESAMPLER_TYPES.map((t) => (
-                  <option key={t.value} value={t.value}>
-                    {t.label}
+                {RESAMPLER_TYPES.map((rt) => (
+                  <option key={rt.value} value={rt.value}>
+                    {t(rt.label)}
                   </option>
                 ))}
               </select>
               {errors["resampler.type"] && <span className="dev-error">{errors["resampler.type"]}</span>}
-              <small className="dev-help">Serve se cattura e riproduzione hanno frequenze diverse o con la regolazione della velocità.</small>
+              <small className="dev-help">{t("Serve se cattura e riproduzione hanno frequenze diverse o con la regolazione della velocità.")}</small>
             </div>
             {resampler &&
               resamplerFields(resampler).map((f) => (

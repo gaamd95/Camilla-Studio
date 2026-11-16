@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { remoteApi } from "../api/system.ts";
 import type { RemoteAccessStatus, RemoteMode } from "../api/system.ts";
+import { t } from "../i18n/index.ts";
 
 const MODES: Array<{ id: RemoteMode; label: string; hint: string }> = [
   { id: "local", label: "Solo questo PC", hint: "Ascolta solo su 127.0.0.1: nessun altro dispositivo può collegarsi." },
@@ -57,14 +58,14 @@ export function RemotePanel() {
   return (
     <section className="panel sys-panel sys-panel-wide">
       <header className="panel-head">
-        <h2>Accesso da altri dispositivi</h2>
+        <h2>{t("Accesso da altri dispositivi")}</h2>
         <span className="panel-sub">
-          in ascolto su <code>{remote.bind_address}:{remote.port}</code>
+          {t("in ascolto su")} <code>{remote.bind_address}:{remote.port}</code>
         </span>
       </header>
 
       {readOnly && (
-        <p className="panel-note">Queste impostazioni si cambiano solo dal PC su cui gira Studio.</p>
+        <p className="panel-note">{t("Queste impostazioni si cambiano solo dal PC su cui gira Studio.")}</p>
       )}
 
       <fieldset className="sys-radios" disabled={readOnly || busy}>
@@ -72,27 +73,27 @@ export function RemotePanel() {
           <label key={m.id} className="sys-check">
             <input type="radio" name="remote-mode" checked={mode === m.id} onChange={() => setMode(m.id)} />
             <span>
-              <b>{m.label}</b>
+              <b>{t(m.label)}</b>
               <br />
-              <small>{m.hint}</small>
+              <small>{t(m.hint)}</small>
             </span>
           </label>
         ))}
 
         {mode === "allowlist" && (
           <div className="remote-ips">
-            <h3 className="sys-subhead">Indirizzi consentiti</h3>
-            <p className="panel-note">Indirizzi IP o reti, per esempio 192.168.1.50 oppure 192.168.1.0/24. Questo PC è sempre ammesso.</p>
+            <h3 className="sys-subhead">{t("Indirizzi consentiti")}</h3>
+            <p className="panel-note">{t("Indirizzi IP o reti, per esempio 192.168.1.50 oppure 192.168.1.0/24. Questo PC è sempre ammesso.")}</p>
             <ul className="remote-list">
               {ips.map((ip) => (
                 <li key={ip}>
                   <code>{ip}</code>
                   <button type="button" className="ghost-button" onClick={() => setIps(ips.filter((x) => x !== ip))}>
-                    Togli
+                    {t("Togli")}
                   </button>
                 </li>
               ))}
-              {ips.length === 0 && <li className="panel-note">Nessun indirizzo: aggiungine almeno uno.</li>}
+              {ips.length === 0 && <li className="panel-note">{t("Nessun indirizzo: aggiungine almeno uno.")}</li>}
             </ul>
             <div className="sys-row">
               <input
@@ -103,7 +104,7 @@ export function RemotePanel() {
                 onKeyDown={(e) => e.key === "Enter" && addIp()}
               />
               <button type="button" className="ghost-button" onClick={addIp}>
-                Aggiungi
+                {t("Aggiungi")}
               </button>
             </div>
           </div>
@@ -112,16 +113,15 @@ export function RemotePanel() {
 
       <div className="sys-actions">
         <button type="button" className="ghost-button cfg-primary remote-apply" data-dirty={dirty} disabled={readOnly || busy || !dirty} onClick={() => void apply()}>
-          Applica
+          {t("Applica")}
         </button>
-        {saved && <span className="panel-note">Applicato: Studio ascolta sul nuovo indirizzo, CamillaDSP non è stato toccato.</span>}
+        {saved && <span className="panel-note">{t("Applicato: Studio ascolta sul nuovo indirizzo, CamillaDSP non è stato toccato.")}</span>}
       </div>
       {error && <p className="sys-error">{error}</p>}
 
-      <h3 className="sys-subhead">PIN per i dispositivi remoti</h3>
+      <h3 className="sys-subhead">{t("PIN per i dispositivi remoti")}</h3>
       <p className="panel-note">
-        {remote.pin_set ? "Un PIN è impostato: i dispositivi remoti lo inseriscono una volta." : "Nessun PIN."} Questo PC non lo
-        richiede mai.
+        {remote.pin_set ? t("Un PIN è impostato: i dispositivi remoti lo inseriscono una volta.") : t("Nessun PIN.")} {t("Questo PC non lo richiede mai.")}
       </p>
       <div className="sys-row">
         <input
@@ -129,17 +129,17 @@ export function RemotePanel() {
           type="password"
           inputMode="numeric"
           autoComplete="new-password"
-          placeholder="4-12 cifre"
+          placeholder={t("4-12 cifre")}
           value={pin}
           disabled={readOnly || busy}
           onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 12))}
         />
         <button type="button" className="ghost-button" disabled={readOnly || busy || pin.length < 4} onClick={() => void apply({ pin })}>
-          {remote.pin_set ? "Cambia PIN" : "Imposta PIN"}
+          {remote.pin_set ? t("Cambia PIN") : t("Imposta PIN")}
         </button>
         {remote.pin_set && (
           <button type="button" className="ghost-button" disabled={readOnly || busy} onClick={() => void apply({ pin: null })}>
-            Togli PIN
+            {t("Togli PIN")}
           </button>
         )}
       </div>
@@ -147,12 +147,11 @@ export function RemotePanel() {
       {
         <>
           <h3 className="sys-subhead">
-            {remote.mode === "local" ? "Indirizzi di questo PC in rete" : "Indirizzi da aprire da telefono o tablet"}
+            {remote.mode === "local" ? t("Indirizzi di questo PC in rete") : t("Indirizzi da aprire da telefono o tablet")}
           </h3>
           {remote.mode === "local" && (
             <p className="panel-note">
-              Ora l'accesso è limitato a questo PC: questi indirizzi funzioneranno da telefono o tablet dopo aver scelto
-              «Tutti i dispositivi della rete» o «Solo indirizzi IP consentiti» e premuto Applica.
+              {t("Ora l'accesso è limitato a questo PC: questi indirizzi funzioneranno da telefono o tablet dopo aver scelto «Tutti i dispositivi della rete» o «Solo indirizzi IP consentiti» e premuto Applica.")}
             </p>
           )}
           {remote.lan_urls.length > 0 ? (
@@ -164,13 +163,11 @@ export function RemotePanel() {
               ))}
             </ul>
           ) : (
-            <p className="panel-note">Nessuna rete locale trovata su questo PC.</p>
+            <p className="panel-note">{t("Nessuna rete locale trovata su questo PC.")}</p>
           )}
           <p className="panel-note">
-            Se il telefono non si collega, consenti Node.js nel Firewall di Windows (reti private): apri «Consenti
-            app tramite Windows Defender Firewall» → «Modifica impostazioni» → «Consenti un'altra app…», scegli{" "}
-            <code>node.exe</code> (la cartella di Node.js, per esempio <code>C:\Program Files\nodejs</code>), poi spunta
-            «Privata» e conferma. Studio non modifica il firewall da solo.
+            {t("Se il telefono non si collega, consenti Node.js nel Firewall di Windows (reti private): apri «Consenti app tramite Windows Defender Firewall» → «Modifica impostazioni» → «Consenti un'altra app…», scegli")}{" "}
+            <code>node.exe</code> {t("(la cartella di Node.js, per esempio")} <code>C:\Program Files\nodejs</code>{t("), poi spunta «Privata» e conferma. Studio non modifica il firewall da solo.")}
           </p>
         </>
       }

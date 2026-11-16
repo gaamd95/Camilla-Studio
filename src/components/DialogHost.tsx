@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { t } from "../i18n/index.ts";
 import { closeDialog, useDialogs } from "../state/dialogs.ts";
 
 /** Dialogo di conferma / richiesta di testo, in pagina (niente window.confirm). */
@@ -50,7 +51,7 @@ export function DialogHost() {
         <div className="dialog-actions">
           {!dialog.infoOnly && (
             <button type="button" className="ghost-button" onClick={() => closeDialog(false)}>
-              Annulla
+              {t("Annulla")}
             </button>
           )}
           {dialog.altLabel && (
@@ -64,7 +65,7 @@ export function DialogHost() {
             autoFocus={!dialog.input}
             onClick={submit}
           >
-            {dialog.confirmLabel ?? "Conferma"}
+            {dialog.confirmLabel ?? t("Conferma")}
           </button>
         </div>
       </div>

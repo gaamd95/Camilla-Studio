@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.ts";
 import { create } from "zustand";
 import {
   describeCamillaError,
@@ -63,10 +64,10 @@ export type ApplyResult = { ok: true } | { ok: false; error: string };
  */
 export async function applyDraft(config: CamillaConfig | null, deps: ApplyDeps): Promise<ApplyResult> {
   const draft = useDevicesDraft.getState().draft;
-  if (!config || !draft || !isDirty(config, draft)) return { ok: false, error: "Nessuna modifica da applicare" };
+  if (!config || !draft || !isDirty(config, draft)) return { ok: false, error: t("Nessuna modifica da applicare") };
   const problems = validateDraft(draft);
   if (errorCount(problems) > 0) {
-    const error = `Correggi prima i campi segnalati (${errorCount(problems)})`;
+    const error = t("Correggi prima i campi segnalati ({n})", { n: errorCount(problems) });
     useDevicesDraft.setState({ error });
     return { ok: false, error };
   }
@@ -75,7 +76,7 @@ export async function applyDraft(config: CamillaConfig | null, deps: ApplyDeps):
   try {
     await deps.validate(next);
   } catch (error) {
-    const message = `CamillaDSP rifiuta questi dispositivi: ${describeCamillaError(error)}`;
+    const message = t("CamillaDSP rifiuta questi dispositivi: {err}", { err: describeCamillaError(error) });
     useDevicesDraft.setState({ busy: false, error: message });
     return { ok: false, error: message };
   }

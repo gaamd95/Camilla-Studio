@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { t } from "../i18n/index.ts";
 
 export interface DialogOptions {
   title: string;
@@ -50,5 +51,5 @@ export async function askText(options: DialogOptions & { input: NonNullable<Dial
 }
 
 export async function showMessage(title: string, body: string): Promise<void> {
-  await open({ title, body, infoOnly: true, confirmLabel: "Ok" });
+  await open({ title, body, infoOnly: true, confirmLabel: t("Ok") });
 }

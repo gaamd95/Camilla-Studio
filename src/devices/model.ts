@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.ts";
 import type { CamillaConfig, Devices, Nullable } from "../types/camilla.ts";
 
 /**
@@ -565,8 +566,8 @@ export function parseFieldInput(field: FieldDef, text: string): { ok: true; valu
   if (trimmed === "") return { ok: true, value: field.kind === "text" && field.required ? "" : null };
   if (field.kind === "number" || field.kind === "integer") {
     const n = Number(trimmed.replace(",", "."));
-    if (!Number.isFinite(n)) return { ok: false, error: "numero non valido" };
-    if (field.kind === "integer" && !Number.isInteger(n)) return { ok: false, error: "serve un numero intero" };
+    if (!Number.isFinite(n)) return { ok: false, error: t("numero non valido") };
+    if (field.kind === "integer" && !Number.isInteger(n)) return { ok: false, error: t("serve un numero intero") };
     return { ok: true, value: n };
   }
   return { ok: true, value: trimmed };
@@ -583,14 +584,14 @@ export function validateDraft(draft: DevicesDraft): Record<string, string> {
       const id = prefix ? `${prefix}.${field.key}` : field.key;
       const empty = value === null || value === undefined || value === "";
       if (empty) {
-        if (field.required) errors[id] = "obbligatorio";
+        if (field.required) errors[id] = t("obbligatorio");
         continue;
       }
       if (field.kind === "number" || field.kind === "integer") {
-        if (typeof value !== "number" || !Number.isFinite(value)) errors[id] = "numero non valido";
-        else if (field.kind === "integer" && !Number.isInteger(value)) errors[id] = "serve un numero intero";
-        else if (field.min !== undefined && value < field.min) errors[id] = `minimo ${field.min}`;
-        else if (field.max !== undefined && value > field.max) errors[id] = `massimo ${field.max}`;
+        if (typeof value !== "number" || !Number.isFinite(value)) errors[id] = t("numero non valido");
+        else if (field.kind === "integer" && !Number.isInteger(value)) errors[id] = t("serve un numero intero");
+        else if (field.min !== undefined && value < field.min) errors[id] = t("minimo {n}", { n: field.min });
+        else if (field.max !== undefined && value > field.max) errors[id] = t("massimo {n}", { n: field.max });
       }
     }
   };
@@ -602,7 +603,7 @@ export function validateDraft(draft: DevicesDraft): Record<string, string> {
     const labels = device.labels;
     const channels = device.channels;
     if (Array.isArray(labels) && typeof channels === "number" && labels.length > channels) {
-      errors[`${side}.labels`] = "più etichette dei canali";
+      errors[`${side}.labels`] = t("più etichette dei canali");
     }
   }
   const resampler = (draft.resampler ?? null) as Section | null;
@@ -611,7 +612,7 @@ export function validateDraft(draft: DevicesDraft): Record<string, string> {
     check("resampler", resampler, resamplerFields(resampler).filter((f) => !(custom && f.key === "profile")));
   }
   if (draft.capture_samplerate != null && draft.capture_samplerate !== draft.samplerate && !resampler) {
-    errors["resampler.type"] = "serve un resampler se la frequenza di cattura è diversa";
+    errors["resampler.type"] = t("serve un resampler se la frequenza di cattura è diversa");
   }
   return errors;
 }

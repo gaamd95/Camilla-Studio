@@ -17,16 +17,17 @@ import {
   useConfigFiles,
   useUnsaved,
 } from "../state/configFiles.ts";
+import { locale, t } from "../i18n/index.ts";
 import { useStudio } from "../state/store.ts";
 import "./config.css";
 
 const formatSize = (bytes: number) =>
   bytes >= 1024 * 1024
-    ? `${(bytes / 1024 / 1024).toLocaleString("it-IT", { maximumFractionDigits: 1 })} MB`
-    : `${Math.max(1, Math.round(bytes / 1024)).toLocaleString("it-IT")} kB`;
+    ? `${(bytes / 1024 / 1024).toLocaleString(locale(), { maximumFractionDigits: 1 })} MB`
+    : `${Math.max(1, Math.round(bytes / 1024)).toLocaleString(locale())} kB`;
 
 const formatTime = (ms: number) =>
-  new Date(ms).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" });
+  new Date(ms).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" });
 
 export function ConfigView() {
   const { configs, backups, coeffs, busy, error, metaDraft } = useConfigFiles();
@@ -48,17 +49,16 @@ export function ConfigView() {
 
       <section className="panel cfg-panel cfg-wide">
         <header className="panel-head">
-          <h2>Config di lavoro</h2>
-          <span className="panel-sub">{activeName ? `da ${activeName}` : "nessun file attivo"}</span>
-          {unsaved && <span className="cfg-pill">Modifiche non salvate</span>}
+          <h2>{t("Config di lavoro")}</h2>
+          <span className="panel-sub">{activeName ? t("da {name}", { name: activeName }) : t("nessun file attivo")}</span>
+          {unsaved && <span className="cfg-pill">{t("Modifiche non salvate")}</span>}
         </header>
         <p className="panel-note">
-          È la configurazione che CamillaDSP sta usando ora: le modifiche (EQ, nomi dei canali) sono già
-          attive ma restano solo in memoria finché non le salvi su file.
+          {t("È la configurazione che CamillaDSP sta usando ora: le modifiche (EQ, nomi dei canali) sono già attive ma restano solo in memoria finché non le salvi su file.")}
         </p>
         <div className="cfg-fields">
           <label className="eq-field">
-            <span>Titolo</span>
+            <span>{t("Titolo")}</span>
             <input
               className="eq-input cfg-input"
               value={meta.title ?? ""}
@@ -67,7 +67,7 @@ export function ConfigView() {
             />
           </label>
           <label className="eq-field">
-            <span>Descrizione</span>
+            <span>{t("Descrizione")}</span>
             <input
               className="eq-input cfg-input"
               value={meta.description ?? ""}
@@ -78,21 +78,21 @@ export function ConfigView() {
         </div>
         <div className="cfg-actions">
           <button type="button" className="ghost-button cfg-primary" disabled={!connected || !config || busy} onClick={() => void saveToActive()}>
-            Salva
+            {t("Salva")}
           </button>
           <button type="button" className="ghost-button" disabled={!connected || !config || busy} onClick={() => void saveAs()}>
-            Salva con nome…
+            {t("Salva con nome…")}
           </button>
         </div>
       </section>
 
       <section className="panel cfg-panel cfg-wide">
         <header className="panel-head">
-          <h2>Config salvate</h2>
-          <span className="panel-sub">{configs.length} file</span>
+          <h2>{t("Config salvate")}</h2>
+          <span className="panel-sub">{t("{n} file", { n: configs.length })}</span>
         </header>
         {configs.length === 0 ? (
-          <p className="panel-note">Nessun file .yml nella cartella delle config.</p>
+          <p className="panel-note">{t("Nessun file .yml nella cartella delle config.")}</p>
         ) : (
           <ul className="cfg-list">
             {configs.map((c) => (
@@ -100,8 +100,8 @@ export function ConfigView() {
                 <div className="cfg-main">
                   <span className="cfg-name">
                     {c.name}
-                    {c.active && <span className="cfg-badge">attiva</span>}
-                    {!c.valid && <span className="cfg-badge cfg-bad">non leggibile</span>}
+                    {c.active && <span className="cfg-badge">{t("attiva")}</span>}
+                    {!c.valid && <span className="cfg-badge cfg-bad">{t("non leggibile")}</span>}
                   </span>
                   <span className="cfg-meta">
                     {c.title ? `${c.title} · ` : ""}
@@ -116,31 +116,31 @@ export function ConfigView() {
                     disabled={!connected || busy || !c.valid}
                     onClick={() => void loadIntoCamilla(c.name, unsaved)}
                   >
-                    Carica in CamillaDSP
+                    {t("Carica in CamillaDSP")}
                   </button>
                   <button type="button" className="ghost-button" disabled={busy} onClick={() => void duplicate(c.name)}>
-                    Duplica
+                    {t("Duplica")}
                   </button>
                   <button
                     type="button"
                     className="ghost-button"
                     disabled={busy || c.active}
-                    title={c.active ? "La config attiva non si può rinominare" : undefined}
+                    title={c.active ? t("La config attiva non si può rinominare") : undefined}
                     onClick={() => void rename(c.name)}
                   >
-                    Rinomina
+                    {t("Rinomina")}
                   </button>
                   <a className="ghost-button cfg-link" href={configsApi.downloadUrl(c.name)} download={c.name}>
-                    Scarica
+                    {t("Scarica")}
                   </a>
                   <button
                     type="button"
                     className="ghost-button danger"
                     disabled={busy || c.active}
-                    title={c.active ? "La config attiva non si può eliminare" : undefined}
+                    title={c.active ? t("La config attiva non si può eliminare") : undefined}
                     onClick={() => void remove(c.name)}
                   >
-                    Elimina
+                    {t("Elimina")}
                   </button>
                 </div>
               </li>
@@ -151,12 +151,12 @@ export function ConfigView() {
 
       <section className="panel cfg-panel">
         <header className="panel-head">
-          <h2>Backup</h2>
-          <span className="panel-sub">ultimi 20 per file</span>
+          <h2>{t("Backup")}</h2>
+          <span className="panel-sub">{t("ultimi 20 per file")}</span>
         </header>
         {backups.length === 0 ? (
           <p className="panel-note">
-            Prima di ogni sovrascrittura, rinomina o eliminazione Studio salva qui una copia del file.
+            {t("Prima di ogni sovrascrittura, rinomina o eliminazione Studio salva qui una copia del file.")}
           </p>
         ) : (
           <ul className="cfg-list cfg-scroll">
@@ -169,7 +169,7 @@ export function ConfigView() {
                   </span>
                 </div>
                 <button type="button" className="ghost-button" disabled={busy} onClick={() => void restore(b)}>
-                  Ripristina
+                  {t("Ripristina")}
                 </button>
               </li>
             ))}
@@ -179,15 +179,15 @@ export function ConfigView() {
 
       <section className="panel cfg-panel">
         <header className="panel-head">
-          <h2>Coefficienti</h2>
-          <span className="panel-sub">{coeffs.length} file</span>
+          <h2>{t("Coefficienti")}</h2>
+          <span className="panel-sub">{t("{n} file", { n: coeffs.length })}</span>
           <button
             type="button"
             className="ghost-button cfg-push"
             disabled={busy}
             onClick={() => fileInput.current?.click()}
           >
-            Carica file…
+            {t("Carica file…")}
           </button>
           <input
             ref={fileInput}
@@ -202,7 +202,7 @@ export function ConfigView() {
           />
         </header>
         {coeffs.length === 0 ? (
-          <p className="panel-note">Nessun file nella cartella dei coefficienti.</p>
+          <p className="panel-note">{t("Nessun file nella cartella dei coefficienti.")}</p>
         ) : (
           <ul className="cfg-list cfg-scroll">
             {coeffs.map((f) => (
@@ -214,7 +214,7 @@ export function ConfigView() {
                   </span>
                 </div>
                 <button type="button" className="ghost-button danger" disabled={busy} onClick={() => void removeCoeff(f.name)}>
-                  Elimina
+                  {t("Elimina")}
                 </button>
               </li>
             ))}

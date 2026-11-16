@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.ts";
 import { useStudio } from "../state/store.ts";
 
 const TEXT = {
@@ -14,7 +15,7 @@ export function ConnectionBadge() {
   return (
     <div className="conn" data-status={connection} role="status">
       <span className="led" />
-      <span className="conn-text">{TEXT[connection]}</span>
+      <span className="conn-text">{t(TEXT[connection])}</span>
       <span className="conn-target">{target}</span>
     </div>
   );
