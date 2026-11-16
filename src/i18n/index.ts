@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { create } from "zustand";
 
 /**
@@ -12,7 +13,7 @@ export type Lang = "it" | "en";
 export const LANG_KEY = "camilla-studio.lang";
 
 const modules = import.meta.glob<{ default: Record<string, string> }>("./en/*.ts", { eager: true });
-export const EN: Record<string, string> = Object.assign({}, ...Object.values(modules).map((m) => m.default));
+export const EN: Record<string, string> = Object.assign({}, ...Object.values(modules).map((m: { default: Record<string, string> }) => m.default));
 
 function initialLang(): Lang {
   try {
