@@ -17,8 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Windows è la piattaforma di riferimento, Linux segue la roadmap multipiattaforma.
-        # macOS si aggiunge con la Fase 1: sui repository privati costa 10 volte i minuti di Linux.
+        # Windows is the reference platform; Linux follows the cross-platform roadmap.
+        # macOS comes back with Phase 1: on private repositories it costs 10x the Linux minutes.
         os: [windows-latest, ubuntu-latest]
     steps:
       - uses: actions/checkout@v5
@@ -28,10 +28,10 @@ jobs:
           node-version: 24
           cache: npm
 
-      - name: Installa dipendenze
+      - name: Install dependencies
         run: npm ci
 
-      - name: Controllo tipi
+      - name: Typecheck
         run: npm run typecheck
 
       - name: Test

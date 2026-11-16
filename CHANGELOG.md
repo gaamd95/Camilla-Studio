@@ -1,38 +1,37 @@
 # Changelog
 
-Tutte le modifiche importanti a Camilla Studio sono elencate qui.
-Formato: [Keep a Changelog](https://keepachangelog.com/it/1.1.0/); versioni: [SemVer](https://semver.org/lang/it/).
+All notable changes to Camilla Studio are documented here.
+Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [SemVer](https://semver.org/).
 
 <!--
-Come si usa: man mano che si lavora, aggiungere le voci sotto "Non rilasciato".
-Al momento della release, rinominare quella sezione con il numero di versione e la data,
-e aprirne una nuova vuota sopra. Il testo della sezione diventa la nota della release su GitHub.
+How to use: while working, add entries under "Unreleased".
+When releasing, rename that section to the version number and date, and open a new empty one
+above it. The section text becomes the GitHub release notes.
 -->
 
-## [Non rilasciato]
+## [Unreleased]
 
 ## [0.7.0] - 2026-11-16
 
-Prima versione pubblicata. Uso quotidiano su Windows con CamillaDSP 4.x.
+First published version. In daily use on Windows with CamillaDSP 4.x.
 
-### Funzioni
-- **Ascolto**: meter da -100 dB, fader, contatore dei clip
-- **Canali**: strip in stile mixer con nomi, guadagno, mute, fase e ritardo
-- **EQ** parametrico con nodi trascinabili sul grafico di risposta, curve FIR, fase,
-  annulla/ripristina, vista Main per tutte le uscite
-- **Matrice**: vista Tabella e vista Cavi
-- **Pipeline** a nodi con cavi, blocchi multicanale, snap e lucchetto, più la vista elenco;
-  catalogo completo dei filtri e processori di CamillaDSP 4
-- **Dispositivi**: modifiche in bozza, campi per tipo, validazione, Applica esplicito
-- **Config**: salvataggio con backup automatico, cambio config e ripristino dalla barra di stato
-- **Sistema**: CamillaDSP gestito (avvio nascosto, riavvio se cade), volume di Windows
-  sincronizzato in entrambe le direzioni, mute all'avvio fino alla sincronizzazione, log
-- **Accesso remoto** da telefono e tablet con PIN e lista di indirizzi consentiti
-- Blocco modifiche globale, pagina iniziale a scelta, pulsante Scarta
-- Interfaccia ottimizzata per tablet e iPad (gesti touch)
-- Italiano e inglese
-- Installer per Windows (`install.ps1`) che scarica e configura CamillaDSP, icona nell'area
-  di notifica, avvio automatico
+### Features
+- **Listen**: meters down to -100 dB, faders, clip counter
+- **Channels**: mixer-style strips with names, gain, mute, phase and delay
+- **Parametric EQ** with draggable nodes on the response graph, FIR curves, phase,
+  undo/redo, a Main view acting on all outputs
+- **Matrix**: Table view and Cables view
+- **Pipeline** as a node graph with cables, multichannel blocks, snap and lock, plus a list view;
+  the full CamillaDSP 4 catalog of filters and processors
+- **Devices**: changes as a draft, per-type fields, validation, explicit Apply
+- **Config**: save with automatic backup, switch config and restore backups from the status bar
+- **System**: managed CamillaDSP (hidden start, restart on crash), Windows volume synced in both
+  directions, muted at startup until synced, logs
+- **Remote access** from phones and tablets with a PIN and an allow-list of addresses
+- Global edit lock, selectable start page, Discard button
+- UI optimized for tablets and iPad (touch gestures)
+- Italian and English
+- Windows installer (`install.ps1`) that downloads and configures CamillaDSP, tray icon, autostart
 
-[Non rilasciato]: https://github.com/gaamd95/Camilla-Studio/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/gaamd95/Camilla-Studio/compare/v0.7.0...HEAD
 [0.7.0]: https://github.com/gaamd95/Camilla-Studio/releases/tag/v0.7.0

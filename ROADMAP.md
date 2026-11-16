@@ -1,70 +1,72 @@
 # Roadmap
 
-Obiettivo: rendere Camilla Studio un'interfaccia per CamillaDSP **universale** (Windows, Linux, macOS,
-Raspberry Pi), con un'**identità visiva propria**, e pubblicarla su GitHub per chiunque ne abbia bisogno.
+Goal: make Camilla Studio a **universal** CamillaDSP interface (Windows, Linux, macOS, Raspberry Pi)
+with a **visual identity of its own**, and release it publicly on GitHub for anyone who needs it.
 
-Stato attuale: v0.7, uso quotidiano su Windows. Typecheck e 520 test verdi.
+Current state: v0.7, in daily use on Windows. Typecheck and full test suite green on Windows and Linux.
 
 ---
 
-## Fase 0 — Fondamenta
-- [x] CI su GitHub Actions (typecheck, test, build) su Windows, Linux e macOS
-- [x] Versione allineata a 0.7.0
-- [x] `CHANGELOG.md` e pubblicazione automatica delle release (vedi `RELEASING.md`)
-- [x] Primo tag `v0.7.0` → prima release
-- [x] Pulizia: worktree `feature/sistema`, `PlaceholderView`, testo "in arrivo" superato, due test instabili
+## Phase 0 — Foundations
+- [x] GitHub Actions CI (typecheck, tests, build) on Windows and Linux
+- [x] Version aligned to 0.7.0
+- [x] `CHANGELOG.md` and automated releases (see `RELEASING.md`)
+- [x] First tag `v0.7.0` → first release
+- [x] Cleanup: merged `feature/sistema` worktree, `PlaceholderView`, an outdated "coming soon" text, two flaky tests
+- [x] Process detection fixed on Linux and macOS (instance lock, adopting an orphaned CamillaDSP)
 
-## Fase 1 — Multipiattaforma (Linux, macOS, Raspberry Pi)
-Già portabile: server Node/Fastify, interfaccia web, proxy websocket, gestione del processo CamillaDSP,
-editor dei dispositivi (Alsa, Pulse, CoreAudio, Jack, File… sono già nel modello).
+## Phase 1 — Cross-platform (Linux, macOS, Raspberry Pi)
+Already portable: Node/Fastify server, web UI, websocket proxy, CamillaDSP process management,
+device editor (Alsa, Pulse, CoreAudio, Jack, File… are already in the model).
 
-Da fare:
-- [ ] **Volume di sistema**: estrarre un'interfaccia `VolumeBackend` da `volumeSync.ts`
-  - Windows: lettore PowerShell attuale (`volumeReader.ps1`)
-  - Linux: PipeWire / PulseAudio (`pactl subscribe` + `pactl get-sink-volume`, oppure `wpctl`), fallback ALSA (`amixer`)
-  - macOS: CoreAudio (piccolo helper Swift o `osascript` in polling)
-  - Se nessun backend è disponibile: la funzione si nasconde, il resto dell'app funziona
-- [ ] **Avvio automatico**: servizio `systemd --user` (Linux), LaunchAgent `launchd` (macOS);
-  la vista Sistema > Avvio deve mostrare l'opzione giusta per l'OS
-- [ ] **Installer** `install.sh` per Linux/macOS, con le stesse garanzie di `install.ps1`
-  (backup, mai sovrascrivere config, verifica SHA256, `--dry-run`, non interattivo).
-  Scarica la build giusta di CamillaDSP: linux-amd64, linux-aarch64 (Raspberry Pi), macos-aarch64/amd64
-- [ ] **Script di avvio** `start-studio.sh` (equivalente di `.bat`/`.vbs`)
-- [ ] **Icona di notifica**: solo Windows; su Linux/macOS è facoltativa. L'app web installabile (PWA,
-  il manifest c'è già) può coprire il caso "apri Studio con un clic"
-- [ ] **Raspberry Pi senza schermo** come caso principale: Studio sul Pi, controllo da tablet/telefono.
-  Rivedere i default di Accesso remoto per questo scenario
-- [ ] Percorsi e messaggi: niente `C:\camilladsp` o testi "Windows" fissi sugli altri OS
-- [ ] Testare davvero su hardware: un PC Linux, un Mac, un Raspberry Pi 4/5
-- [ ] Decidere la distribuzione: Node.js richiesto (come ora) oppure eseguibile singolo (Node SEA) per OS
+To do:
+- [ ] **System volume**: extract a `VolumeBackend` interface from `volumeSync.ts`
+  - Windows: the current PowerShell reader (`volumeReader.ps1`)
+  - Linux: PipeWire / PulseAudio (`pactl subscribe` + `pactl get-sink-volume`, or `wpctl`), ALSA fallback (`amixer`)
+  - macOS: CoreAudio (small Swift helper, or polling via `osascript`)
+  - No backend available: the feature hides itself, the rest of the app keeps working
+- [ ] **Autostart**: `systemd --user` service (Linux), `launchd` LaunchAgent (macOS);
+  System > Startup shows the right option for the OS
+- [ ] **Installer** `install.sh` for Linux/macOS, with the same guarantees as `install.ps1`
+  (backup, never overwrite configs, SHA256 check, `--dry-run`, unattended mode).
+  Downloads the right CamillaDSP build: linux-amd64, linux-aarch64 (Raspberry Pi), macos-aarch64/amd64
+- [ ] **Launch script** `start-studio.sh` (equivalent of the `.bat`/`.vbs`)
+- [ ] **Tray icon**: Windows only; optional on Linux/macOS. The installable web app (PWA, the manifest
+  is already there) can cover "open Studio with one click"
+- [ ] **Headless Raspberry Pi** as a first-class setup: Studio on the Pi, controlled from a tablet/phone.
+  Revisit the Remote access defaults for this scenario
+- [ ] Paths and messages: no hard-coded `C:\camilladsp` or "Windows" wording on other OSes
+- [ ] macOS back in CI
+- [ ] Real hardware testing: a Linux PC, a Mac, a Raspberry Pi 4/5
+- [ ] Decide on distribution: Node.js required (as now) or a single executable per OS (Node SEA)
 
-## Fase 2 — Branding e design
-L'obiettivo è un aspetto con carattere, che sembri curato da una persona, non la solita dashboard generica.
+## Phase 2 — Branding and design
+The aim is a look with character, one that feels crafted by a person, not the usual generic dashboard.
 
-- [ ] **Nome**: "Camilla" richiama CamillaDSP. Prima di pubblicare: tenere il nome (magari chiedendo
-  un parere all'autore di CamillaDSP) oppure sceglierne uno proprio. Va deciso prima del logo
-- [ ] **Direzione visiva**: moodboard di riferimento (mixer analogici, rack outboard, strumenti di misura,
-  hardware audio vintage o moderno…), poi 2–3 direzioni a confronto e una scelta
-- [ ] **Identità**: logo e icona dell'app, palette, tipografia (font con personalità, numeri tabellari per i
-  valori), iconografia coerente, tono dei testi
-- [ ] **Componenti con carattere**: meter, fader, manopole e nodi EQ disegnati su misura
-  (sono il cuore visivo dell'app), non controlli di serie
-- [ ] **Design token** (colori, spaziature, raggi, ombre, movimento) in un unico posto, tema chiaro/scuro
-- [ ] Applicazione vista per vista: Ascolto → EQ → Pipeline → Matrice → il resto
-- [ ] Materiale per il README: screenshot, una GIF dell'EQ, immagine di anteprima per i social di GitHub
+- [ ] **Name**: "Camilla" refers to CamillaDSP. Before going public: keep it (perhaps asking the
+  CamillaDSP author's opinion) or pick a name of our own. Must be settled before the logo
+- [ ] **Visual direction**: a moodboard (analog mixing desks, outboard racks, measurement gear,
+  vintage or modern audio hardware…), then 2–3 directions side by side and a choice
+- [ ] **Identity**: logo and app icon, palette, typography (fonts with personality, tabular figures
+  for values), consistent iconography, tone of voice
+- [ ] **Components with character**: custom-drawn meters, faders, knobs and EQ nodes
+  (the visual heart of the app), not stock controls
+- [ ] **Design tokens** (colors, spacing, radii, shadows, motion) in one place, light/dark themes
+- [ ] Rolled out view by view: Listen → EQ → Pipeline → Matrix → the rest
+- [ ] README material: screenshots, an EQ GIF, a GitHub social preview image
 
-## Fase 3 — Pubblicazione
-- [ ] README in inglese rivisto con screenshot, requisiti per OS e installazione per OS (l'italiano resta)
-- [ ] `CONTRIBUTING.md`, modelli per issue e bug report, `SECURITY.md` (uso solo in rete locale)
-- [ ] Licenza: GPL-3.0 c'è già, compatibile con CamillaDSP
-- [ ] Storia git controllata: email `noreply`, nessun dato personale o segreto (verificato)
-- [ ] GitHub Releases con note di versione per ogni tag
-- [ ] Rendere pubblico il repository (ora è privato), con descrizione e topic
-- [ ] **Donazioni**: `.github/FUNDING.yml` (Buy Me a Coffee, Ko-fi o GitHub Sponsors) → pulsante "Sponsor" su
-  GitHub; link nel README e in Sistema > Informazioni
-- [ ] Annuncio dove si trovano gli utenti di CamillaDSP (thread su diyAudio, Audio Science Review)
+## Phase 3 — Public release
+- [ ] Revised English README with screenshots, per-OS requirements and installation (Italian README stays)
+- [ ] `CONTRIBUTING.md`, issue and bug report templates, `SECURITY.md` (local network use only)
+- [ ] License: GPL-3.0 already in place, compatible with CamillaDSP
+- [x] Git history checked: `noreply` email, no personal data or secrets
+- [x] GitHub Releases with notes for every tag (automated)
+- [ ] Make the repository public (currently private), with description and topics
+- [ ] **Donations**: `.github/FUNDING.yml` (Buy Me a Coffee, Ko-fi or GitHub Sponsors) → "Sponsor" button
+  on GitHub; link in the README and in System > About
+- [ ] Announce where CamillaDSP users are (diyAudio thread, Audio Science Review)
 
-## Idee per dopo
-- Preset e scene richiamabili al volo
-- Import dei filtri da REW / AutoEQ
-- Misure e RTA
+## Ideas for later
+- Presets and scenes recallable on the fly
+- Filter import from REW / AutoEQ
+- Measurements and RTA
