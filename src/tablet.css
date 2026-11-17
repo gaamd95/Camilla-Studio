@@ -185,12 +185,12 @@ button { touch-action: manipulation; }
   .content:has(> .meters-view) { overflow: hidden; padding: 12px; }
   .meters-view {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
     gap: 12px;
     height: 100%;
     --meter-height: clamp(90px, calc((100dvh - 504px) * 0.45), 300px);
     --fader-height: clamp(140px, calc((100dvh - 504px) * 0.55), 520px);
+    grid-template-columns: fit-content(50%) minmax(0, 1fr);
   }
   .meters-view .panel { flex: none; padding: 10px 12px 12px; gap: 8px; }
   .meters-view .panel-faders { grid-column: 1 / span 2; min-height: 0; flex: none; }
@@ -218,4 +218,290 @@ button { touch-action: manipulation; }
     border: 1px solid var(--panel-edge); border-radius: 3px; background: rgba(255, 255, 255, 0.04);
   }
   .statusbar .cfg-switch { margin-right: 8px; }
+}
+/* canale principale: filetto d'accento in testa, nessun alone */
+.fader:first-child,
+.meters-view .fader:first-child {
+  background: var(--panel-raised);
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+/* gruppo di meter centrato, ma se è più largo del pannello parte dall'inizio e si scorre */
+.meters-view .meter-bank {
+  justify-content: safe center;
+}
+/* fader stretti: casella dei dB e Mute stanno nella striscia */
+.meters-view .fader {
+  min-width: 0;
+}
+@media (max-width: 1100px) and (min-width: 701px) {
+
+  .meters-view .fader,
+  .meters-view .fader:first-child {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+/* ---------- EQ: schede dei canali su una riga che scorre ---------- */
+.chips[role="tablist"]:has(> :nth-child(13)) > * {
+  flex: none;
+}
+@media (max-width: 700px) {
+
+  .unsaved-pill button {
+    min-height: 36px;
+  }
+
+  .statusbar .cfg-switch {
+    margin-left: auto;
+  }
+}
+/* ---------- Ascolto sul telefono (PhoneListen.tsx): livelli che scorrono, Main agganciato in basso ---------- */
+.content:has(> .phone-listen) {
+  overflow: hidden;
+  padding: 0;
+}
+@media (pointer: coarse) {
+
+  /* Matrice: le caselle lasciano scorrere la tabella (prima touch-action: none la bloccava) */
+  .mx-cell {
+    touch-action: manipulation;
+  }
+}
+
+/* ==========================================================================
+ * Ultime regole: vengono dopo tutto il resto e devono restare qui.
+ * Ognuna corregge una regola di pari specificità che può colpire gli stessi elementi
+ * (es. .eq-panel è sempre anche .panel; .cfg-primary è anche .ghost-button):
+ * spostarle più in alto cambierebbe l'aspetto.
+ * ========================================================================== */
+
+/* ---------- struttura ---------- */
+
+.nav-item:hover {
+  background: var(--panel);
+}
+
+.nav-item[aria-current="page"] {
+  background: linear-gradient(90deg, rgba(119, 0, 255, 0.22), rgba(119, 0, 255, 0.04));
+}
+
+.ghost-button:hover:not(:disabled) {
+  background: var(--panel-edge);
+  border-color: var(--panel-edge);
+}
+
+.select,
+.eq-input {
+  border-color: var(--panel-edge);
+}
+
+/* azioni che applicano: viola pieno con un leggero alone UV */
+.cfg-primary,
+.dialog-primary {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+  font-weight: 600;
+}
+
+.cfg-primary:hover:not(:disabled),
+.dialog-primary:hover:not(:disabled) {
+  background: #8a1fff;
+  border-color: #8a1fff;
+}
+
+.cfg-primary:disabled,
+.dialog-primary:disabled {
+  background: var(--panel-raised);
+  color: var(--text-faint);
+}
+
+/* ---------- modifiche non salvate: Salva e Scarta non si confondono ---------- */
+
+.unsaved-pill {
+  color: var(--text);
+}
+
+.unsaved-pill button {
+  padding: 4px 12px;
+  border-radius: 3px;
+  font-weight: 600;
+}
+
+/* Schermi larghi: i pannelli dei meter prendono una quota fissa dello spazio, non la larghezza
+ * del loro contenuto: così non si allargano e restringono quando i valori cambiano numero di
+ * cifre ("-2.7" / "-10.6"), e riempiono lo schermo invece di lasciarlo vuoto. */
+.meters-view > .panel-meters {
+  flex: 1 1 0;
+}
+
+/* finestra stretta: la scala resta solo sul Main, gli Aux guadagnano spazio */
+
+.ch-head h2 {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.ch-chip {
+  color: var(--text-dim);
+}
+
+.ch-block:hover {
+  border-color: var(--panel-edge);
+  background: var(--panel-edge);
+}
+
+/* blocco aperto in modifica: selezione = viola */
+.ch-block[aria-pressed="true"] {
+  border-color: var(--uv);
+  background: rgba(119, 0, 255, 0.16);
+}
+
+.ch-mute {
+  color: var(--text);
+}
+
+.ch-open {
+  color: var(--text);
+}
+
+/* ---------- Dispositivi ---------- */
+
+.dev-device > select {
+  min-width: 0;
+}
+
+.dev-device > select,
+.dev-device > input {
+  width: 100%;
+}
+
+.dev-bar[data-dirty="true"] {
+  background-image: linear-gradient(180deg, rgba(var(--accent-rgb), 0.12), rgba(var(--accent-rgb), 0.03));
+}
+
+/* Applica dispositivi: azione che applica, come Salva → viola pieno */
+.dev-apply:not(:disabled) {
+  background: var(--brand);
+  color: #fff;
+  font-weight: 600;
+}
+
+.dev-apply:hover:not(:disabled) {
+  background: #8a1fff;
+  border-color: #8a1fff;
+  color: #fff;
+}
+
+/* avviso quando mixer e dispositivi non corrispondono */
+.mx-fit {
+  color: var(--text);
+}
+
+/* sul telefono sempre: una riga che scorre, non quattro righe */
+@media (max-width: 700px) {
+
+  .chips[role="tablist"] > * {
+    flex: none;
+  }
+}
+
+.gr-zoom .ghost-button + .ghost-button {
+  margin-left: -1px;
+}
+
+/* numeri delle porte del mixer sopra il pallino
+ * (prima stavano dentro il blocco, sopra i mini-meter di ingressi e uscite) */
+.gr-port b,
+.gr-port-in b,
+.gr-port-out b {
+  font-size: 9.5px;
+  line-height: 1;
+  color: var(--text-dim);
+}
+
+/* ---------- telefono: barra in alto e barra di stato ---------- */
+
+@media (max-width: 700px) {
+
+  .unsaved-pill button {
+    font-size: 13px;
+    padding: 6px 10px;
+  }
+
+  /* barra di stato: chiusa mostra solo stato, Dettagli e config su una riga */
+  .statusbar {
+    gap: 6px 14px;
+    padding-top: 6px;
+  }
+}
+
+.pl-label {
+  color: var(--text-dim);
+}
+
+.pl-count {
+  color: var(--text-faint);
+}
+
+.pl-clip {
+  color: #ff7a7c;
+}
+
+.pl-sublabel {
+  color: var(--text-faint);
+}
+
+.meter-bank-h .meter {
+  flex-direction: row;
+}
+
+.meter-bank-h .meter-label {
+  flex: none;
+}
+
+.meter-bank-h .meter-clip {
+  flex: none;
+}
+
+.meter-bank-h .meter-track {
+  flex: 1;
+}
+
+.hfader .mute-button {
+  flex: none;
+}
+
+.pl-aux-open {
+  color: var(--text);
+}
+
+.pl-aux-close {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* ---------- Pipeline sul telefono ---------- */
+@media (max-width: 700px) {
+
+  /* pannello del blocco a tutto schermo, come il foglio degli Aux */
+  .gr-panel {
+    inset: 0;
+    width: auto;
+    max-height: none;
+    border-radius: 0;
+    overflow-y: auto;
+  }
+
+  .gr-panel > header .ghost-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+.remote-qr .qr-code {
+  flex: none;
+}
+.remote-tips {
+  color: var(--text-dim);
 }

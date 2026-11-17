@@ -1,3 +1,10 @@
+/*
+ * Tema "console": superfici piatte e opache, ogni canale è una colonna a sé,
+ * pulsanti di stato che si riempiono di colore, testo leggibile, niente aloni.
+ * Token (colori, raggi, font) in :root qui sotto. Ordine di caricamento nel bundle:
+ * views/*.css, poi styles.css, poi tablet.css (che finisce con le regole da applicare per ultime).
+ */
+
 @font-face {
   font-family: "Inter";
   src: url("/fonts/Inter-Variable.woff2") format("woff2");
@@ -6,16 +13,22 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: "Bebas Neue";
+  src: url("/fonts/BebasNeue-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ---------- viola del marchio: ruoli precisi ----------
+ * 1. la sezione in cui ti trovi (menu)
+ * 2. le azioni che cambiano lo stato di CamillaDSP o di Studio (Applica, Salva, Carica)
+ * 3. il focus da tastiera e la selezione del testo
+ * 4. la risposta totale dell'EQ (EqGraph.tsx), come la montagna del logo
+ * L'arancio resta per i comandi che si muovono dal vivo: fader, nodi, interruttori.
+ */
 :root {
-  --bg: #0d0f12;
-  --bg-raised: #15181d;
-  --panel: #191d23;
-  --panel-edge: #2a3038;
-  --well: #0a0c0e;
-  --line: #232830;
-  --text: #dfe4ec;
-  --text-dim: #8a94a3;
-  --text-faint: #5b6471;
   /* Colori del marchio (kit di branding): viola per l'identità, ambra per i comandi */
   --brand: #7700ff;
   --brand-hi: #a366ff;
@@ -27,11 +40,28 @@
   --green: #2bd67b;
   --yellow: #f2c94c;
   --red: #ff4d4f;
-  --radius: 10px;
   --meter-height: clamp(220px, 46vh, 440px);
   --font: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   --mono: "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace;
   color-scheme: dark;
+  /* neutri viola notte: la stessa famiglia del #272838 del marchio, spinta verso il viola */
+  --bg: #0d0a14;
+  --bg-raised: #110d1a;
+  --panel: #151120;
+  --panel-raised: #1c1729;
+  --panel-edge: #2e2642;
+  --well: #08060d;
+  --line: #231d33;
+  --text: #eeebf5;
+  --text-dim: #a69fba;
+  --text-faint: #6f6787;
+  --radius: 6px;
+  --radius-sm: 4px;
+  --strip: "Bebas Neue", "Oswald", "Arial Narrow", sans-serif;
+  /* dettagli UV */
+  --uv: #8b3dff;
+  --uv-line: rgba(139, 61, 255, 0.45);
+  --uv-glow: rgba(119, 0, 255, 0.18);
 }
 
 * {
@@ -46,12 +76,17 @@ body,
 
 body {
   margin: 0;
-  background: var(--bg);
   color: var(--text);
   font-family: var(--font);
   font-size: 14px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+
+/* luce viola diffusa dietro il logo, come una lampada di Wood in un angolo */
+  background:
+    radial-gradient(900px 520px at 0 0, var(--uv-glow), transparent 70%),
+    var(--bg);
+  background-attachment: fixed;
 }
 
 button {
@@ -71,6 +106,7 @@ code {
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+  outline-color: var(--brand-hi);
 }
 
 /* ---------- Struttura ---------- */
@@ -138,13 +174,16 @@ code {
   align-items: center;
   gap: 11px;
   padding: 9px 10px;
-  border: 0;
-  border-radius: 3px;
   background: none;
   color: var(--text-dim);
   text-align: left;
   cursor: pointer;
   white-space: nowrap;
+
+/* ---------- menu: la sezione attiva è una piastrella rialzata che prende la luce UV ---------- */
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  font-size: 14px;
 }
 
 .nav-item:hover {
@@ -154,7 +193,9 @@ code {
 
 .nav-item[aria-current="page"] {
   background: var(--brand-soft);
-  color: #fff;
+  border-color: rgba(139, 61, 255, 0.35);
+  box-shadow: inset 3px 0 0 var(--brand);
+  color: var(--text);
 }
 
 .nav-item[aria-current="page"] .icon {
@@ -257,6 +298,9 @@ code {
   background: var(--bg-raised);
   border-top: 1px solid var(--line);
   font-size: 12px;
+
+/* barra di stato: filetto UV */
+  border-top-color: var(--uv-line);
 }
 
 .status-item {
@@ -318,13 +362,14 @@ code {
   flex-direction: column;
   gap: 14px;
   padding: 16px 18px 18px;
-  border: 1px solid var(--panel-edge);
-  border-radius: var(--radius);
-  background: linear-gradient(180deg, #1c2027, var(--panel));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.04),
-    0 8px 24px rgba(0, 0, 0, 0.3);
   min-width: 0;
+
+/* pannelli opachi con un filetto UV in testa */
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-top-color: var(--uv-line);
+  border-radius: var(--radius);
+  box-shadow: none;
 }
 
 .panel-faders {
@@ -340,17 +385,23 @@ code {
 
 .panel-head h2 {
   margin: 0;
-  font-size: 12px;
-  font-weight: 650;
-  letter-spacing: 0.12em;
   text-transform: uppercase;
+
+/* titolo del pannello: l'unico punto in Bebas Neue, come la striscia di nastro di un mixer */
+  font-family: var(--strip);
+  font-size: 20px;
+  font-weight: 400;
+  letter-spacing: 0.05em;
+  line-height: 1;
   color: var(--text);
 }
 
 .panel-sub {
-  font-size: 12px;
   color: var(--text-faint);
   white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  letter-spacing: 0;
 }
 
 .panel-note {
@@ -375,11 +426,14 @@ code {
 .ghost-button {
   padding: 3px 10px;
   border: 1px solid var(--panel-edge);
-  border-radius: 2px;
-  background: none;
-  color: var(--text-dim);
-  font-size: 12px;
   cursor: pointer;
+
+/* ---------- comandi ---------- */
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  border-color: var(--panel-edge);
+  color: var(--text);
+  font-size: 12.5px;
 }
 
 .ghost-button:hover:not(:disabled) {
@@ -459,28 +513,30 @@ code {
 .meter-clip {
   width: 100%;
   height: 10px;
-  border-radius: 3px;
   background: #2a1516;
   border: 1px solid #3a2022;
   transition: background 0.4s;
+
+/* ---------- meter ---------- */
+  border-radius: 2px;
 }
 
 .meter-clip[data-on="true"] {
   background: var(--red);
   border-color: var(--red);
-  box-shadow: 0 0 10px rgba(255, 77, 79, 0.7);
   transition: none;
+  box-shadow: none;
 }
 
 .meter-track {
   position: relative;
   width: 100%;
   height: var(--meter-height);
-  border-radius: 2px;
   background: var(--well);
   border: 1px solid #000;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.03);
   overflow: hidden;
+  border-radius: 3px;
+  box-shadow: none;
 }
 
 .meter-fill {
@@ -528,9 +584,17 @@ code {
 
 .meter-readout {
   font-family: var(--mono);
-  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   color: var(--text);
+
+/* valore di picco in una piccola finestra, come un display */
+  min-width: 46px;
+  padding: 2px 0;
+  border-radius: 3px;
+  background: var(--well);
+  border: 1px solid var(--line);
+  text-align: center;
+  font-size: 12px;
 }
 
 .meter-label {
@@ -538,17 +602,19 @@ code {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11.5px;
-  color: var(--text-dim);
+  font-size: 13px;
+  color: var(--text);
 }
 
 /* ---------- Fader ---------- */
 
 .fader-row {
   display: flex;
-  gap: 6px;
   overflow-x: auto;
   padding-bottom: 2px;
+
+/* ---------- fader: ogni canale è una colonna ---------- */
+  gap: 8px;
 }
 
 .fader {
@@ -557,18 +623,19 @@ code {
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  padding: 10px 6px;
-  border-radius: 3px;
-  background: rgba(0, 0, 0, 0.18);
+  border-radius: var(--radius);
+  background: var(--panel-raised);
   border: 1px solid var(--line);
+  padding: 12px 8px 10px;
 }
 
 .fader-name {
-  font-size: 11px;
-  font-weight: 650;
-  letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--text-dim);
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text);
 }
 
 .fader:first-child .fader-name {
@@ -578,7 +645,6 @@ code {
 .fader-value {
   min-width: 62px;
   padding: 3px 6px;
-  border-radius: 2px;
   background: var(--well);
   border: 1px solid #000;
   font-family: var(--mono);
@@ -586,6 +652,8 @@ code {
   font-variant-numeric: tabular-nums;
   text-align: center;
   color: var(--accent);
+  border-radius: 3px;
+  border-color: var(--line);
 }
 
 .fader-value small {
@@ -704,17 +772,20 @@ code {
 
 .mute-button {
   width: 100%;
-  max-width: 64px;
-  padding: 4px 0;
   border: 1px solid var(--panel-edge);
-  border-radius: 2px;
-  background: #20252c;
-  color: var(--text-dim);
-  font-size: 10.5px;
   font-weight: 650;
-  letter-spacing: 0.1em;
   text-transform: uppercase;
   cursor: pointer;
+
+/* pulsante di stato: grigio quando spento, pieno di colore quando acceso */
+  max-width: 72px;
+  padding: 6px 0;
+  border-radius: var(--radius-sm);
+  background: var(--panel-edge);
+  border-color: transparent;
+  color: var(--text);
+  font-size: 12px;
+  letter-spacing: 0.06em;
 }
 
 .mute-button[aria-pressed="true"] {
@@ -733,9 +804,9 @@ code {
 }
 
 .fader-note {
-  font-size: 10.5px;
   color: var(--text-faint);
   white-space: nowrap;
+  font-size: 11.5px;
 }
 
 /* ---------- Stati vuoti e segnaposto ---------- */
@@ -881,13 +952,13 @@ code {
 .chip {
   padding: 5px 13px;
   border: 1px solid transparent;
-  border-radius: 2px;
   background: none;
   color: var(--text-dim);
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
+  border-radius: var(--radius-sm);
 }
 
 .chip:hover {
@@ -924,11 +995,12 @@ code {
   width: 28px;
   height: 16px;
   margin: 0;
-  border-radius: 2px;
   border: 1px solid #000;
   background: var(--well);
   cursor: inherit;
   transition: background 0.12s;
+  border-radius: 3px;
+  border-color: var(--panel-edge);
 }
 
 .toggle input::after {
@@ -938,9 +1010,9 @@ code {
   left: 2px;
   width: 10px;
   height: 10px;
-  border-radius: 50%;
   background: var(--text-faint);
   transition: transform 0.12s, background 0.12s;
+  border-radius: 2px;
 }
 
 .toggle input:checked {
@@ -1377,5 +1449,659 @@ select.select {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+/* la luce del fondo passa sotto menu, barra in alto e area dell'app */
+
+.app,
+.sidebar,
+.topbar {
+  background: transparent;
+}
+
+/* voce scelta nei selettori: piastrella rialzata con filetto d'accento */
+
+.chip[aria-selected="true"],
+.chip[aria-pressed="true"],
+.chip.chip-main[aria-selected="true"],
+.sys-tab[aria-selected="true"],
+.mx-seg button[aria-selected="true"] {
+  background: var(--panel-edge);
+  border-color: transparent;
+  box-shadow: inset 0 -2px 0 var(--accent);
+  color: var(--text);
+}
+
+/* scheda/canale scelto: filetto UV sotto, l'arancio resta sui comandi dal vivo
+ * (.chip.chip-main e .mx-seg button sono più specifici e restano arancio) */
+
+.sys-tab[aria-selected="true"],
+.chip[aria-selected="true"] {
+  box-shadow: inset 0 -2px 0 var(--uv);
+}
+
+.readonly-tag,
+.select,
+.eq-input {
+  border-radius: var(--radius-sm);
+}
+
+::selection {
+  background: rgba(119, 0, 255, 0.45);
+  color: #fff;
+}
+
+/* ---------- spiegazioni dietro al "?" ---------- */
+
+.help {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.help-button {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--panel-edge);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.help-button:hover,
+.help-button[aria-expanded="true"] {
+  color: var(--text);
+  border-color: var(--uv);
+  background: rgba(119, 0, 255, 0.16);
+}
+
+.help-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: -8px;
+  z-index: 50;
+  width: max-content;
+  max-width: min(340px, 80vw);
+  padding: 10px 12px;
+  border: 1px solid var(--panel-edge);
+  border-top-color: var(--uv-line);
+  border-radius: var(--radius);
+  background: var(--panel-raised);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+  color: var(--text-dim);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.5;
+  text-transform: none;
+  white-space: normal;
+}
+
+.help-pop[data-align="end"] {
+  left: auto;
+  right: -8px;
+}
+
+.help-pop b,
+.help-pop kbd {
+  color: var(--text);
+}
+
+.help-pop kbd {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.help-line {
+  display: block;
+}
+
+.help-line + .help-line,
+.help-pop > .help-line ~ :not(.help-line) {
+  margin-top: 2px;
+}
+
+/* Mute acceso: il LED si illumina */
+
+.mute-button[aria-pressed="true"],
+.ch-mute[aria-pressed="true"] {
+  box-shadow: 0 0 12px rgba(255, 77, 79, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+/* indicatore di sincronizzazione al posto della frase "segue Windows" */
+
+.fader-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--brand-hi);
+  font-size: 11.5px;
+}
+
+/* i meter verticali si stringono per stare nel pannello; oltre un minimo il pannello scorre */
+
+.panel-meters {
+  min-width: 0;
+}
+
+/* ---------- Ascolto: tanti canali (es. scheda a 16 uscite) e finestre di ogni misura ---------- */
+
+.panel-meters .meter-bank {
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+/* meter abbastanza larghi da leggere "Out 10"; sotto questa misura il gruppo scorre */
+
+.panel-meters .meter {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 30px;
+  max-width: 46px;
+}
+
+/* meter abbastanza larghi per "Out 32" */
+
+.panel-meters .meter-bank:has(.meter:nth-child(10)) .meter {
+  min-width: 34px;
+}
+
+.panel-meters .meter-readout,
+.panel-meters .meter-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: clip;
+}
+
+/* valori di picco: niente larghezza minima, si adattano al meter;
+ * cifre a larghezza fissa, così il valore ha sempre la stessa larghezza qualunque sia il numero */
+
+.panel-meters .meter-readout {
+  min-width: 0;
+  width: 100%;
+  font-size: 11px;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* con meter stretti il testo si rimpicciolisce invece di accavallarsi */
+
+.panel-meters .meter-bank:has(.meter:nth-child(10)) .meter-readout {
+  font-size: 9.5px;
+}
+
+.panel-meters .meter-bank:has(.meter:nth-child(10)) .meter-label {
+  font-size: 10px;
+}
+
+/* la scala dei dB non va tagliata dallo scorrimento */
+
+.panel-meters .meter-scale {
+  flex: none;
+  width: 30px;
+}
+
+.meters-view > .panel-meters {
+  min-width: 0;
+}
+
+/* con più canali le uscite prendono più spazio degli ingressi */
+
+.meters-view > .panel-meters:has(.meter:nth-child(6)) {
+  flex-grow: 2;
+}
+
+.meters-view > .panel-meters:has(.meter:nth-child(12)) {
+  flex-grow: 3;
+}
+
+/* contatore dei clip nell'intestazione: occupa il suo spazio, il sottotitolo si accorcia */
+
+.meters-view .panel-meters .panel-head {
+  min-width: 0;
+}
+
+.meters-view .panel-meters .panel-sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (min-width: 900px) and (orientation: landscape) and (max-width: 1500px) {
+  .meters-view .panel-meters:has(.clip-counter) .panel-head {
+    padding-right: 150px;
+  }
+
+  .meters-view .clip-counter .clip-label {
+    display: none;
+  }
+}
+
+.meters-view .fader-value {
+  min-width: 0;
+  max-width: 100%;
+  padding: 3px 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.meters-view .mute-button {
+  width: 100%;
+  max-width: 72px;
+  padding-left: 2px;
+  padding-right: 2px;
+  letter-spacing: 0.02em;
+  overflow: hidden;
+}
+
+@media (max-width: 1100px) and (min-width: 701px) {
+  .meters-view .fader:not(:first-child) .fader-marks {
+    display: none;
+  }
+
+  .meters-view .fader-value {
+    font-size: 11.5px;
+  }
+
+  .meters-view .fader-value small {
+    display: none;
+  }
+
+  .meters-view .mute-button {
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+}
+
+/* tendine a tutta larghezza della colonna */
+
+.dev-field > select,
+.dev-field > .select {
+  width: 100%;
+}
+
+/* con molti canali */
+
+.chips[role="tablist"]:has(> :nth-child(13)) {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  max-width: 100%;
+}
+
+@media (max-width: 700px) {
+  .chips[role="tablist"] {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    max-width: 100%;
+  }
+}
+
+/* sfumatura solo se ci sono davvero altre schede a destra (data-fade-end messo da useOverflowFade) */
+
+.chips[role="tablist"][data-fade-end="true"] {
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+
+/* simbolo del logo in alto e pulsante "Dettagli" della barra di stato: solo sul telefono */
+
+.topbar-mark,
+.status-more {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .topbar {
+    gap: 8px;
+  }
+
+  .topbar-mark {
+    display: block;
+    flex: none;
+    width: 40px;
+    height: auto;
+    margin-right: 4px;
+  }
+
+  .topbar h1 {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* con modifiche in sospeso il titolo cede spazio: si capisce dalla voce attiva del menu */
+  .topbar:has(.unsaved-pill) h1 {
+    display: none;
+  }
+
+  .topbar-right {
+    gap: 6px;
+    min-width: 0;
+  }
+
+  /* badge solo icona: lucchetto e pallino di connessione bastano a colpo d'occhio */
+  .lock-toggle > span,
+  .conn-text {
+    display: none;
+  }
+
+  .lock-toggle,
+  .conn {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  .statusbar {
+    flex-wrap: wrap;
+  }
+
+  .status-more {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--panel-edge);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .statusbar[data-details="false"] > .status-item:not(.status-state):not(.cfg-switch):not(.status-stop),
+  .statusbar[data-details="false"] > .status-spacer {
+    display: none;
+  }
+
+  .statusbar .cfg-switch .status-label {
+    display: none;
+  }
+}
+
+.phone-listen {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+/* meter a barre orizzontali */
+
+.meter-bank-h {
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 0;
+}
+
+.meter-bank-h .meter {
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+}
+
+.meter-bank-h .meter-label {
+  order: -2;
+  width: 44px;
+  text-align: left;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.meter-bank-h .meter-clip {
+  order: 2;
+  width: 8px;
+  height: 14px;
+}
+
+.meter-bank-h .meter-track {
+  height: 14px;
+}
+
+.meter-bank-h .meter-fill {
+  background: linear-gradient(
+    to right,
+    #129a55 0%,
+    var(--green) 76%,
+    var(--yellow) 82%,
+    var(--yellow) 93%,
+    var(--red) 96%,
+    var(--red) 100%
+  );
+}
+
+.meter-bank-h .meter-hold {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: auto;
+  width: 2px;
+  height: auto;
+  margin: 0 0 0 -1px;
+}
+
+.meter-bank-h .meter-grid i {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  height: auto;
+}
+
+.meter-bank-h .meter-readout {
+  order: 3;
+  min-width: 44px;
+  font-size: 11px;
+  padding: 1px 0;
+}
+
+/* fader orizzontale */
+
+.hfader {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hfader-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.hfader-name {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.hfader-big .hfader-name {
+  font-family: var(--strip);
+  font-weight: 400;
+  font-size: 22px;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+}
+
+.hfader-value {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+  color: var(--accent);
+}
+
+.hfader-big .hfader-value {
+  font-size: 26px;
+}
+
+.hfader-value small {
+  margin-left: 3px;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.hfader-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.hfader-rail {
+  position: relative;
+  flex: 1;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  background: var(--well);
+  border: 1px solid var(--line);
+  touch-action: none;
+}
+
+.hfader-big .hfader-rail {
+  height: 48px;
+}
+
+/* binario e livello */
+
+.hfader-rail::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 50%;
+  height: 2px;
+  transform: translateY(-50%);
+  background: #000;
+}
+
+.hfader-level {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  height: 3px;
+  width: calc((100% - 20px) * var(--f));
+  transform: translateY(-50%);
+  background: var(--accent);
+}
+
+.hfader[data-muted="true"] .hfader-level {
+  background: var(--red);
+  opacity: 0.6;
+}
+
+/* cappuccio, come quello dei fader verticali ma girato */
+
+.hfader-cap {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  width: 22px;
+  left: calc(10px + (100% - 20px) * var(--f) - 11px);
+  border-radius: 3px;
+  background: linear-gradient(90deg, #5a5470 0%, #3a3550 45%, #2a2640 55%, #454060 100%);
+  border: 1px solid #08060d;
+  pointer-events: none;
+}
+
+.hfader-cap::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: var(--accent);
+}
+
+.hfader[data-muted="true"] .hfader-cap::after {
+  background: var(--red);
+}
+
+.hfader-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.hfader .mute-button {
+  width: 72px;
+  max-width: none;
+  min-height: 44px;
+}
+
+.pl-aux-close {
+  font-size: 18px;
+}
+
+@media (pointer: coarse) {
+  .mute-button {
+    min-height: 44px;
+  }
+
+  .help-button {
+    width: 32px;
+    height: 32px;
+    font-size: 14px;
+  }
+}
+
+/* ---------- lucchetto chiuso ---------- */
+
+.lock-wrap {
+  display: contents;
+}
+
+/* i comandi che modificano appaiono spenti, quelli per guardare restano normali */
+
+.lock-wrap[data-locked="true"] :is(button, input, select, textarea, label.toggle, [data-cell], .ch-fader-rail, .fader-rail):not(:is([role="tab"], .help, .help *, .mx-seg *, .chips *, .ch-block, .ch-block *, .gr-zoom *, [data-view], [data-view] *)) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* avviso breve quando tocchi un comando */
+
+.lock-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 60;
+  max-width: min(520px, calc(100vw - 32px));
+  padding: 10px 16px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--panel-raised);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+  color: var(--text);
+  font-size: 13px;
+  text-align: center;
+  animation: lock-toast-in 160ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lock-toast {
+    animation: none;
+  }
+}
+
+@keyframes lock-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
 }
 

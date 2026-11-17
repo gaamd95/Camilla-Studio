@@ -60,8 +60,9 @@
 }
 
 .dev-apply:not(:disabled) {
-  border-color: var(--accent);
   color: var(--accent);
+  border-color: var(--brand);
+  box-shadow: 0 0 12px rgba(119, 0, 255, 0.35);
 }
 
 .dev-apply:hover:not(:disabled) {
@@ -140,9 +141,10 @@
 }
 
 .dev-device {
-  display: flex;
   flex-direction: column;
+  display: flex;
   gap: 6px;
+  min-width: 0;
 }
 
 .dev-help {
@@ -221,4 +223,16 @@
   font-size: 15px;
   font-weight: 600;
   color: var(--green);
+}
+
+.dev-device > select {
+  flex: 1;
+}
+
+/* riquadro delle modifiche in sospeso: resta fermo in alto mentre scorri,
+ * deve essere opaco e non far vedere i campi sotto */
+
+.dev-bar,
+.dev-bar[data-dirty="true"] {
+  background-color: var(--panel-raised);
 }

@@ -1,7 +1,11 @@
 .mixer-view { display: flex; flex-direction: column; gap: 16px; --mx-cell: 60px; }
 .mx-title { color: var(--text-dim); font-size: 13px; font-weight: 600; }
 .mx-panel { display: flex; flex-direction: column; align-items: stretch; }
-.mx-layout { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; align-items: flex-start; padding: 8px 0; }
+.mx-layout { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; padding: 8px 0;
+
+/* la tabella resta ferma a sinistra; il riquadro del valore compare nello spazio a destra
+ * (prima tutto era centrato e la tabella si spostava ogni volta che il riquadro appariva o spariva) */
+  justify-content: flex-start; }
 .mx-scroll { max-width: 100%; overflow-x: auto; padding: 4px; }
 .mx-matrix { display: grid; gap: 2px; width: max-content; align-items: center; outline: none; }
 .mx-matrix:focus-visible { outline: 1px solid var(--panel-edge); outline-offset: 6px; border-radius: 2px; }
@@ -41,6 +45,9 @@
 .mx-insp {
   width: 230px; display: flex; flex-direction: column; gap: 12px; padding: 12px;
   background: var(--bg-raised); border: 1px solid var(--panel-edge); border-radius: var(--radius);
+  flex: none;
+  position: sticky;
+  top: 0;
 }
 .mx-insp header { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
 .mx-x { background: none; border: 0; color: var(--text-dim); font-size: 18px; cursor: pointer; line-height: 1; }
@@ -77,7 +84,12 @@
 .mx-seg { display: inline-flex; border: 1px solid var(--panel-edge); border-radius: 3px; overflow: hidden; }
 .mx-seg button { background: var(--panel); color: var(--text-dim); border: 0; padding: 5px 14px; font-size: 12px; font-weight: 600; cursor: pointer; }
 .mx-seg button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
-.mx-scroll { outline: none; }
+.mx-scroll { outline: none;
+
+/* con molti canali scorre dentro il pannello, con intestazioni di righe e colonne sempre visibili */
+  max-height: calc(100dvh - 240px);
+  overflow: auto;
+  overscroll-behavior: contain; }
 .mx-scroll:focus-visible { outline: 1px solid var(--panel-edge); border-radius: 2px; }
 .mx-cables { display: block; width: min(1000px, 100%); min-width: 560px; height: auto; margin: 0 auto; touch-action: none; user-select: none; overflow: visible; }
 .mx-cable { fill: none; stroke-width: 3; stroke-linecap: round; opacity: 0.85; transition: opacity 0.12s; pointer-events: none; }
@@ -108,3 +120,98 @@ g[data-sel="true"] > .mx-cable { stroke-width: 5; opacity: 1; }
 .mx-badge[data-active="false"] { opacity: 0.15; }
 .mx-badge[data-sel="true"] rect { fill: var(--accent-soft); stroke: var(--accent); }
 .mx-scroll:has(> .mx-cables) { flex: 1 1 100%; }
+/* ---------- Matrice ---------- */
+.mx-colhead,
+.mx-corner,
+.mx-headcap {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  align-self: stretch;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: var(--panel);
+}
+.mx-rowhead,
+.mx-corner {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  background: var(--panel);
+}
+.mx-corner {
+  z-index: 3;
+}
+/* tanti canali: caselle compatte */
+.mx-matrix[data-dense="true"] {
+  --mx-col: 62px;
+  --mx-cell: 38px;
+  gap: 2px;
+}
+.mx-matrix[data-dense="true"] .mx-cell {
+  padding: 0 4px;
+}
+.mx-matrix[data-dense="true"] .mx-num b {
+  font-size: 12.5px;
+}
+.mx-matrix[data-dense="true"] .mx-num small {
+  display: none;
+}
+.mx-matrix[data-dense="true"] .mx-colhead {
+  font-size: 11px;
+}
+.mx-matrix[data-dense="true"] .mx-rowhead {
+  font-size: 11.5px;
+}
+.mx-fit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin: 4px 0 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--uv-line);
+  border-radius: var(--radius);
+  background: rgba(119, 0, 255, 0.08);
+  font-size: 13px;
+}
+@media (min-width: 701px) {
+  .mx-layout {
+    flex-wrap: nowrap;
+  }
+
+  .mx-layout > .mx-scroll {
+    flex: 0 1 auto;
+    min-width: 0;
+  } }
+@media (max-width: 700px) {
+  /* Matrice a cavi sul telefono: il disegno si rimpicciolisce per stare nello schermo.
+   * Non può scorrere col dito, perché il tocco serve a trascinare i cavi. */
+  .mx-cables {
+    min-width: 0;
+    width: 100%;
+  }
+
+  /* il riquadro del valore diventa un pannello fisso in basso */
+  .mx-insp {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(76px + env(safe-area-inset-bottom));
+    top: auto;
+    z-index: 40;
+    width: auto;
+    box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.5);
+  } }
+@media (pointer: coarse) {
+
+  .mx-rowmute {
+    min-width: 36px;
+    min-height: 36px;
+  } }

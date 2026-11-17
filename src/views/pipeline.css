@@ -82,3 +82,141 @@
   .pl-terminal { align-self: center; }
   .pl-step { flex: 0 1 300px; min-width: 240px; }
 }
+
+/* l'unica zona che scorre */
+
+.pl-levels {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 16px 18px;
+}
+
+.pl-meters-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+}
+
+.pl-label {
+  margin: 0;
+  font-family: var(--strip);
+  font-weight: 400;
+  font-size: 17px;
+  letter-spacing: 0.05em;
+}
+
+.pl-count {
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.pl-clip {
+  border: 1px solid var(--red);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 77, 79, 0.14);
+  font-size: 12px;
+  padding: 4px 8px;
+}
+
+.pl-meters-head .pl-clip {
+  margin-left: auto;
+}
+
+.pl-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pl-sublabel {
+  margin: 0 0 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Main agganciato sopra la barra di stato */
+
+.pl-dock {
+  flex: none;
+  padding: 12px 16px 12px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  box-shadow: inset 0 2px 0 var(--accent), 0 -10px 24px rgba(0, 0, 0, 0.35);
+}
+
+.pl-dock .hfader {
+  gap: 10px;
+}
+
+.pl-dock .hfader-big .hfader-value {
+  font-size: 22px;
+}
+
+.pl-dock .hfader-big .hfader-rail {
+  height: 44px;
+}
+
+.pl-aux-open {
+  position: relative;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--panel-edge);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.pl-aux-dot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--red);
+  box-shadow: 0 0 8px rgba(255, 77, 79, 0.6);
+}
+
+/* Aux a schermo intero */
+
+.pl-aux-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+
+.pl-aux-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.pl-aux-head .pl-label {
+  font-size: 22px;
+}
+
+.pl-aux-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding-top: 18px;
+}

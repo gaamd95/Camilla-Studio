@@ -150,14 +150,15 @@
 .unsaved-pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 6px 4px 12px;
-  border: 1px solid var(--accent);
-  border-radius: 2px;
-  background: var(--accent-soft);
   color: var(--accent);
   font-size: 12.5px;
   white-space: nowrap;
+  gap: 6px;
+  padding: 3px 4px 3px 12px;
+  border: 1px solid var(--panel-edge);
+  border-top-color: var(--uv-line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
 }
 
 .unsaved-pill button {
@@ -230,4 +231,75 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.cfg-primary:not(:disabled),
+.dialog-primary:not(:disabled) {
+  box-shadow: 0 0 0 1px rgba(139, 61, 255, 0.5), 0 0 16px rgba(119, 0, 255, 0.35);
+}
+
+.cfg-primary:disabled,
+.dialog-primary:disabled {
+  border-color: var(--panel-edge);
+}
+
+/* indicatore: pallino arancio = c'è qualcosa in sospeso */
+
+.unsaved-pill::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  order: -1;
+}
+
+/* Salva: viola pieno, è l'azione che applica */
+
+.unsaved-pill .unsaved-save {
+  background: var(--brand);
+  color: #fff;
+  box-shadow: 0 0 12px rgba(119, 0, 255, 0.35);
+}
+
+.unsaved-pill .unsaved-save:hover {
+  background: #8a1fff;
+}
+
+/* Scarta: solo bordo e testo rossi, è l'azione che butta via */
+
+.unsaved-pill .unsaved-discard {
+  background: transparent;
+  border: 1px solid rgba(255, 77, 79, 0.6);
+  color: #ff7a7c;
+}
+
+.unsaved-pill .unsaved-discard:hover:not(:disabled) {
+  background: rgba(255, 77, 79, 0.14);
+}
+
+.unsaved-pill .unsaved-discard:disabled {
+  border-color: var(--panel-edge);
+  color: var(--text-faint);
+  cursor: not-allowed;
+}
+
+@media (max-width: 700px) {
+
+  /* resta il pallino arancio con Salva e Scarta: la scritta non ci sta */
+  .unsaved-pill {
+    font-size: 0;
+    padding: 3px;
+    gap: 4px;
+  }
+
+  .unsaved-pill::before {
+    margin: 0 4px 0 6px;
+  }
+}
+
+/* finestre di conferma: il testo può avere più righe (es. riepilogo di "Applica dispositivi") */
+
+.dialog > p {
+  white-space: pre-line;
 }

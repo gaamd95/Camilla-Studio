@@ -7,7 +7,6 @@ import { startSession } from "./state/session.ts";
 import { installGestureGuards, installTouchContextMenu } from "./lib/touchContext.ts";
 import "./styles.css";
 import "./tablet.css";
-import "./console.css";
 
 installTouchContextMenu();
 installGestureGuards();

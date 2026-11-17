@@ -13,10 +13,12 @@
   touch-action: none;
   user-select: none;
   border: 1px solid var(--panel-edge);
-  border-radius: var(--radius);
   background-color: var(--well);
-  background-image: radial-gradient(var(--line) 1px, transparent 1px);
   background-size: 20px 20px;
+
+/* fondo pieno, senza trama */
+  border-radius: var(--radius);
+  background-image: none;
 }
 .gr-stage:active { cursor: grabbing; }
 .gr-canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
@@ -443,3 +445,63 @@
 .gr-fieldset:disabled input, .gr-fieldset:disabled select { opacity: 0.6; }
 .eq-readonly-fs { border: 0; padding: 0; margin: 0; min-width: 0; }
 .eq-readonly-fs:disabled input, .eq-readonly-fs:disabled select { opacity: 0.6; }
+/* Adatta | Riempi: due pulsanti uniti, come un selettore */
+.gr-zoom {
+  display: inline-flex;
+}
+/* ---------- Pipeline ---------- */
+.gr-zoom .ghost-button:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.gr-zoom .ghost-button + .ghost-button {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.gr-port b,
+.gr-port-in b,
+.gr-port-out b {
+  top: -15px;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+}
+/* rettangolo di selezione (Shift + trascina) */
+.gr-marquee {
+  position: absolute;
+  z-index: 5;
+  border: 1px dashed var(--brand-hi);
+  background: rgba(119, 0, 255, 0.12);
+  pointer-events: none;
+}
+@media (max-width: 700px) {
+  /* titolo e descrizione si modificano dalla vista Config: la barra scende a una riga */
+  .gr-toolbar .gr-meta {
+    display: none;
+  }
+  .gr-panel {
+    position: fixed;
+    z-index: 100;
+    border: 0;
+    padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    background: var(--bg);
+  }
+
+  /* intestazione con nome e ✕ sempre visibile mentre scorri */
+  .gr-panel > header {
+    position: sticky;
+    top: calc(-1 * max(14px, env(safe-area-inset-top)));
+    z-index: 1;
+    margin: calc(-1 * max(14px, env(safe-area-inset-top))) -16px 6px;
+    padding: max(14px, env(safe-area-inset-top)) 16px 12px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .gr-panel > header strong {
+    font-size: 18px;
+  }
+
+  .gr-panel > header .ghost-button {
+    font-size: 18px;
+  } }
