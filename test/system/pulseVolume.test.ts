@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
@@ -98,8 +98,10 @@ describe("lettore Linux (volumeReaderPulse.ts) con un finto pactl", () => {
       throw new Error("nessuna lettura in tempo");
     };
     const edit = (patch: object) => {
+      // come nel finto pactl: file temporaneo + rename, mai un file scritto a metà
       const s = JSON.parse(readFileSync(stateFile, "utf8"));
-      writeFileSync(stateFile, JSON.stringify({ ...s, ...patch, v: s.v + 1 }));
+      writeFileSync(`${stateFile}.test.tmp`, JSON.stringify({ ...s, ...patch, v: s.v + 1 }));
+      renameSync(`${stateFile}.test.tmp`, stateFile);
     };
     return { child, next, edit, stateFile };
   }

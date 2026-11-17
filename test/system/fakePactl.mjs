@@ -1,11 +1,27 @@
 // Finto `pactl` per i test del lettore Linux (volumeReaderPulse.ts).
 // Lo stato sta in un file JSON (FAKE_PACTL_STATE): { sink, raw, muted, v }.
 // Ogni modifica incrementa v; `subscribe` stampa un evento quando v cambia.
-import { readFileSync, writeFileSync } from "node:fs";
+// Scritture atomiche (file temporaneo + rename) e letture con ritentativi: più processi del finto
+// pactl e il test usano lo stesso file, e una lettura a metà scrittura farebbe cadere `subscribe`.
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 
 const file = process.env.FAKE_PACTL_STATE;
-const load = () => JSON.parse(readFileSync(file, "utf8"));
-const save = (s) => writeFileSync(file, JSON.stringify({ ...s, v: s.v + 1 }));
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const load = () => {
+  for (let i = 0; ; i++) {
+    try {
+      return JSON.parse(readFileSync(file, "utf8"));
+    } catch (err) {
+      if (i >= 50) throw err;
+      pause(5);
+    }
+  }
+};
+const save = (s) => {
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify({ ...s, v: s.v + 1 }));
+  renameSync(tmp, file);
+};
 const [cmd, ...args] = process.argv.slice(2);
 
 const pct = (raw) => Math.round((raw / 65536) * 100);
