@@ -50,7 +50,7 @@ button { touch-action: manipulation; }
   .app[data-nav="rail"] .sidebar { padding: 14px 6px; align-items: center; }
   .app[data-nav="rail"] .brand { padding: 0; }
   .app[data-nav="rail"] .brand-name,
-  .app[data-nav="rail"] .nav-label,
+  .app[data-nav="rail"] .nav-label { display: none; }
   .app[data-nav="rail"] .nav-item { justify-content: center; padding: 12px; }
   .app[data-nav="full"] { grid-template-columns: 216px minmax(0, 1fr); }
   /* a 768 px il menu largo non deve schiacciare il contenuto */
