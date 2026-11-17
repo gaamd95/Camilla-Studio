@@ -11,6 +11,11 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-11-18
+
+Windows is the supported platform. Linux, Raspberry Pi and macOS support is a **preview**: it is
+covered by automated tests but has not been tried on real hardware yet.
+
 ### Added
 - Camilla Studio logo, app icons and favicons; bundled Inter and Bebas Neue fonts (OFL)
 - Phone layout for Listen: horizontal meters for any channel count, Main fader docked at the bottom,
@@ -64,5 +69,6 @@ First published version. In daily use on Windows with CamillaDSP 4.x.
 - Italian and English
 - Windows installer (`install.ps1`) that downloads and configures CamillaDSP, tray icon, autostart
 
-[Unreleased]: https://github.com/gaamd95/Camilla-Studio/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/gaamd95/Camilla-Studio/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/gaamd95/Camilla-Studio/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/gaamd95/Camilla-Studio/releases/tag/v0.7.0

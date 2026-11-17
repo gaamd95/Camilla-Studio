@@ -3,7 +3,7 @@
 Goal: make Camilla Studio a **universal** CamillaDSP interface (Windows, Linux, macOS, Raspberry Pi)
 with a **visual identity of its own**, and release it publicly on GitHub for anyone who needs it.
 
-Current state: v0.7, in daily use on Windows. Typecheck and full test suite green on Windows and Linux.
+Current state: v0.8, in daily use on Windows. Typecheck and full test suite green on Windows and Linux.
 
 ---
 

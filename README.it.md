@@ -12,7 +12,7 @@ Funziona anche da tablet/iPad.
 > **Sicurezza:** Camilla Studio è pensato per la rete locale di casa. Non esporlo mai su Internet
 > (niente port forwarding sul router).
 
-> Stato: **v0.7**, uso quotidiano: ascolto (meter e fader), canali, EQ, matrice, pipeline a blocchi,
+> Stato: **v0.8**, uso quotidiano: ascolto (meter e fader), canali, EQ, matrice, pipeline a blocchi,
 > dispositivi, gestione config e sezione Sistema (CamillaDSP gestito, volume di Windows bidirezionale).
 
 ## Requisiti
