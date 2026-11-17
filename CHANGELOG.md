@@ -11,6 +11,25 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+- Camilla Studio logo, app icons and favicons; bundled Inter and Bebas Neue fonts (OFL)
+- Phone layout for Listen: horizontal meters for any channel count, Main fader docked at the bottom,
+  Aux faders in a full-screen sheet
+- QR code for each network address in System > Remote access, with connection tips
+- Pipeline: Fit / Fill / 1:1 zoom, trackpad pan and pinch zoom, Shift multi-selection with group move
+- Mixer: a second mixer can be added; "?" help popovers across the views
+
+### Changed
+- New "console" look: dark violet surfaces, UV details, orange accent, clearer Save and Discard
+- Edit lock: views stay readable when locked; a short notice explains why an edit was refused
+- EQ graph shows the shape of the EQ only (flat gains from Gain filters and mixers are left out)
+- Pipeline auto layout aligns blocks with their incoming cables and avoids crossings
+- Applying a different channel count in Devices resizes the mixers to match, listed in the confirmation
+- Mouse wheel adjusts values; trackpad scrolling only scrolls
+
+### Fixed
+- Collapsed sidebar on tablets: menu labels no longer overflow
+
 ## [0.7.0] - 2026-11-16
 
 First published version. In daily use on Windows with CamillaDSP 4.x.
