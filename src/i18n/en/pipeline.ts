@@ -128,5 +128,11 @@ const en: Record<string, string> = {
   "Aggiungi blocco": "Add block",
   "Cerca un blocco…": "Search for a block…",
   "Nessun blocco trovato": "No block found",
+  "Adatta": "Fit",
+  "Riempi": "Fill",
+  "Zoom": "Zoom",
+  "Tutto il grafo dentro la finestra": "The whole graph inside the window",
+  "Riempie la finestra in un senso; nell'altro si scorre": "Fills the window one way; scroll the other",
+  "Dimensione reale: blocchi leggibili, si esplora scorrendo": "Actual size: readable blocks, scroll to explore",
 };
 export default en;

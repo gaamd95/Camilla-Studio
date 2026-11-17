@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { t } from "../i18n/index.ts";
 import { formatDb } from "../lib/meterMath.ts";
 
@@ -12,7 +13,7 @@ export interface FaderStripProps {
   mute: boolean;
   /** Se false la striscia mostra soltanto: nessun comando viene inviato. */
   enabled: boolean;
-  note?: string;
+  note?: ReactNode;
   onVolume: (db: number) => void;
   onMute: (mute: boolean) => void;
 }

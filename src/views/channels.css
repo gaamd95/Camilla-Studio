@@ -23,14 +23,14 @@
   padding: 10px 8px;
   background: linear-gradient(180deg, #1d2229, #171b21);
   border: 1px solid var(--panel-edge);
-  border-radius: 8px;
+  border-radius: 3px;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 2px 6px rgba(0, 0, 0, 0.5);
 }
 .ch-strip[data-main="true"] { border-right: 3px solid var(--accent-soft); margin-right: 6px; }
 .ch-head { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
 .ch-head h2 { margin: 0; font-size: 14px; letter-spacing: 0.04em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ch-source { font-family: var(--mono); font-size: 11px; color: var(--text-dim); background: var(--well); border-radius: 4px; padding: 1px 6px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ch-chip { align-self: center; font-size: 10.5px; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 1px 8px; }
+.ch-source { font-family: var(--mono); font-size: 11px; color: var(--text-dim); background: var(--well); border-radius: 2px; padding: 1px 6px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-chip { align-self: center; font-size: 10.5px; color: var(--accent); background: var(--accent-soft); border-radius: 2px; padding: 1px 8px; }
 
 .ch-blocks { flex: 1; display: flex; flex-direction: column; gap: 6px; min-height: 90px; }
 .ch-empty { color: var(--text-faint); font-size: 11.5px; text-align: center; margin-top: 8px; }
@@ -42,7 +42,7 @@
   gap: 2px;
   padding: 7px 6px;
   border: 1px solid var(--panel-edge);
-  border-radius: 6px;
+  border-radius: 2px;
   background: var(--panel);
   color: var(--text);
   cursor: pointer;
@@ -69,7 +69,7 @@
 .ch-fader { display: flex; gap: 4px; height: calc(var(--meter-height, 24vh) + 0px); margin-top: 16px; height: clamp(120px, 24vh, 220px); }
 .ch-fader-marks { position: relative; width: 18px; font-family: var(--mono); font-size: 9px; color: var(--text-faint); }
 .ch-fader-marks span { position: absolute; right: 0; transform: translateY(50%); }
-.ch-fader-rail { position: relative; width: 22px; border-radius: 4px; background: var(--well); border: 1px solid #000; touch-action: none; cursor: ns-resize; }
+.ch-fader-rail { position: relative; width: 22px; border-radius: 2px; background: var(--well); border: 1px solid #000; touch-action: none; cursor: ns-resize; }
 .ch-fader-rail::before { content: ""; position: absolute; left: 50%; top: 4px; bottom: 4px; width: 2px; transform: translateX(-50%); background: #000; }
 .ch-fader-level { position: absolute; left: 50%; bottom: 0; width: 2px; transform: translateX(-50%); background: var(--accent); opacity: 0.55; }
 .ch-fader-cap { position: absolute; left: -3px; right: -3px; height: 14px; transform: translateY(50%); border-radius: 3px; background: linear-gradient(180deg, #4a525e, #2c323b); border: 1px solid #000; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2); }
@@ -79,7 +79,7 @@
 
 .ch-gain-row { display: flex; align-items: center; gap: 8px; }
 .ch-db { font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
-.ch-mute { width: 26px; height: 24px; border-radius: 5px; border: 1px solid var(--panel-edge); background: var(--panel); color: var(--text-dim); cursor: pointer; font-weight: 700; }
+.ch-mute { width: 26px; height: 24px; border-radius: 2px; border: 1px solid var(--panel-edge); background: var(--panel); color: var(--text-dim); cursor: pointer; font-weight: 700; }
 .ch-mute[aria-pressed="true"] { background: var(--red); border-color: var(--red); color: #000; }
 .ch-add-gain { font-size: 11px; padding: 4px 6px; }
 
@@ -93,7 +93,7 @@
 .ch-filters li[data-bypassed="true"] { opacity: 0.5; }
 .ch-filters span { color: var(--text-dim); }
 .ch-filters em { color: var(--yellow); font-style: normal; font-size: 11px; }
-.ch-open { align-self: flex-start; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent); cursor: pointer; }
+.ch-open { align-self: flex-start; padding: 7px 14px; border-radius: 3px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent); cursor: pointer; }
 .ch-open:hover { background: var(--accent); color: #000; }
 .ch-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; font-size: 12.5px; }
 .ch-facts dt { color: var(--text-dim); }

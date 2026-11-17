@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { remoteApi } from "../api/system.ts";
 import type { RemoteAccessStatus, RemoteMode } from "../api/system.ts";
 import { t } from "../i18n/index.ts";
+import { QrCode } from "../components/QrCode.tsx";
 
 const MODES: Array<{ id: RemoteMode; label: string; hint: string }> = [
   { id: "local", label: "Solo questo PC", hint: "Ascolta solo su 127.0.0.1: nessun altro dispositivo può collegarsi." },
@@ -155,18 +156,42 @@ export function RemotePanel() {
             </p>
           )}
           {remote.lan_urls.length > 0 ? (
-            <ul className="remote-list">
-              {remote.lan_urls.map((u) => (
-                <li key={u}>
-                  <code>{u}</code>
-                </li>
-              ))}
-            </ul>
+            remote.mode !== "local" ? (
+              <>
+                <ul className="remote-qr-list">
+                  {remote.lan_urls.map((u) => (
+                    <li key={u} className="remote-qr">
+                      <QrCode value={u} size={148} label={t("QR code per aprire {url}", { url: u })} />
+                      <div className="remote-qr-text">
+                        <code>{u}</code>
+                        <span className="panel-note">{t("Inquadralo con la fotocamera di iPhone, iPad o Android e tocca il link che compare.")}</span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                <ul className="remote-tips">
+                  <li>{t("Il telefono o il tablet deve essere collegato alla stessa rete Wi-Fi di questo PC (non alla rete dati e non a una rete ospiti).")}</li>
+                  <li>{t("Questo PC deve restare acceso, con Studio in funzione.")}</li>
+                  {remote.lan_urls.length > 1 && <li>{t("Ci sono più indirizzi perché il PC è collegato a più reti: usa quello della rete a cui è collegato il telefono.")}</li>}
+                  {remote.pin_set && <li>{t("All'apertura verrà chiesto il PIN.")}</li>}
+                  <li>{t("Su iPhone e iPad puoi tenerlo come un'app: in Safari tocca Condividi → «Aggiungi alla schermata Home».")}</li>
+                  <li>{t("Su Mac, se il firewall è attivo e il telefono non si collega: Impostazioni di Sistema → Rete → Firewall → Opzioni, e consenti le connessioni in entrata a «node».")}</li>
+                </ul>
+              </>
+            ) : (
+              <ul className="remote-list">
+                {remote.lan_urls.map((u) => (
+                  <li key={u}>
+                    <code>{u}</code>
+                  </li>
+                ))}
+              </ul>
+            )
           ) : (
             <p className="panel-note">{t("Nessuna rete locale trovata su questo PC.")}</p>
           )}
           <p className="panel-note">
-            {t("Se il telefono non si collega, consenti Node.js nel Firewall di Windows (reti private): apri «Consenti app tramite Windows Defender Firewall» → «Modifica impostazioni» → «Consenti un'altra app…», scegli")}{" "}
+            {t("Su Windows, se il telefono non si collega, consenti Node.js nel Firewall di Windows (reti private): apri «Consenti app tramite Windows Defender Firewall» → «Modifica impostazioni» → «Consenti un'altra app…», scegli")}{" "}
             <code>node.exe</code> {t("(la cartella di Node.js, per esempio")} <code>C:\Program Files\nodejs</code>{t("), poi spunta «Privata» e conferma. Studio non modifica il firewall da solo.")}
           </p>
         </>

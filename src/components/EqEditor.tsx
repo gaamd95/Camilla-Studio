@@ -17,6 +17,8 @@ import { useChannelLabels } from "../state/labels.ts";
 import { useStudio } from "../state/store.ts";
 import type { CamillaConfig, DelayParameters, GainParameters } from "../types/camilla.ts";
 import { t } from "../i18n/index.ts";
+import { Help } from "./Help.tsx";
+import { useOverflowFade } from "../lib/overflowFade.ts";
 
 const PROBE = [1000];
 
@@ -281,6 +283,7 @@ export interface EqEditorProps {
 }
 
 export function EqEditor({ channel, onChannelChange, initialSelected = null, showChannels = true, onEscape, renderAside, readOnly = false, onRefuse }: EqEditorProps) {
+  const chipsRef = useOverflowFade<HTMLDivElement>();
   const connection = useStudio((s) => s.connection);
   const config = useStudio((s) => s.config);
   const fir = useEq((s) => s.fir);
@@ -395,7 +398,7 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
     <>
       <section className="panel eq-panel">
         <header className="eq-toolbar">
-          {showChannels && <div className="chips" role="tablist" aria-label={t("Canale di uscita")}>
+          {showChannels && <div className="chips" role="tablist" aria-label={t("Canale di uscita")} ref={chipsRef}>
             <button
               type="button"
               role="tab"
@@ -493,7 +496,7 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
 
         <div className="eq-legend">
           <span className="legend-item" data-line="total">
-            {t("EQ, guadagni e mixer")}
+            {t("Risposta dell'EQ")}
           </span>
           {hasFir && showFir && (
             <span className="legend-item" data-line="fir">
@@ -505,6 +508,10 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
               {t("Fase")}{showDelay ? "" : ` ${t("(senza ritardi)")}`}
             </span>
           )}
+          <Help label={t("Come si usa il grafico")}>
+            {t("Trascina un nodo per frequenza e guadagno · rotella del mouse (o Alt+trascina) per Q / pendenza · Shift per la regolazione fine · doppio clic su un punto vuoto per aggiungere una campana · tasto destro sul nodo per il menu.")}
+            {t("La curva mostra la forma dell'EQ: i guadagni piatti (filtri Gain e mixer) non sono inclusi.")}
+          </Help>
           <span className="legend-note">
             {config.devices.samplerate / 1000} kHz
             {chain.sourceChannel !== null && ` · ${t("da In {n}", { n: chain.sourceChannel + 1 })}`}
@@ -515,11 +522,7 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
           <fieldset className="eq-readonly-fs" disabled={readOnly}>
             <NodePanel view={selectedView} config={config} params={selectedParams} />
           </fieldset>
-        ) : (
-          <p className="panel-note eq-hint">
-            {t("Trascina un nodo per frequenza e guadagno · rotella (o Alt+trascina) per Q / pendenza · Shift per la regolazione fine · doppio clic su un punto vuoto per aggiungere una campana · tasto destro sul nodo per il menu.")}
-          </p>
-        )}
+        ) : null}
         {menu && (
           <NodeMenu menu={menu} view={views.find((v) => v.node.name === menu.name)} config={config} onClose={closeMenu} />
         )}

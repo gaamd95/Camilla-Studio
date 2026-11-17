@@ -488,18 +488,26 @@ export interface CombineOptions {
   delay?: boolean;
   /** Elementi da lasciare fuori, per id. */
   exclude?: ReadonlySet<string>;
+  /**
+   * Includi i guadagni piatti: filtri Gain e guadagni dei mixer (predefinito: sì).
+   * La vista EQ li esclude: alzano o abbassano tutto allo stesso modo, non danno forma alla curva.
+   */
+  gains?: boolean;
 }
 
 /** Prodotto dei contributi attivi di una catena: la risposta totale del canale. */
 export function combineChain(chain: ChannelChain, n: number, options: CombineOptions = {}): ComplexResponse {
   const includeFir = options.fir ?? true;
   const includeDelay = options.delay ?? false;
+  const includeGains = options.gains ?? true;
   const total = unityResponse(n);
   const { re, im } = total;
   for (const item of chain.items) {
     if (item.bypassed || !item.response) continue;
     if (item.kind === "fir" && !includeFir) continue;
     if (item.kind === "delay" && !includeDelay) continue;
+    // guadagni piatti esclusi, ma non il silenzio: un Gain in mute o un mixer senza sorgenti azzerano il canale
+    if ((item.kind === "gain" || item.kind === "mixer") && !includeGains && Math.hypot(item.response.re[0] ?? 1, item.response.im[0] ?? 0) > 1e-9) continue;
     if (options.exclude?.has(item.id)) continue;
     const r = item.response;
     for (let i = 0; i < n; i++) {

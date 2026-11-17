@@ -78,11 +78,16 @@ import { activeConfigName, effectiveMeta, setMetaDraft, useConfigFiles } from ".
 import { useChannelLabels } from "../state/labels.ts";
 import { useStudio } from "../state/store.ts";
 import { openEq } from "../state/ui.ts";
+import { Help } from "../components/Help.tsx";
 import type { CamillaConfig, DelayParameters, Filter, GainParameters } from "../types/camilla.ts";
 import { PipelineView } from "./PipelineView.tsx";
 import "./graph.css";
 import { dec, t } from "../i18n/index.ts";
+import { createWheelClassifier, wheelDeltaY } from "../lib/wheel.ts";
+import { notifyLocked } from "../components/EditLockToggle.tsx";
 
+/** Zoom minimo al quale il testo dei blocchi si legge ancora. */
+const READABLE_K = 0.75;
 const MARGIN = 40;
 const MIN_K = 0.25;
 const MAX_K = 2;
@@ -107,7 +112,8 @@ interface MixHit {
 
 type Gesture =
   | { kind: "pan"; sx: number; sy: number; ox: number; oy: number; moved: boolean; clickNode: string | null; clickCable: string | null; clickMix: Selection | null }
-  | { kind: "node"; id: string; sx: number; sy: number; orig: Point; moved: boolean; alt: boolean; cell: MixHit | null }
+  | { kind: "node"; id: string; sx: number; sy: number; orig: Point; moved: boolean; alt: boolean; cell: MixHit | null; group?: Record<string, Point> }
+  | { kind: "marquee"; start: Point; moved: boolean }
   | { kind: "wire"; from: PortRef; side: "in" | "out"; sx: number; sy: number; moved: boolean }
   | { kind: "reconnect"; cableId: string; end: "from" | "to" };
 
@@ -289,7 +295,7 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
             ✕
           </button>
         </header>
-        <p className="gr-note">{t("Trascina dalla porta a un'altra porta per collegare. Ogni cavo porta un solo canale.")}</p>
+        <Help>{t("Trascina dalla porta a un'altra porta per collegare. Ogni cavo porta un solo canale.")}</Help>
       </aside>
     );
   }
@@ -333,9 +339,9 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
             />
           </div>
         )}
-        <p className="gr-note">
+        <Help>
           {t("Il routing interno è la tabella nel nodo (colonne = ingressi, righe = uscite): clic su una casella vuota per collegare a 0 dB, clic sul valore per modificarlo (o la rotella), tasto destro per fase, mute e scollega.")}
-        </p>
+        </Help>
         <div className="gr-actions">
           {confirm ? (
             <span className="gr-confirm">
@@ -579,6 +585,16 @@ export function PipelineGraphView() {
   const [positions, setPositions] = useState<Layout>({});
   const [mixerOver, setMixerOver] = useState<Record<string, { in: number; out: number }>>({});
   const [selection, setSelection] = useState<Selection | null>(null);
+  // selezione multipla (Shift + clic, Shift + trascina sul vuoto): i blocchi si spostano insieme
+  const [multi, setMulti] = useState<ReadonlySet<string>>(new Set());
+  const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  useEffect(() => {
+    // i blocchi cancellati escono dalla selezione multipla
+    setMulti((cur) => {
+      const alive = [...cur].filter((id) => graph?.nodes.some((n) => n.id === id));
+      return alive.length === cur.size ? cur : new Set(alive);
+    });
+  }, [graph]);
   const [wire, setWire] = useState<Wire | null>(null);
   const [dropCable, setDropCable] = useState<string | null>(null);
   const [palette, setPalette] = useState<{ sx: number; sy: number; at: Point } | null>(null);
@@ -587,7 +603,6 @@ export function PipelineGraphView() {
   const locked = useEditLock((l) => l.locked);
   const [snap, setSnap] = useState(loadSnap);
   const [guides, setGuides] = useState<{ x: number[]; y: number[] } | null>(null);
-  const [pulse, setPulse] = useState(0);
   const [edit, setEdit] = useState<{ key: string; initial: string } | null>(null);
   const [preview, setPreview] = useState<{ key: string; value: number } | null>(null);
   const [eqOverlay, setEqOverlay] = useState<{ channel: number; filter: string | null } | null>(null);
@@ -722,8 +737,7 @@ export function PipelineGraphView() {
   /** Rifiuta un'azione strutturale quando la Pipeline è bloccata. */
   const refuseIfLocked = (): boolean => {
     if (!lockedRef.current) return false;
-    setToast(t("Modifiche bloccate"));
-    setPulse((n) => n + 1);
+    notifyLocked();
     return true;
   };
   useEffect(
@@ -778,8 +792,10 @@ export function PipelineGraphView() {
     setGraph(nextGraph);
     const applies = result.ok || always;
     if (applies && target !== current) {
-      // le definizioni non portano con sé conteggi dei mixer ancora incompleti
-      const final = result.ok ? target : { ...target, mixers: current.mixers };
+      // con il grafo incompleto non si inviano i conteggi cambiati dei mixer esistenti (la pipeline
+      // non tornerebbe), ma i mixer appena creati sì: non sono ancora collegati e non rompono nulla
+      const added = Object.fromEntries(Object.entries(target.mixers ?? {}).filter(([name]) => !current.mixers?.[name]));
+      const final = result.ok ? target : { ...target, mixers: { ...current.mixers, ...added } };
       lastSig.current = configStructureSig(final);
       setMixerOver(result.ok ? {} : mixerOver);
       applyStructural(final);
@@ -803,14 +819,31 @@ export function PipelineGraphView() {
 
   const bounds = () => (graph && config ? graphBounds(graph, config, { ...auto, ...positions }) : { x: 0, y: 0, w: 400, h: 300 });
 
-  const fit = () => {
+  /**
+   * Zoom sul grafo:
+   * - "fit" (Adatta): tutto il grafo dentro la finestra;
+   * - "fill" (Riempi): il grafo riempie la finestra in un senso (l'altezza se è largo, la
+   *   larghezza se è alto) e nell'altro si scorre; i blocchi restano grandi e leggibili;
+   * - "actual" (1:1): dimensione reale, blocchi leggibili; si esplora scorrendo;
+   * - "auto": Adatta se così il testo si legge ancora, altrimenti Riempi.
+   */
+  const fit = (mode: "fit" | "fill" | "actual" | "auto" = "auto") => {
     const el = stage.current;
     if (!el || !graph) return;
     const b = bounds();
     const w = el.clientWidth;
     const h = el.clientHeight;
-    const k = Math.min(1.2, Math.max(MIN_K, Math.min(w / (b.w + MARGIN * 2), h / (b.h + MARGIN * 2))));
-    setView({ k, x: (w - b.w * k) / 2 - b.x * k, y: (h - b.h * k) / 2 - b.y * k });
+    const kw = w / (b.w + MARGIN * 2);
+    const kh = h / (b.h + MARGIN * 2);
+    const kFit = Math.min(kw, kh);
+    const kFill = Math.max(kw, kh);
+    const chosen =
+      mode === "actual" ? 1 : mode === "fit" ? kFit : mode === "fill" ? kFill : kFit >= READABLE_K ? kFit : Math.min(kFill, Math.max(kFit, READABLE_K));
+    const k = Math.min(1.2, Math.max(MIN_K, chosen));
+    // quando il grafo sborda, parte dall'inizio (ingressi a sinistra, primo canale in alto)
+    const x = b.w * k + MARGIN * 2 > w ? MARGIN - b.x * k : (w - b.w * k) / 2 - b.x * k;
+    const y = b.h * k + MARGIN * 2 > h ? MARGIN - b.y * k : (h - b.h * k) / 2 - b.y * k;
+    setView({ k, x, y });
   };
 
   useLayoutEffect(() => {
@@ -832,18 +865,29 @@ export function PipelineGraphView() {
     fitted.current = false;
   };
 
-  // zoom con la rotella, attorno al puntatore (listener non passivo)
+  // Rotella e trackpad (listener non passivo):
+  // - trackpad a due dita: sposta il grafo, non cambia mai un valore;
+  // - pizzico o Ctrl/⌘ + rotella: zoom attorno al puntatore;
+  // - rotella del mouse: sopra un valore lo regola, sul vuoto fa zoom.
+  const wheelKind = useRef(createWheelClassifier());
   useEffect(() => {
     const el = stage.current;
     if (!el || list) return;
     const onWheel = (e: WheelEvent) => {
       if ((e.target as Element).closest("[data-ui]")) return;
       e.preventDefault();
-      // la rotella su un valore (nodo con valore principale, casella del Mixer) lo regola
-      const nodeEl = (e.target as Element).closest<HTMLElement>("[data-node]");
+      const kind = wheelKind.current(e);
+      if (kind === "trackpad") {
+        // forma funzionale: due eventi prima del render non perdono uno spostamento
+        const { deltaX, deltaY } = e;
+        setView((cur) => ({ ...cur, x: cur.x - deltaX, y: cur.y - deltaY }));
+        return;
+      }
+      // la rotella del mouse su un valore (nodo con valore principale, casella del Mixer) lo regola
+      const nodeEl = kind === "mouse" ? (e.target as Element).closest<HTMLElement>("[data-node]") : null;
       if (nodeEl && graph && config) {
         const node = graph.nodes.find((n) => n.id === nodeEl.dataset.node);
-        const dir: 1 | -1 = e.deltaY < 0 ? 1 : -1;
+        const dir: 1 | -1 = wheelDeltaY(e) < 0 ? 1 : -1;
         const cellEl = (e.target as Element).closest<HTMLElement>("[data-mxcell]");
         if (lockedRef.current) {
           const hasValue = node && ((node.kind === "mixer" && cellEl) || (primaryOfNode(config, node) && !primaryOfNode(config, node)!.def.readonly));
@@ -879,7 +923,9 @@ export function PipelineGraphView() {
       }
       const rect = el.getBoundingClientRect();
       const v = viewRef.current;
-      const k = Math.min(MAX_K, Math.max(MIN_K, v.k * Math.exp(-e.deltaY * 0.0015)));
+      // il pizzico manda scatti piccoli: serve un fattore più ampio della rotella
+      const factor = e.ctrlKey && Math.abs(e.deltaY) < 40 ? 0.01 : 0.0015;
+      const k = Math.min(MAX_K, Math.max(MIN_K, v.k * Math.exp(-e.deltaY * factor)));
       const px = e.clientX - rect.left;
       const py = e.clientY - rect.top;
       setView({ k, x: px - ((px - v.x) / v.k) * k, y: py - ((py - v.y) / v.k) * k });
@@ -906,6 +952,7 @@ export function PipelineGraphView() {
       if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
       if (eqOpenRef.current) return; // la finestra EQ gestisce i suoi tasti
       if (e.key === "Escape") {
+        setMulti(new Set());
         setSelection(null);
         setPanel(null);
         setPalette(null);
@@ -1094,7 +1141,19 @@ export function PipelineGraphView() {
     }
     const nodeEl = t.closest<HTMLElement>("[data-node]");
     const node = nodeEl ? nodeById.get(nodeEl.dataset.node!) : undefined;
+    if (node && e.shiftKey && !touchLike) {
+      // Shift + clic: aggiunge o toglie il blocco dalla selezione multipla
+      const next = new Set(multi);
+      if (next.size === 0 && selection?.type === "node" && selection.id !== node.id) next.add(selection.id);
+      if (next.has(node.id)) next.delete(node.id);
+      else next.add(node.id);
+      setMulti(next);
+      setSelection(null);
+      setPanel(null);
+      return;
+    }
     if (node) {
+      if (!multi.has(node.id) && multi.size > 0) setMulti(new Set());
       const cellEl = t.closest<HTMLElement>("[data-mxcell]");
       const [cd, cc] = cellEl ? cellEl.dataset.mxcell!.split("|").map(Number) : [];
       gesture.current = {
@@ -1106,8 +1165,15 @@ export function PipelineGraphView() {
         moved: false,
         alt: e.altKey,
         cell: cellEl ? { dest: cd, channel: cc } : null,
+        group: multi.has(node.id) && multi.size > 1 ? Object.fromEntries([...multi].map((id) => [id, pos(id)])) : undefined,
       };
       startPress(e, t);
+      return;
+    }
+    if (e.shiftKey && !touchLike) {
+      // Shift + trascina sul vuoto: rettangolo di selezione
+      gesture.current = { kind: "marquee", start: p, moved: false };
+      setMarquee({ x: p.x, y: p.y, w: 0, h: 0 });
       return;
     }
     const cableEl = t.closest<SVGElement>("[data-cable]");
@@ -1177,6 +1243,18 @@ export function PipelineGraphView() {
         commit(liftBlock(graph, g.id), config);
       }
       g.moved = true;
+      if (g.group) {
+        // più blocchi selezionati: si spostano tutti dello stesso tratto
+        // la griglia si applica allo spostamento, non a ogni blocco: le distanze tra i blocchi restano
+        const step = snap && !e.altKey ? GRID : 1;
+        const dx = Math.round((e.clientX - g.sx) / view.k / step) * step;
+        const dy = Math.round((e.clientY - g.sy) / view.k / step) * step;
+        const next = { ...positionsRef.current };
+        for (const [id, o] of Object.entries(g.group)) next[id] = { x: o.x + dx, y: o.y + dy };
+        positionsRef.current = next;
+        setPositions(next);
+        return;
+      }
       let at = { x: g.orig.x + (e.clientX - g.sx) / view.k, y: g.orig.y + (e.clientY - g.sy) / view.k };
       if (snap && !e.altKey && node) {
         const size = nodeSize(node, config);
@@ -1205,6 +1283,10 @@ export function PipelineGraphView() {
       } else if (dropCable) {
         setDropCable(null);
       }
+    } else if (g.kind === "marquee") {
+      const q = toCanvas(e.clientX, e.clientY);
+      g.moved = true;
+      setMarquee({ x: Math.min(g.start.x, q.x), y: Math.min(g.start.y, q.y), w: Math.abs(q.x - g.start.x), h: Math.abs(q.y - g.start.y) });
     } else {
       const dx = e.clientX - g.sx;
       const dy = e.clientY - g.sy;
@@ -1319,6 +1401,19 @@ export function PipelineGraphView() {
       } else {
         setToast(r.reason);
       }
+    } else if (g.kind === "marquee") {
+      const r = marquee;
+      setMarquee(null);
+      if (r && g.moved) {
+        const inside = graph.nodes.filter((n) => {
+          const at = pos(n.id);
+          const sz = nodeSize(n, config);
+          return at.x < r.x + r.w && at.x + sz.w > r.x && at.y < r.y + r.h && at.y + sz.h > r.y;
+        });
+        setMulti(new Set([...multi, ...inside.map((n) => n.id)]));
+        setSelection(null);
+        setPanel(null);
+      }
     } else if (g.kind === "node") {
       setGuides(null);
       if (!g.moved) {
@@ -1337,11 +1432,12 @@ export function PipelineGraphView() {
       if (g.clickMix) setSelection(g.clickMix);
       else if (g.clickCable) setSelection({ type: "cable", id: g.clickCable });
       else {
+        setMulti(new Set());
         setSelection(null);
         setPanel(null);
         setPending(null);
         // doppio tap sullo sfondo: adatta alla finestra
-        if (e.pointerType !== "mouse" && e.type === "pointerup" && taps.current.tap({ t: e.timeStamp, x: e.clientX, y: e.clientY })) fit();
+        if (e.pointerType !== "mouse" && e.type === "pointerup" && taps.current.tap({ t: e.timeStamp, x: e.clientX, y: e.clientY })) fit("auto");
       }
     }
   };
@@ -1414,9 +1510,17 @@ export function PipelineGraphView() {
         <button type="button" className="ghost-button cfg-primary" disabled={locked} onClick={openPaletteFromButton}>
           {t("+ Blocco")}
         </button>
-        <button type="button" className="ghost-button" onClick={fit}>
-          {t("Adatta alla finestra")}
-        </button>
+        <span className="gr-zoom" role="group" aria-label={t("Zoom")}>
+          <button type="button" className="ghost-button" onClick={() => fit("fit")} title={t("Tutto il grafo dentro la finestra")}>
+            {t("Adatta")}
+          </button>
+          <button type="button" className="ghost-button" onClick={() => fit("fill")} title={t("Riempie la finestra in un senso; nell'altro si scorre")}>
+            {t("Riempi")}
+          </button>
+          <button type="button" className="ghost-button" onClick={() => fit("actual")} title={t("Dimensione reale: blocchi leggibili, si esplora scorrendo")}>
+            1:1
+          </button>
+        </span>
         <button type="button" className="ghost-button" disabled={locked} onClick={rearrange}>
           {t("Disposizione automatica")}
         </button>
@@ -1438,7 +1542,12 @@ export function PipelineGraphView() {
           <input className="eq-input" value={meta.description ?? ""} onChange={(e) => setMetaDraft({ description: e.target.value })} />
         </label>
         <span className="gr-spacer" />
-        <span className="gr-hint">{locked ? t("Pipeline bloccata: solo lettura") : t("Clic: modifica · Tasto destro: impostazioni · Tieni premuto: sposta")}</span>
+        {locked && <span className="gr-hint">{t("Pipeline bloccata: solo lettura")}</span>}
+        <Help label={t("Come si usa la pipeline")} align="end">
+          {t("Clic: modifica · Tasto destro: impostazioni · Tieni premuto: sposta · Due dita sul trackpad: scorri · Pizzico o ⌘ + rotella: zoom · Rotella del mouse su un valore: lo regola")}
+          {t("Shift + clic: aggiungi o togli un blocco dalla selezione · Shift + trascina sul vuoto: seleziona con un rettangolo · Trascina un blocco selezionato: si spostano tutti · Esc: svuota la selezione")}
+          {t("I blocchi senza cavi restano nella config ma non elaborano il suono. Trascina da una porta all'altra per collegare.")}
+        </Help>
         <button type="button" className="ghost-button" aria-pressed="false" onClick={() => setList(true)}>
           {t("Vista elenco")}
         </button>
@@ -1446,7 +1555,6 @@ export function PipelineGraphView() {
       <div className="gr-status" data-ok={compiled.ok} role="status" title={errors.map((x) => x.message).join("\n")}>
         <i aria-hidden="true" />
         <span>{status}</span>
-        {compiled.ok && <small>{t("I blocchi senza cavi restano nella config ma non elaborano il suono. Trascina da una porta all'altra per collegare.")}</small>}
       </div>
       {error && (
         <div className="eq-banner" role="alert">
@@ -1470,6 +1578,7 @@ export function PipelineGraphView() {
         onContextMenu={onContextMenu}
       >
         <div className="gr-canvas" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
+          {marquee && <div className="gr-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
           <svg className="gr-cables" aria-hidden="true">
             {guides?.x.map((x) => <line key={`gx${x}`} className="gr-guide" x1={x} x2={x} y1={-4000} y2={4000} />)}
             {guides?.y.map((y) => <line key={`gy${y}`} className="gr-guide" x1={-4000} x2={4000} y1={y} y2={y} />)}
@@ -1501,7 +1610,7 @@ export function PipelineGraphView() {
           {graph.nodes.map((n) => {
             const at = pos(n.id);
             const size = nodeSize(n, config);
-            const selected = selection?.type === "node" && selection.id === n.id;
+            const selected = (selection?.type === "node" && selection.id === n.id) || multi.has(n.id);
             const free = n.kind !== "input" && n.kind !== "output" && isFree(graph, n.id);
             const errs = nodeErrors.get(n.id);
             const style: CSSProperties = { left: at.x, top: at.y, width: size.w, height: size.h };
@@ -1706,15 +1815,6 @@ export function PipelineGraphView() {
             <button type="button" className="ghost-button" onClick={() => setToast(null)}>
               OK
             </button>
-          </div>
-        )}
-        {locked && (
-          <div className="gr-lock-badge" key={pulse} data-pulse={pulse > 0} aria-label={t("Pipeline bloccata")}>
-            <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
-              <rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" />
-              <path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" />
-            </svg>
-            {t("Bloccata")}
           </div>
         )}
         {touchUi && selection?.type === "node" && !panel && (() => {

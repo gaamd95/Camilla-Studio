@@ -10,6 +10,9 @@ import {
   setMixerSourceInverted,
   setMixerSourceMute,
   toggleMixerSource,
+  deviceFit,
+  fitPipelineToDevices,
+  createFirstMixer,
 } from "../pipeline/edit.ts";
 import { applyStructural, clearError, redo, undo, useEq } from "../state/eq.ts";
 import { useChannelLabels } from "../state/labels.ts";
@@ -18,6 +21,8 @@ import type { CamillaConfig, Mixer } from "../types/camilla.ts";
 import { MixerCables } from "./MixerCables.tsx";
 import "./mixer.css";
 import { dec, t } from "../i18n/index.ts";
+import { Help } from "../components/Help.tsx";
+import { createWheelClassifier, wheelDeltaY } from "../lib/wheel.ts";
 
 const COARSE = 0.2;
 const FINE = 0.02;
@@ -189,7 +194,10 @@ function MixerMatrix({ name, mixer, config, mode }: { name: string; mixer: Mixer
   useEffect(() => {
     const el = gridRef.current;
     if (!el) return;
+    const kindOf = createWheelClassifier();
     const onWheel = (e: WheelEvent) => {
+      // solo la rotella del mouse regola i guadagni: il trackpad fa scorrere la tabella
+      if (kindOf(e) !== "mouse") return;
       const target = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-cell]");
       if (!target) return;
       const dest = Number(target.dataset.dest);
@@ -202,7 +210,7 @@ function MixerMatrix({ name, mixer, config, mode }: { name: string; mixer: Mixer
       const base = w && w.key === key ? w.db : finiteDb(cell.db);
       if (w) window.clearTimeout(w.timer);
       const step = e.shiftKey ? WHEEL_FINE : WHEEL;
-      const db = clampUi(base + (e.deltaY < 0 ? step : -step));
+      const db = clampUi(base + (wheelDeltaY(e) < 0 ? step : -step));
       const timer = window.setTimeout(() => {
         wheel.current = null;
         setPreview(null);
@@ -222,6 +230,8 @@ function MixerMatrix({ name, mixer, config, mode }: { name: string; mixer: Mixer
     if (e.button !== 0) return;
     setSel({ dest: cell.dest, channel: cell.channel });
     gridRef.current?.focus({ preventScroll: true });
+    // col dito il trascinamento fa scorrere la tabella: il guadagno si regola dal riquadro a destra
+    if (e.pointerType === "touch") return;
     if (!cell.connected) return;
     const el = e.currentTarget;
     el.setPointerCapture(e.pointerId);
@@ -316,17 +326,18 @@ function MixerMatrix({ name, mixer, config, mode }: { name: string; mixer: Mixer
         ) : (
         <div
           className="mx-matrix"
+          data-dense={ins.length > 6 || mixer.channels.out > 8}
           role="grid"
           aria-label={t("Matrice del mixer {name}", { name })}
           style={{ gridTemplateColumns: `minmax(56px, auto) repeat(${ins.length}, var(--mx-col)) 34px` }}
         >
-          <div />
+          <div className="mx-corner" />
           {ins.map((i) => (
             <div key={i} className="mx-colhead" role="columnheader" title={inLabel(i)}>
               {inLabel(i)}
             </div>
           ))}
-          <div />
+          <div className="mx-headcap" />
           {cells.map((row, dest) => {
             const rowMuted = row[0]?.rowMute === true;
             return (
@@ -441,6 +452,7 @@ export function MixerView() {
     );
   }
   const mixer = name ? config.mixers?.[name] : undefined;
+  const fit = deviceFit(config);
 
   return (
     <div className="mixer-view">
@@ -474,6 +486,13 @@ export function MixerView() {
               {name} · {mixer.channels.in} → {mixer.channels.out}
             </span>
           )}
+          <Help label={t("Come si usa la matrice")}>
+            {mode === "cavi"
+              ? t("Trascina da un ingresso a un'uscita per collegare a 0 dB. Rotella del mouse sul valore = ±0,5 dB (Maiusc: fine); doppio clic = 0 dB; tasto destro o Canc = scollega.")
+              : t("Clic su un punto vuoto: collega a 0 dB. Trascina in verticale (Maiusc: fine) o usa la rotella del mouse per il guadagno; doppio clic = 0 dB. Frecce, +/−, Invio, Canc da tastiera.")}
+            {mode !== "cavi" && " "}
+            {mode !== "cavi" && t("Col dito: trascina per scorrere la tabella, tocca una casella e regola il guadagno con il cursore nel riquadro.")}
+          </Help>
           <div className="eq-toolbar-spacer" />
           <button type="button" className="ghost-button" disabled={past === 0} onClick={undo} title={t("Annulla (Ctrl+Z)")}>
             ↶ {t("Annulla")}
@@ -496,16 +515,33 @@ export function MixerView() {
             </button>
           </div>
         )}
+        {fit.mismatch && (
+          <div className="mx-fit" role="status">
+            <span>
+              {fit.first
+                ? t("La scheda ha {cin} ingressi e {cout} uscite, il mixer ne gestisce {min} e {mout}: i canali in più non compaiono.", {
+                    cin: fit.capture,
+                    cout: fit.playback,
+                    min: fit.first.inputs,
+                    mout: fit.last?.outputs ?? 0,
+                  })
+                : t("La scheda ha {cin} ingressi e {cout} uscite ma non c'è un mixer che li colleghi.", { cin: fit.capture, cout: fit.playback })}
+            </span>
+            <button type="button" className="ghost-button cfg-primary" onClick={() => applyStructural(fitPipelineToDevices(config))}>
+              {fit.first ? t("Adatta ai dispositivi") : t("Crea mixer")}
+            </button>
+          </div>
+        )}
         {name && mixer ? (
           <MixerMatrix name={name} mixer={mixer} config={config} mode={mode} />
-        ) : (
-          <p className="eq-hint">{t("La config non contiene mixer.")}</p>
-        )}
-        <p className="eq-hint mx-hint">
-          {mode === "cavi"
-            ? t("Trascina da un ingresso a un'uscita per collegare a 0 dB. Rotella sul valore = ±0,5 dB (Maiusc: fine); doppio clic = 0 dB; tasto destro o Canc = scollega.")
-            : t("Clic su un punto vuoto: collega a 0 dB. Trascina in verticale (Maiusc: fine) o usa la rotella per il guadagno; doppio clic = 0 dB. Frecce, +/−, Invio, Canc da tastiera.")}
-        </p>
+        ) : !fit.mismatch ? (
+          <div className="mx-fit">
+            <span>{t("La config non contiene mixer: ingressi e uscite sono collegati uno a uno.")}</span>
+            <button type="button" className="ghost-button" onClick={() => applyStructural(createFirstMixer(config))}>
+              {t("Crea mixer")}
+            </button>
+          </div>
+        ) : null}
       </section>
     </div>
   );

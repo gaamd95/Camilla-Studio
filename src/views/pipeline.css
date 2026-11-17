@@ -1,16 +1,16 @@
 .pipeline-view { display: flex; flex-direction: column; gap: 16px; }
 .pl-warning {
-  padding: 8px 12px; border-radius: 7px; border: 1px solid rgba(242, 201, 76, 0.25);
+  padding: 8px 12px; border-radius: 3px; border: 1px solid rgba(242, 201, 76, 0.25);
   background: rgba(242, 201, 76, 0.07); color: #e6cf85; font-size: 12px;
 }
 .pl-flow { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
 .pl-terminal {
-  align-self: flex-start; padding: 4px 12px; border-radius: 999px; border: 1px dashed var(--panel-edge);
+  align-self: flex-start; padding: 4px 12px; border-radius: 2px; border: 1px dashed var(--panel-edge);
   color: var(--text-faint); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em;
 }
 .pl-step {
   position: relative; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
-  border-radius: 10px; border: 1px solid var(--panel-edge); background: var(--bg-raised);
+  border-radius: 3px; border: 1px solid var(--panel-edge); background: var(--bg-raised);
   border-left: 4px solid var(--text-faint);
 }
 .pl-step[data-kind="Mixer"] { border-left-color: #6aa7ff; }
@@ -27,11 +27,11 @@
 .pl-kind { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim); }
 .pl-spacer { flex: 1 1 0; }
 .pl-badge {
-  padding: 2px 10px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent-soft);
+  padding: 2px 10px; border-radius: 2px; border: 1px solid var(--accent); background: var(--accent-soft);
   color: var(--accent); font-size: 12px; font-weight: 600; cursor: pointer;
 }
 .pl-mini {
-  min-width: 26px; height: 26px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--panel-edge);
+  min-width: 26px; height: 26px; padding: 0 8px; border-radius: 2px; border: 1px solid var(--panel-edge);
   background: var(--panel); color: var(--text-dim); font-size: 12px; cursor: pointer;
 }
 .pl-mini:hover:not(:disabled) { color: var(--text); }
@@ -43,7 +43,7 @@
 .pl-empty { color: var(--text-faint); font-size: 12px; }
 .pl-filter {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 3px 4px 3px 3px;
-  border-radius: 8px; border: 1px solid var(--line); background: var(--well); --c: var(--text-dim);
+  border-radius: 3px; border: 1px solid var(--line); background: var(--well); --c: var(--text-dim);
 }
 .pl-filter[data-type="Biquad"] { --c: #6aa7ff; }
 .pl-filter[data-type="BiquadCombo"] { --c: #4fd1c5; }
@@ -53,7 +53,7 @@
 .pl-filter[data-type="missing"] { --c: var(--red); }
 .pl-filter[data-open="true"] { flex-basis: 100%; border-color: var(--c); }
 .pl-chip {
-  display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: none; border-radius: 6px;
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: none; border-radius: 2px;
   background: none; color: var(--text); font-size: 12.5px; cursor: default;
 }
 .pl-chip[data-editable="true"] { cursor: pointer; }

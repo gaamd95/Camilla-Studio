@@ -24,7 +24,7 @@
 
 .dev-bar[data-dirty="true"] {
   border-color: var(--accent);
-  background: linear-gradient(180deg, rgba(245, 165, 36, 0.1), var(--bg-raised));
+  background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.1), var(--bg-raised));
 }
 
 .dev-bar-text {
@@ -42,7 +42,7 @@
 .dev-pill {
   align-self: flex-start;
   padding: 2px 10px;
-  border-radius: 999px;
+  border-radius: 2px;
   background: var(--accent-soft);
   color: var(--accent);
   font-size: 12px;
@@ -73,7 +73,7 @@
   margin: 0;
   padding: 10px 14px;
   border: 1px solid var(--red);
-  border-radius: 8px;
+  border-radius: 3px;
   background: rgba(255, 77, 79, 0.1);
   color: var(--red);
   font-size: 13px;
@@ -206,7 +206,7 @@
   flex-direction: column;
   gap: 2px;
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: 3px;
   background: var(--well);
   border: 1px solid var(--line);
 }

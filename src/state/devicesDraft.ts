@@ -10,6 +10,7 @@ import {
 } from "../devices/model.ts";
 import type { DevicesDraft } from "../devices/model.ts";
 import type { CamillaConfig } from "../types/camilla.ts";
+import { fitPipelineToDevices } from "../pipeline/edit.ts";
 
 /**
  * Bozza della sezione `devices`. Le modifiche restano qui, in memoria, finché
@@ -71,7 +72,8 @@ export async function applyDraft(config: CamillaConfig | null, deps: ApplyDeps):
     useDevicesDraft.setState({ error });
     return { ok: false, error };
   }
-  const next = fromDraft(config, draft);
+  // con un numero di canali diverso il mixer va adattato, altrimenti CamillaDSP rifiuta la config
+  const next = fitPipelineToDevices(fromDraft(config, draft));
   useDevicesDraft.setState({ busy: true, error: null });
   try {
     await deps.validate(next);

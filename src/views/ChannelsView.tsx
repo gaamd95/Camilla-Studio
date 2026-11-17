@@ -28,6 +28,7 @@ import { openEq, setView } from "../state/ui.ts";
 import type { ConvParameters, DelayParameters, GainParameters } from "../types/camilla.ts";
 import "./channels.css";
 import { t } from "../i18n/index.ts";
+import { Help } from "../components/Help.tsx";
 
 const GRID = logFreqGrid(20, 20000, 48);
 const asParams = (p: object) => p as unknown as FilterParameters;
@@ -51,15 +52,25 @@ function MiniCurve({ curve, dim }: { curve: number[]; dim: boolean }) {
     ctx.moveTo(0, h / 2);
     ctx.lineTo(w, h / 2);
     ctx.stroke();
-    ctx.strokeStyle = "#f5a524";
+    // come nell'EQ e nel marchio: massa viola sotto la curva, linea bianca sopra
+    const trace = () => {
+      ctx.beginPath();
+      curve.forEach((db, i) => {
+        const x = (i / (curve.length - 1)) * w;
+        const y = h / 2 - (Math.max(-range, Math.min(range, db)) / range) * (h / 2 - 3);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+    };
+    trace();
+    ctx.lineTo(w, h / 2);
+    ctx.lineTo(0, h / 2);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(119,0,255,0.35)";
+    ctx.fill();
+    trace();
+    ctx.strokeStyle = "#f2f4f8";
     ctx.lineWidth = 2;
-    ctx.beginPath();
-    curve.forEach((db, i) => {
-      const x = (i / (curve.length - 1)) * w;
-      const y = h / 2 - (Math.max(-range, Math.min(range, db)) / range) * (h / 2 - 3);
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    });
     ctx.stroke();
   }, [curve]);
   return <canvas ref={ref} className="ch-curve" width={192} height={56} data-dim={dim} aria-hidden="true" />;
@@ -225,7 +236,7 @@ function Strip({
     <section className="ch-strip" data-main={strip.isMain} aria-label={strip.title}>
       <header className="ch-head">
         <h2 title={strip.title}>{strip.title}</h2>
-        <span className="ch-source" title={t("Sorgente dal mixer")}>
+        <span className="ch-source" title={`${t("Sorgente dal mixer")}: ${strip.isMain ? t("tutte le uscite") : (strip.source ?? "—")}`}>
           {strip.isMain ? t("tutte le uscite") : (strip.source ?? "—")}
         </span>
       </header>
@@ -420,7 +431,7 @@ export function ChannelsView() {
   return (
     <div className="channels-view">
       <div className="ch-toolbar">
-        <span>{t("Un canale per uscita: clicca un blocco per modificarlo.")}</span>
+        <Help>{t("Un canale per uscita: clicca un blocco per modificarlo.")}</Help>
         <LabelEditor side="playback" />
       </div>
       <div className="ch-console">

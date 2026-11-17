@@ -60,18 +60,19 @@ export interface EqGraphProps {
 }
 
 const COLOR = {
-  backgroundTop: "#0b0d10",
-  backgroundBottom: "#0f1216",
+  backgroundTop: "#0a0810",
+  backgroundBottom: "#0e0b16",
   gridMinor: "rgba(255,255,255,0.035)",
   gridMajor: "rgba(255,255,255,0.09)",
   zero: "rgba(255,255,255,0.28)",
-  axisText: "#6b7584",
+  axisText: "#6f6787",
   total: "#f2f4f8",
-  withFir: "#f5a524",
+  totalFill: "rgba(119,0,255,0.26)",
+  withFir: "#ff9433",
   phase: "#b388ff",
-  tooltipBg: "rgba(13,15,18,0.94)",
-  tooltipEdge: "#2a3038",
-  tooltipText: "#dfe4ec",
+  tooltipBg: "rgba(13,10,20,0.94)",
+  tooltipEdge: "#2e2642",
+  tooltipText: "#eeebf5",
 };
 const FONT = '11px "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace';
 const NODE_RADIUS = 9;
@@ -325,8 +326,9 @@ function draw(canvas: HTMLCanvasElement, input: DrawInput): PlotScale | null {
   }
 
   const hasFir = chainHasFir(chain);
-  const total = combineChain(chain, n, { fir: false, delay: input.showDelay });
-  const withFir = input.showFir && hasFir ? combineChain(chain, n, { fir: true, delay: input.showDelay }) : null;
+  // la vista EQ mostra la forma: guadagni piatti (filtri Gain, mixer) esclusi
+  const total = combineChain(chain, n, { fir: false, delay: input.showDelay, gains: false });
+  const withFir = input.showFir && hasFir ? combineChain(chain, n, { fir: true, delay: input.showDelay, gains: false }) : null;
 
   if (withFir) {
     traceCurve(f, magnitudeDb(withFir));
@@ -335,13 +337,19 @@ function draw(canvas: HTMLCanvasElement, input: DrawInput): PlotScale | null {
     ctx.stroke();
   }
 
-  traceCurve(f, magnitudeDb(total));
+  // Risposta totale come nel marchio: massa viola sotto la curva, linea bianca sopra.
+  const totalDb = magnitudeDb(total);
+  traceCurve(f, totalDb);
+  ctx.lineTo(xs[n - 1], zeroY);
+  ctx.lineTo(xs[0], zeroY);
+  ctx.closePath();
+  ctx.fillStyle = COLOR.totalFill;
+  ctx.fill();
+
+  traceCurve(f, totalDb);
   ctx.strokeStyle = COLOR.total;
   ctx.lineWidth = 2.2;
-  ctx.shadowColor = "rgba(242,244,248,0.35)";
-  ctx.shadowBlur = 8;
   ctx.stroke();
-  ctx.shadowBlur = 0;
 
   if (input.showPhase) drawPhase(f, withFir ?? total);
   ctx.restore();

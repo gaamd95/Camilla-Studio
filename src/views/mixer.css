@@ -4,7 +4,7 @@
 .mx-layout { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; align-items: flex-start; padding: 8px 0; }
 .mx-scroll { max-width: 100%; overflow-x: auto; padding: 4px; }
 .mx-matrix { display: grid; gap: 2px; width: max-content; align-items: center; outline: none; }
-.mx-matrix:focus-visible { outline: 1px solid var(--panel-edge); outline-offset: 6px; border-radius: 6px; }
+.mx-matrix:focus-visible { outline: 1px solid var(--panel-edge); outline-offset: 6px; border-radius: 2px; }
 .mx-row { display: contents; }
 .mx-colhead {
   text-align: center; font-size: 11px; font-weight: 600; color: var(--text-dim);
@@ -17,7 +17,7 @@
 .mx-rowhead[data-muted="true"] { color: var(--text-faint); text-decoration: line-through; }
 .mx-cell {
   height: var(--mx-cell); display: flex; flex-direction: column; align-items: center; justify-content: center;
-  background: var(--well); border: 1px solid var(--line); border-radius: 4px; user-select: none; touch-action: none; cursor: pointer;
+  background: var(--well); border: 1px solid var(--line); border-radius: 2px; user-select: none; touch-action: none; cursor: pointer;
 }
 .mx-cell[data-on="true"] { cursor: ns-resize; }
 .mx-cell:hover { border-color: var(--panel-edge); background: var(--bg-raised); }
@@ -47,20 +47,19 @@
 .mx-slider { width: 100%; accent-color: var(--accent); }
 .mx-insp-btns { display: flex; gap: 6px; flex-wrap: wrap; }
 .mx-btn {
-  flex: 1; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--panel-edge);
+  flex: 1; padding: 5px 8px; border-radius: 2px; border: 1px solid var(--panel-edge);
   background: var(--panel); color: var(--text-dim); font-size: 12px; font-weight: 600; cursor: pointer;
 }
 .mx-btn:hover { color: var(--text); }
 .mx-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 .mx-btn-mute[aria-pressed="true"] { background: rgba(255, 77, 79, 0.16); color: var(--red); border-color: var(--red); }
-.mx-hint { text-align: center; }
 
 /* Tabella con numeri grandi (sostituisce i pallini) */
 .mixer-view { --mx-cell: 54px; --mx-col: 104px; }
 .mx-matrix { gap: 4px; }
 .mx-colhead { max-width: 100px; font-size: 12px; }
 .mx-cell { min-width: 0; padding: 0 10px; }
-.mx-cell[data-on="true"] { background: var(--accent-soft); border-color: rgba(245, 165, 36, 0.35); }
+.mx-cell[data-on="true"] { background: var(--accent-soft); border-color: rgba(var(--accent-rgb), 0.35); }
 .mx-none { font-size: 16px; color: var(--text-faint); }
 .mx-cell:hover .mx-none { color: var(--accent); }
 .mx-num { display: flex; align-items: baseline; gap: 4px; font-family: var(--mono); color: var(--text); }
@@ -69,17 +68,17 @@
 .mx-num[data-muted="true"] b { color: var(--text-faint); text-decoration: line-through; }
 .mx-flags { display: inline-flex; gap: 3px; margin-left: 4px; align-self: center; }
 .mx-flag {
-  font-style: normal; font-size: 10px; font-weight: 800; padding: 1px 4px; border-radius: 4px;
+  font-style: normal; font-size: 10px; font-weight: 800; padding: 1px 4px; border-radius: 2px;
   background: var(--panel-edge); color: var(--text);
 }
 .mx-flag-mute { background: rgba(255, 77, 79, 0.18); color: var(--red); }
 
 /* Vista Cavi */
-.mx-seg { display: inline-flex; border: 1px solid var(--panel-edge); border-radius: 8px; overflow: hidden; }
+.mx-seg { display: inline-flex; border: 1px solid var(--panel-edge); border-radius: 3px; overflow: hidden; }
 .mx-seg button { background: var(--panel); color: var(--text-dim); border: 0; padding: 5px 14px; font-size: 12px; font-weight: 600; cursor: pointer; }
 .mx-seg button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
 .mx-scroll { outline: none; }
-.mx-scroll:focus-visible { outline: 1px solid var(--panel-edge); border-radius: 6px; }
+.mx-scroll:focus-visible { outline: 1px solid var(--panel-edge); border-radius: 2px; }
 .mx-cables { display: block; width: min(1000px, 100%); min-width: 560px; height: auto; margin: 0 auto; touch-action: none; user-select: none; overflow: visible; }
 .mx-cable { fill: none; stroke-width: 3; stroke-linecap: round; opacity: 0.85; transition: opacity 0.12s; pointer-events: none; }
 .mx-cable[data-muted="true"] { stroke-dasharray: 6 6; opacity: 0.4; }

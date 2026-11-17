@@ -1,0 +1,1598 @@
+/*
+ * Tema "console": superfici piatte e opache, ogni canale è una colonna a sé,
+ * pulsanti di stato che si riempiono di colore, testo leggibile, niente aloni.
+ * Caricato per ultimo: sovrascrive styles.css, tablet.css e views/*.css.
+ * L'ordine delle sezioni conta: a parità di specificità vince la regola che viene dopo
+ * (es. i pulsanti viola .cfg-primary sono anche .ghost-button, quindi vengono dopo i comandi).
+ */
+
+@font-face {
+  font-family: "Bebas Neue";
+  src: url("/fonts/BebasNeue-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* neutri viola notte: la stessa famiglia del #272838 del marchio, spinta verso il viola */
+  --bg: #0d0a14;
+  --bg-raised: #110d1a;
+  --panel: #151120;
+  --panel-raised: #1c1729;
+  --panel-edge: #2e2642;
+  --well: #08060d;
+  --line: #231d33;
+  --text: #eeebf5;
+  --text-dim: #a69fba;
+  --text-faint: #6f6787;
+  --radius: 6px;
+  --radius-sm: 4px;
+  --strip: "Bebas Neue", "Oswald", "Arial Narrow", sans-serif;
+  /* dettagli UV */
+  --uv: #8b3dff;
+  --uv-line: rgba(139, 61, 255, 0.45);
+  --uv-glow: rgba(119, 0, 255, 0.18);
+}
+
+/* ---------- struttura ---------- */
+
+/* luce viola diffusa dietro il logo, come una lampada di Wood in un angolo */
+body {
+  background:
+    radial-gradient(900px 520px at 0 0, var(--uv-glow), transparent 70%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+/* la luce del fondo passa sotto menu, barra in alto e area dell'app */
+.app,
+.sidebar,
+.topbar {
+  background: transparent;
+}
+
+/* pannelli opachi con un filetto UV in testa */
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-top-color: var(--uv-line);
+  border-radius: var(--radius);
+  box-shadow: none;
+}
+
+/* titolo del pannello: l'unico punto in Bebas Neue, come la striscia di nastro di un mixer */
+.panel-head h2 {
+  font-family: var(--strip);
+  font-size: 20px;
+  font-weight: 400;
+  letter-spacing: 0.05em;
+  line-height: 1;
+  color: var(--text);
+}
+
+.panel-sub {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  letter-spacing: 0;
+}
+
+/* barra di stato: filetto UV */
+.statusbar {
+  border-top-color: var(--uv-line);
+}
+
+/* ---------- viola del marchio: ruoli precisi ----------
+ * 1. la sezione in cui ti trovi (menu)
+ * 2. le azioni che cambiano lo stato di CamillaDSP o di Studio (Applica, Salva, Carica)
+ * 3. il focus da tastiera e la selezione del testo
+ * 4. la risposta totale dell'EQ (EqGraph.tsx), come la montagna del logo
+ * L'arancio resta per i comandi che si muovono dal vivo: fader, nodi, interruttori.
+ */
+
+/* ---------- menu: la sezione attiva è una piastrella rialzata che prende la luce UV ---------- */
+
+.nav-item {
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  font-size: 14px;
+}
+
+.nav-item:hover {
+  background: var(--panel);
+}
+
+.nav-item[aria-current="page"] {
+  background: linear-gradient(90deg, rgba(119, 0, 255, 0.22), rgba(119, 0, 255, 0.04));
+  border-color: rgba(139, 61, 255, 0.35);
+  box-shadow: inset 3px 0 0 var(--brand);
+  color: var(--text);
+}
+
+.nav-item[aria-current="page"] .icon {
+  color: var(--brand-hi);
+}
+
+/* ---------- comandi ---------- */
+
+.ghost-button {
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  border-color: var(--panel-edge);
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+.ghost-button:hover:not(:disabled) {
+  background: var(--panel-edge);
+  border-color: var(--panel-edge);
+}
+
+.chip {
+  border-radius: var(--radius-sm);
+}
+
+/* voce scelta nei selettori: piastrella rialzata con filetto d'accento */
+.chip[aria-selected="true"],
+.chip[aria-pressed="true"],
+.chip.chip-main[aria-selected="true"],
+.sys-tab[aria-selected="true"],
+.mx-seg button[aria-selected="true"] {
+  background: var(--panel-edge);
+  border-color: transparent;
+  box-shadow: inset 0 -2px 0 var(--accent);
+  color: var(--text);
+}
+
+/* scheda/canale scelto: filetto UV sotto, l'arancio resta sui comandi dal vivo
+ * (.chip.chip-main e .mx-seg button sono più specifici e restano arancio) */
+.sys-tab[aria-selected="true"],
+.chip[aria-selected="true"] {
+  box-shadow: inset 0 -2px 0 var(--uv);
+}
+
+.readonly-tag,
+.select,
+.eq-input {
+  border-radius: var(--radius-sm);
+}
+
+.select,
+.eq-input {
+  border-color: var(--panel-edge);
+}
+
+.toggle input {
+  border-radius: 3px;
+  border-color: var(--panel-edge);
+}
+
+.toggle input::after {
+  border-radius: 2px;
+}
+
+.sys-switch-thumb {
+  border-radius: 2px;
+}
+
+/* azioni che applicano: viola pieno con un leggero alone UV */
+.cfg-primary,
+.dialog-primary {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+  font-weight: 600;
+}
+
+.cfg-primary:not(:disabled),
+.dialog-primary:not(:disabled) {
+  box-shadow: 0 0 0 1px rgba(139, 61, 255, 0.5), 0 0 16px rgba(119, 0, 255, 0.35);
+}
+
+.cfg-primary:hover:not(:disabled),
+.dialog-primary:hover:not(:disabled) {
+  background: #8a1fff;
+  border-color: #8a1fff;
+}
+
+.cfg-primary:disabled,
+.dialog-primary:disabled {
+  background: var(--panel-raised);
+  border-color: var(--panel-edge);
+  color: var(--text-faint);
+}
+
+:focus-visible {
+  outline-color: var(--brand-hi);
+}
+
+::selection {
+  background: rgba(119, 0, 255, 0.45);
+  color: #fff;
+}
+
+/* ---------- modifiche non salvate: Salva e Scarta non si confondono ---------- */
+
+.unsaved-pill {
+  gap: 6px;
+  padding: 3px 4px 3px 12px;
+  border: 1px solid var(--panel-edge);
+  border-top-color: var(--uv-line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  color: var(--text);
+}
+
+/* indicatore: pallino arancio = c'è qualcosa in sospeso */
+.unsaved-pill::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  order: -1;
+}
+
+.unsaved-pill button {
+  padding: 4px 12px;
+  border-radius: 3px;
+  font-weight: 600;
+}
+
+/* Salva: viola pieno, è l'azione che applica */
+.unsaved-pill .unsaved-save {
+  background: var(--brand);
+  color: #fff;
+  box-shadow: 0 0 12px rgba(119, 0, 255, 0.35);
+}
+
+.unsaved-pill .unsaved-save:hover {
+  background: #8a1fff;
+}
+
+/* Scarta: solo bordo e testo rossi, è l'azione che butta via */
+.unsaved-pill .unsaved-discard {
+  background: transparent;
+  border: 1px solid rgba(255, 77, 79, 0.6);
+  color: #ff7a7c;
+}
+
+.unsaved-pill .unsaved-discard:hover:not(:disabled) {
+  background: rgba(255, 77, 79, 0.14);
+}
+
+.unsaved-pill .unsaved-discard:disabled {
+  border-color: var(--panel-edge);
+  color: var(--text-faint);
+  cursor: not-allowed;
+}
+
+/* ---------- spiegazioni dietro al "?" ---------- */
+
+.help {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.help-button {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--panel-edge);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.help-button:hover,
+.help-button[aria-expanded="true"] {
+  color: var(--text);
+  border-color: var(--uv);
+  background: rgba(119, 0, 255, 0.16);
+}
+
+.help-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: -8px;
+  z-index: 50;
+  width: max-content;
+  max-width: min(340px, 80vw);
+  padding: 10px 12px;
+  border: 1px solid var(--panel-edge);
+  border-top-color: var(--uv-line);
+  border-radius: var(--radius);
+  background: var(--panel-raised);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+  color: var(--text-dim);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.5;
+  text-transform: none;
+  white-space: normal;
+}
+
+.help-pop[data-align="end"] {
+  left: auto;
+  right: -8px;
+}
+
+.help-pop b,
+.help-pop kbd {
+  color: var(--text);
+}
+
+.help-pop kbd {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.help-line {
+  display: block;
+}
+
+.help-line + .help-line,
+.help-pop > .help-line ~ :not(.help-line) {
+  margin-top: 2px;
+}
+
+/* ---------- meter ---------- */
+
+.meter-clip {
+  border-radius: 2px;
+}
+
+.meter-clip[data-on="true"] {
+  box-shadow: none;
+}
+
+.meter-track {
+  border-radius: 3px;
+  box-shadow: none;
+}
+
+/* valore di picco in una piccola finestra, come un display */
+.meter-readout {
+  min-width: 46px;
+  padding: 2px 0;
+  border-radius: 3px;
+  background: var(--well);
+  border: 1px solid var(--line);
+  text-align: center;
+  font-size: 12px;
+}
+
+.meter-label {
+  font-size: 13px;
+  color: var(--text);
+}
+
+/* ---------- fader: ogni canale è una colonna ---------- */
+
+.fader-row {
+  gap: 8px;
+}
+
+.fader {
+  border-radius: var(--radius);
+  background: var(--panel-raised);
+  border: 1px solid var(--line);
+  padding: 12px 8px 10px;
+}
+
+/* canale principale: filetto d'accento in testa, nessun alone */
+.fader:first-child,
+.meters-view .fader:first-child {
+  background: var(--panel-raised);
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.fader-name {
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+
+.fader-value {
+  border-radius: 3px;
+  border-color: var(--line);
+}
+
+/* pulsante di stato: grigio quando spento, pieno di colore quando acceso */
+.mute-button {
+  max-width: 72px;
+  padding: 6px 0;
+  border-radius: var(--radius-sm);
+  background: var(--panel-edge);
+  border-color: transparent;
+  color: var(--text);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+
+/* Mute acceso: il LED si illumina */
+.mute-button[aria-pressed="true"],
+.ch-mute[aria-pressed="true"] {
+  box-shadow: 0 0 12px rgba(255, 77, 79, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.fader-note {
+  font-size: 11.5px;
+}
+
+/* indicatore di sincronizzazione al posto della frase "segue Windows" */
+.fader-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--brand-hi);
+  font-size: 11.5px;
+}
+
+/* ---------- Ascolto: tanti canali (es. scheda a 16 uscite) e finestre di ogni misura ---------- */
+
+/* i meter verticali si stringono per stare nel pannello; oltre un minimo il pannello scorre */
+.panel-meters {
+  min-width: 0;
+}
+
+.panel-meters .meter-bank {
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+/* meter abbastanza larghi da leggere "Out 10"; sotto questa misura il gruppo scorre */
+.panel-meters .meter {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 30px;
+  max-width: 46px;
+}
+
+/* meter abbastanza larghi per "Out 32" */
+.panel-meters .meter-bank:has(.meter:nth-child(10)) .meter {
+  min-width: 34px;
+}
+
+.panel-meters .meter-readout,
+.panel-meters .meter-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: clip;
+}
+
+/* valori di picco: niente larghezza minima, si adattano al meter;
+ * cifre a larghezza fissa, così il valore ha sempre la stessa larghezza qualunque sia il numero */
+.panel-meters .meter-readout {
+  min-width: 0;
+  width: 100%;
+  font-size: 11px;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* con meter stretti il testo si rimpicciolisce invece di accavallarsi */
+.panel-meters .meter-bank:has(.meter:nth-child(10)) .meter-readout {
+  font-size: 9.5px;
+}
+
+.panel-meters .meter-bank:has(.meter:nth-child(10)) .meter-label {
+  font-size: 10px;
+}
+
+/* la scala dei dB non va tagliata dallo scorrimento */
+.panel-meters .meter-scale {
+  flex: none;
+  width: 30px;
+}
+
+/* gruppo di meter centrato, ma se è più largo del pannello parte dall'inizio e si scorre */
+.meters-view .meter-bank {
+  justify-content: safe center;
+}
+
+/* Schermi larghi: i pannelli dei meter prendono una quota fissa dello spazio, non la larghezza
+ * del loro contenuto: così non si allargano e restringono quando i valori cambiano numero di
+ * cifre ("-2.7" / "-10.6"), e riempiono lo schermo invece di lasciarlo vuoto. */
+.meters-view > .panel-meters {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* con più canali le uscite prendono più spazio degli ingressi */
+.meters-view > .panel-meters:has(.meter:nth-child(6)) {
+  flex-grow: 2;
+}
+
+.meters-view > .panel-meters:has(.meter:nth-child(12)) {
+  flex-grow: 3;
+}
+
+/* tablet in verticale: con tanti ingressi le uscite non finiscono fuori schermo */
+@media (min-width: 700px) and (orientation: portrait) and (max-width: 1100px) {
+  .meters-view {
+    grid-template-columns: fit-content(50%) minmax(0, 1fr);
+  }
+}
+
+/* contatore dei clip nell'intestazione: occupa il suo spazio, il sottotitolo si accorcia */
+.meters-view .panel-meters .panel-head {
+  min-width: 0;
+}
+
+.meters-view .panel-meters .panel-sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (min-width: 900px) and (orientation: landscape) and (max-width: 1500px) {
+  .meters-view .panel-meters:has(.clip-counter) .panel-head {
+    padding-right: 150px;
+  }
+
+  .meters-view .clip-counter .clip-label {
+    display: none;
+  }
+}
+
+/* fader stretti: casella dei dB e Mute stanno nella striscia */
+.meters-view .fader {
+  min-width: 0;
+}
+
+.meters-view .fader-value {
+  min-width: 0;
+  max-width: 100%;
+  padding: 3px 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.meters-view .mute-button {
+  width: 100%;
+  max-width: 72px;
+  padding-left: 2px;
+  padding-right: 2px;
+  letter-spacing: 0.02em;
+  overflow: hidden;
+}
+
+/* finestra stretta: la scala resta solo sul Main, gli Aux guadagnano spazio */
+@media (max-width: 1100px) and (min-width: 701px) {
+  .meters-view .fader:not(:first-child) .fader-marks {
+    display: none;
+  }
+
+  .meters-view .fader,
+  .meters-view .fader:first-child {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .meters-view .fader-value {
+    font-size: 11.5px;
+  }
+
+  .meters-view .fader-value small {
+    display: none;
+  }
+
+  .meters-view .mute-button {
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+}
+
+/* ---------- riquadri di sintesi in Sistema: celle divise da filetti ---------- */
+
+.sys-cards {
+  gap: 0;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.sys-card {
+  border-radius: 0;
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  box-shadow: none;
+}
+
+.sys-card-main {
+  font-family: var(--mono);
+  font-weight: 500;
+  font-size: 16px;
+}
+
+/* ---------- vista Canali: stesse colonne della vista Ascolto ---------- */
+
+.ch-console {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.ch-strip {
+  background: var(--panel-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: none;
+  padding: 12px 8px 10px;
+}
+
+/* colonna MAIN: filetto arancio in testa, come il fader Main */
+.ch-strip[data-main="true"] {
+  border-right: 1px solid var(--line);
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.ch-head h2 {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.ch-source {
+  border-radius: 3px;
+  border: 1px solid var(--line);
+}
+
+.ch-chip {
+  background: var(--panel-edge);
+  color: var(--text-dim);
+  border-radius: 3px;
+}
+
+.ch-block {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+}
+
+.ch-block:hover {
+  border-color: var(--panel-edge);
+  background: var(--panel-edge);
+}
+
+/* blocco aperto in modifica: selezione = viola */
+.ch-block[aria-pressed="true"] {
+  border-color: var(--uv);
+  background: rgba(119, 0, 255, 0.16);
+}
+
+.ch-curve {
+  border: 1px solid var(--line);
+}
+
+.ch-mute {
+  border-radius: var(--radius-sm);
+  border-color: transparent;
+  background: var(--panel-edge);
+  color: var(--text);
+}
+
+.ch-mute[aria-pressed="true"] {
+  color: #fff;
+}
+
+.ch-panel {
+  border-color: var(--line);
+  border-top-color: var(--uv-line);
+}
+
+.ch-open {
+  border-radius: var(--radius-sm);
+  border-color: var(--panel-edge);
+  background: var(--panel-raised);
+  color: var(--text);
+}
+
+.ch-open:hover {
+  background: var(--panel-edge);
+  color: var(--text);
+}
+
+/* ---------- Dispositivi ---------- */
+
+/* tendine a tutta larghezza della colonna */
+.dev-field > select,
+.dev-field > .select {
+  width: 100%;
+}
+
+.dev-device {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dev-device > select {
+  flex: 1;
+  min-width: 0;
+}
+
+.dev-device > select,
+.dev-device > input {
+  width: 100%;
+}
+
+/* riquadro delle modifiche in sospeso: resta fermo in alto mentre scorri,
+ * deve essere opaco e non far vedere i campi sotto */
+.dev-bar,
+.dev-bar[data-dirty="true"] {
+  background-color: var(--panel-raised);
+}
+
+.dev-bar[data-dirty="true"] {
+  background-image: linear-gradient(180deg, rgba(var(--accent-rgb), 0.12), rgba(var(--accent-rgb), 0.03));
+}
+
+/* Applica dispositivi: azione che applica, come Salva → viola pieno */
+.dev-apply:not(:disabled) {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 0 12px rgba(119, 0, 255, 0.35);
+}
+
+.dev-apply:hover:not(:disabled) {
+  background: #8a1fff;
+  border-color: #8a1fff;
+  color: #fff;
+}
+
+/* ---------- Matrice ---------- */
+
+/* con molti canali scorre dentro il pannello, con intestazioni di righe e colonne sempre visibili */
+.mx-scroll {
+  max-height: calc(100dvh - 240px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.mx-colhead,
+.mx-corner,
+.mx-headcap {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  align-self: stretch;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: var(--panel);
+}
+
+.mx-rowhead,
+.mx-corner {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  background: var(--panel);
+}
+
+.mx-corner {
+  z-index: 3;
+}
+
+/* tanti canali: caselle compatte */
+.mx-matrix[data-dense="true"] {
+  --mx-col: 62px;
+  --mx-cell: 38px;
+  gap: 2px;
+}
+
+.mx-matrix[data-dense="true"] .mx-cell {
+  padding: 0 4px;
+}
+
+.mx-matrix[data-dense="true"] .mx-num b {
+  font-size: 12.5px;
+}
+
+.mx-matrix[data-dense="true"] .mx-num small {
+  display: none;
+}
+
+.mx-matrix[data-dense="true"] .mx-colhead {
+  font-size: 11px;
+}
+
+.mx-matrix[data-dense="true"] .mx-rowhead {
+  font-size: 11.5px;
+}
+
+/* avviso quando mixer e dispositivi non corrispondono */
+.mx-fit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin: 4px 0 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--uv-line);
+  border-radius: var(--radius);
+  background: rgba(119, 0, 255, 0.08);
+  color: var(--text);
+  font-size: 13px;
+}
+
+/* la tabella resta ferma a sinistra; il riquadro del valore compare nello spazio a destra
+ * (prima tutto era centrato e la tabella si spostava ogni volta che il riquadro appariva o spariva) */
+.mx-layout {
+  justify-content: flex-start;
+}
+
+.mx-insp {
+  flex: none;
+  position: sticky;
+  top: 0;
+}
+
+/* riquadro del valore sempre accanto alla tabella (non sotto, fuori vista); la tabella scorre nel suo spazio */
+@media (min-width: 701px) {
+  .mx-layout {
+    flex-wrap: nowrap;
+  }
+
+  .mx-layout > .mx-scroll {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 700px) {
+  /* Matrice a cavi sul telefono: il disegno si rimpicciolisce per stare nello schermo.
+   * Non può scorrere col dito, perché il tocco serve a trascinare i cavi. */
+  .mx-cables {
+    min-width: 0;
+    width: 100%;
+  }
+
+  /* il riquadro del valore diventa un pannello fisso in basso */
+  .mx-insp {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(76px + env(safe-area-inset-bottom));
+    top: auto;
+    z-index: 40;
+    width: auto;
+    box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.5);
+  }
+}
+
+/* ---------- EQ: schede dei canali su una riga che scorre ---------- */
+
+/* con molti canali */
+.chips[role="tablist"]:has(> :nth-child(13)) {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  max-width: 100%;
+}
+
+.chips[role="tablist"]:has(> :nth-child(13)) > * {
+  flex: none;
+}
+
+/* sul telefono sempre: una riga che scorre, non quattro righe */
+@media (max-width: 700px) {
+  .chips[role="tablist"] {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    max-width: 100%;
+  }
+
+  .chips[role="tablist"] > * {
+    flex: none;
+  }
+}
+
+/* sfumatura solo se ci sono davvero altre schede a destra (data-fade-end messo da useOverflowFade) */
+.chips[role="tablist"][data-fade-end="true"] {
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+
+/* ---------- Pipeline ---------- */
+
+/* fondo pieno, senza trama */
+.gr-stage {
+  border-radius: var(--radius);
+  background-image: none;
+}
+
+/* Adatta | Riempi: due pulsanti uniti, come un selettore */
+.gr-zoom {
+  display: inline-flex;
+}
+
+.gr-zoom .ghost-button:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.gr-zoom .ghost-button + .ghost-button {
+  margin-left: -1px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+/* numeri delle porte del mixer sopra il pallino
+ * (prima stavano dentro il blocco, sopra i mini-meter di ingressi e uscite) */
+.gr-port b,
+.gr-port-in b,
+.gr-port-out b {
+  top: -15px;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  font-size: 9.5px;
+  line-height: 1;
+  color: var(--text-dim);
+}
+
+/* rettangolo di selezione (Shift + trascina) */
+.gr-marquee {
+  position: absolute;
+  z-index: 5;
+  border: 1px dashed var(--brand-hi);
+  background: rgba(119, 0, 255, 0.12);
+  pointer-events: none;
+}
+
+/* ---------- telefono: barra in alto e barra di stato ---------- */
+
+/* simbolo del logo in alto e pulsante "Dettagli" della barra di stato: solo sul telefono */
+.topbar-mark,
+.status-more {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .topbar {
+    gap: 8px;
+  }
+
+  .topbar-mark {
+    display: block;
+    flex: none;
+    width: 40px;
+    height: auto;
+    margin-right: 4px;
+  }
+
+  .topbar h1 {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* con modifiche in sospeso il titolo cede spazio: si capisce dalla voce attiva del menu */
+  .topbar:has(.unsaved-pill) h1 {
+    display: none;
+  }
+
+  .topbar-right {
+    gap: 6px;
+    min-width: 0;
+  }
+
+  /* badge solo icona: lucchetto e pallino di connessione bastano a colpo d'occhio */
+  .lock-toggle > span,
+  .conn-text {
+    display: none;
+  }
+
+  .lock-toggle,
+  .conn {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  /* resta il pallino arancio con Salva e Scarta: la scritta non ci sta */
+  .unsaved-pill {
+    font-size: 0;
+    padding: 3px;
+    gap: 4px;
+  }
+
+  .unsaved-pill::before {
+    margin: 0 4px 0 6px;
+  }
+
+  .unsaved-pill button {
+    font-size: 13px;
+    padding: 6px 10px;
+    min-height: 36px;
+  }
+
+  /* barra di stato: chiusa mostra solo stato, Dettagli e config su una riga */
+  .statusbar {
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    padding-top: 6px;
+  }
+
+  .status-more {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--panel-edge);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .statusbar[data-details="false"] > .status-item:not(.status-state):not(.cfg-switch):not(.status-stop),
+  .statusbar[data-details="false"] > .status-spacer {
+    display: none;
+  }
+
+  .statusbar .cfg-switch {
+    margin-left: auto;
+  }
+
+  .statusbar .cfg-switch .status-label {
+    display: none;
+  }
+}
+
+/* ---------- Ascolto sul telefono (PhoneListen.tsx): livelli che scorrono, Main agganciato in basso ---------- */
+
+.content:has(> .phone-listen) {
+  overflow: hidden;
+  padding: 0;
+}
+
+.phone-listen {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+/* l'unica zona che scorre */
+.pl-levels {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 16px 18px;
+}
+
+.pl-meters-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+}
+
+.pl-label {
+  margin: 0;
+  font-family: var(--strip);
+  font-weight: 400;
+  font-size: 17px;
+  letter-spacing: 0.05em;
+  color: var(--text-dim);
+}
+
+.pl-count {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.pl-clip {
+  border: 1px solid var(--red);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 77, 79, 0.14);
+  color: #ff7a7c;
+  font-size: 12px;
+  padding: 4px 8px;
+}
+
+.pl-meters-head .pl-clip {
+  margin-left: auto;
+}
+
+.pl-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pl-sublabel {
+  margin: 0 0 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+/* meter a barre orizzontali */
+.meter-bank-h {
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 0;
+}
+
+.meter-bank-h .meter {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.meter-bank-h .meter-label {
+  order: -2;
+  width: 44px;
+  flex: none;
+  text-align: left;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.meter-bank-h .meter-clip {
+  order: 2;
+  width: 8px;
+  height: 14px;
+  flex: none;
+}
+
+.meter-bank-h .meter-track {
+  flex: 1;
+  height: 14px;
+}
+
+.meter-bank-h .meter-fill {
+  background: linear-gradient(
+    to right,
+    #129a55 0%,
+    var(--green) 76%,
+    var(--yellow) 82%,
+    var(--yellow) 93%,
+    var(--red) 96%,
+    var(--red) 100%
+  );
+}
+
+.meter-bank-h .meter-hold {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: auto;
+  width: 2px;
+  height: auto;
+  margin: 0 0 0 -1px;
+}
+
+.meter-bank-h .meter-grid i {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  height: auto;
+}
+
+.meter-bank-h .meter-readout {
+  order: 3;
+  min-width: 44px;
+  font-size: 11px;
+  padding: 1px 0;
+}
+
+/* fader orizzontale */
+.hfader {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hfader-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.hfader-name {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.hfader-big .hfader-name {
+  font-family: var(--strip);
+  font-weight: 400;
+  font-size: 22px;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+}
+
+.hfader-value {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+  color: var(--accent);
+}
+
+.hfader-big .hfader-value {
+  font-size: 26px;
+}
+
+.hfader-value small {
+  margin-left: 3px;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.hfader-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.hfader-rail {
+  position: relative;
+  flex: 1;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  background: var(--well);
+  border: 1px solid var(--line);
+  touch-action: none;
+}
+
+.hfader-big .hfader-rail {
+  height: 48px;
+}
+
+/* binario e livello */
+.hfader-rail::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 50%;
+  height: 2px;
+  transform: translateY(-50%);
+  background: #000;
+}
+
+.hfader-level {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  height: 3px;
+  width: calc((100% - 20px) * var(--f));
+  transform: translateY(-50%);
+  background: var(--accent);
+}
+
+.hfader[data-muted="true"] .hfader-level {
+  background: var(--red);
+  opacity: 0.6;
+}
+
+/* cappuccio, come quello dei fader verticali ma girato */
+.hfader-cap {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  width: 22px;
+  left: calc(10px + (100% - 20px) * var(--f) - 11px);
+  border-radius: 3px;
+  background: linear-gradient(90deg, #5a5470 0%, #3a3550 45%, #2a2640 55%, #454060 100%);
+  border: 1px solid #08060d;
+  pointer-events: none;
+}
+
+.hfader-cap::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: var(--accent);
+}
+
+.hfader[data-muted="true"] .hfader-cap::after {
+  background: var(--red);
+}
+
+.hfader-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.hfader .mute-button {
+  flex: none;
+  width: 72px;
+  max-width: none;
+  min-height: 44px;
+}
+
+/* Main agganciato sopra la barra di stato */
+.pl-dock {
+  flex: none;
+  padding: 12px 16px 12px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  box-shadow: inset 0 2px 0 var(--accent), 0 -10px 24px rgba(0, 0, 0, 0.35);
+}
+
+.pl-dock .hfader {
+  gap: 10px;
+}
+
+.pl-dock .hfader-big .hfader-value {
+  font-size: 22px;
+}
+
+.pl-dock .hfader-big .hfader-rail {
+  height: 44px;
+}
+
+.pl-aux-open {
+  position: relative;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--panel-edge);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.pl-aux-dot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--red);
+  box-shadow: 0 0 8px rgba(255, 77, 79, 0.6);
+}
+
+/* Aux a schermo intero */
+.pl-aux-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+
+.pl-aux-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.pl-aux-head .pl-label {
+  font-size: 22px;
+}
+
+.pl-aux-close {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 18px;
+}
+
+.pl-aux-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding-top: 18px;
+}
+
+/* ---------- tocco: comandi grandi abbastanza per un dito ---------- */
+
+@media (pointer: coarse) {
+  .mute-button {
+    min-height: 44px;
+  }
+
+  .help-button {
+    width: 32px;
+    height: 32px;
+    font-size: 14px;
+  }
+
+  .mx-rowmute {
+    min-width: 36px;
+    min-height: 36px;
+  }
+
+  /* Matrice: le caselle lasciano scorrere la tabella (prima touch-action: none la bloccava) */
+  .mx-cell {
+    touch-action: manipulation;
+  }
+}
+
+/* ---------- lucchetto chiuso ---------- */
+
+.lock-wrap {
+  display: contents;
+}
+
+/* i comandi che modificano appaiono spenti, quelli per guardare restano normali */
+.lock-wrap[data-locked="true"] :is(button, input, select, textarea, label.toggle, [data-cell], .ch-fader-rail, .fader-rail):not(:is([role="tab"], .help, .help *, .mx-seg *, .chips *, .ch-block, .ch-block *, .gr-zoom *, [data-view], [data-view] *)) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* avviso breve quando tocchi un comando */
+.lock-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 60;
+  max-width: min(520px, calc(100vw - 32px));
+  padding: 10px 16px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--panel-raised);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+  color: var(--text);
+  font-size: 13px;
+  text-align: center;
+  animation: lock-toast-in 160ms ease-out;
+}
+
+@keyframes lock-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lock-toast {
+    animation: none;
+  }
+}
+
+/* finestre di conferma: il testo può avere più righe (es. riepilogo di "Applica dispositivi") */
+.dialog > p {
+  white-space: pre-line;
+}
+
+/* ---------- Pipeline sul telefono ---------- */
+@media (max-width: 700px) {
+  /* titolo e descrizione si modificano dalla vista Config: la barra scende a una riga */
+  .gr-toolbar .gr-meta {
+    display: none;
+  }
+
+  /* pannello del blocco a tutto schermo, come il foglio degli Aux */
+  .gr-panel {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    width: auto;
+    max-height: none;
+    border-radius: 0;
+    border: 0;
+    padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    background: var(--bg);
+    overflow-y: auto;
+  }
+
+  /* intestazione con nome e ✕ sempre visibile mentre scorri */
+  .gr-panel > header {
+    position: sticky;
+    top: calc(-1 * max(14px, env(safe-area-inset-top)));
+    z-index: 1;
+    margin: calc(-1 * max(14px, env(safe-area-inset-top))) -16px 6px;
+    padding: max(14px, env(safe-area-inset-top)) 16px 12px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .gr-panel > header strong {
+    font-size: 18px;
+  }
+
+  .gr-panel > header .ghost-button {
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 18px;
+  }
+}
+
+/* QR code per aprire Studio dal telefono */
+.remote-qr-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.remote-qr {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--well);
+}
+.remote-qr .qr-code {
+  flex: none;
+  border-radius: 4px;
+}
+.remote-qr-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 240px;
+}
+.remote-qr-text code {
+  font-size: 14px;
+  color: var(--text);
+  word-break: break-all;
+}
+.remote-tips {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1.5;
+}
+@media (max-width: 700px) {
+  .remote-qr { flex-direction: column; align-items: flex-start; }
+}

@@ -83,7 +83,8 @@ export interface Point {
 export const NODE_W = 132;
 export const NODE_H = 56;
 export const BLOCK_ROW = 22;
-export const BLOCK_PAD = 34;
+/** Margine sopra la prima e sotto l'ultima porta di un blocco multicanale (porte centrate). */
+export const BLOCK_PAD = 12;
 export const IO_W = 96;
 export const IO_H = 46;
 /** Nodo Mixer: intestazione (titolo + colonne), corsia delle porte d'ingresso, celle, meter delle uscite. */
@@ -106,7 +107,7 @@ export const mixerRowY = (index: number): number => MIXER_PAD + (index + 0.5) * 
 export function nodeSize(node: GraphNode, config: CamillaConfig): { w: number; h: number } {
   if (node.kind === "block") {
     const n = blockPorts(node);
-    return { w: NODE_W, h: n <= 1 ? NODE_H : Math.max(NODE_H, BLOCK_PAD + n * BLOCK_ROW + 8) };
+    return { w: NODE_W, h: n <= 1 ? NODE_H : Math.max(NODE_H, n * BLOCK_ROW + 2 * BLOCK_PAD) };
   }
   if (node.kind === "mixer") {
     const { inputs, outputs } = portCounts(node, config);
@@ -126,7 +127,8 @@ export function portPoint(
   const { w, h } = nodeSize(node, config);
   const x = side === "in" ? at.x : at.x + w;
   if (node.kind === "mixer") return { x, y: at.y + mixerRowY(port) };
-  if (node.kind === "block" && blockPorts(node) > 1) return { x, y: at.y + BLOCK_PAD + (port + 0.5) * BLOCK_ROW };
+  // porte centrate in altezza: stesso margine sopra e sotto, il nome del blocco sta in mezzo
+  if (node.kind === "block" && blockPorts(node) > 1) return { x, y: at.y + (h - blockPorts(node) * BLOCK_ROW) / 2 + (port + 0.5) * BLOCK_ROW };
   return { x, y: at.y + h / 2 };
 }
 
@@ -143,6 +145,47 @@ export const cableMid = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y:
 // ---------------------------------------------------------------------------
 
 export type Layout = Record<string, Point>;
+
+/**
+ * Quanto è leggibile una disposizione: incroci tra cavi (pesano di più) e cavi che passano dietro
+ * a un blocco che non è né la partenza né l'arrivo. Più basso è meglio. I cavi sono approssimati
+ * con segmenti dritti: basta per confrontare due disposizioni.
+ */
+export function layoutScore(graph: Graph, config: CamillaConfig, layout: Layout): number {
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const segs: Array<[Point, Point, Cable]> = [];
+  for (const c of graph.cables) {
+    const a = byId.get(c.from.node);
+    const b = byId.get(c.to.node);
+    if (!a || !b || !layout[a.id] || !layout[b.id]) continue;
+    segs.push([portPoint(a, config, layout[a.id], "out", c.from.port), portPoint(b, config, layout[b.id], "in", c.to.port), c]);
+  }
+  const side = (a: Point, b: Point, c: Point) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  let crossings = 0;
+  for (let i = 0; i < segs.length; i++) {
+    for (let j = i + 1; j < segs.length; j++) {
+      const [p, q] = segs[i];
+      const [r, t] = segs[j];
+      if (side(r, t, p) * side(r, t, q) < 0 && side(p, q, r) * side(p, q, t) < 0) crossings++;
+    }
+  }
+  let behind = 0;
+  for (const [p, q, c] of segs) {
+    const hit = graph.nodes.some((n) => {
+      if (n.id === c.from.node || n.id === c.to.node || !layout[n.id]) return false;
+      const { w, h } = nodeSize(n, config);
+      const r = layout[n.id];
+      for (let k = 1; k < 20; k++) {
+        const x = p.x + ((q.x - p.x) * k) / 20;
+        const y = p.y + ((q.y - p.y) * k) / 20;
+        if (x > r.x && x < r.x + w && y > r.y && y < r.y + h) return true;
+      }
+      return false;
+    });
+    if (hit) behind++;
+  }
+  return crossings * 3 + behind;
+}
 
 /** Disposizione a colonne: profondità = cammino più lungo dagli ingressi; riga = canale più basso del nodo. */
 export function autoLayout(graph: Graph, config: CamillaConfig): Layout {
@@ -195,21 +238,133 @@ export function autoLayout(graph: Graph, config: CamillaConfig): Layout {
     colX.set(d, ceilGrid(x));
     x = ceilGrid(x) + (widthOf.get(d) ?? 0) + COL_GAP;
   }
-  let bottom = 0;
-  for (const [d, nodes] of columns) {
+  // Altezza: ogni nodo si allinea alla media delle porte da cui riceve i cavi, così i cavi
+  // restano corti e quasi orizzontali; se due nodi di una colonna si sovrappongono, si impilano.
+  // (Prima ogni canale aveva una corsia fissa di LANE_H: con molti canali le uscite finivano
+  // lontanissime e i cavi scendevano a ventaglio incrociandosi.)
+  const incomingOf = new Map<string, Cable[]>();
+  const outgoingOf = new Map<string, Cable[]>();
+  for (const c of graph.cables) {
+    if (!byId.has(c.from.node) || !byId.has(c.to.node)) continue;
+    incomingOf.set(c.to.node, [...(incomingOf.get(c.to.node) ?? []), c]);
+    outgoingOf.set(c.from.node, [...(outgoingOf.get(c.from.node) ?? []), c]);
+  }
+  const depths = [...columns.keys()].sort((a, b) => a - b);
+  const mean = (v: number[]) => v.reduce((x, y) => x + y, 0) / v.length;
+  /** Altezza ideale di un nodo rispetto ai vicini già piazzati (prima/dopo di lui). */
+  const wanted = (n: GraphNode, side: "in" | "out"): number | null => {
+    const list = (side === "in" ? incomingOf : outgoingOf).get(n.id) ?? [];
+    const ys = list.flatMap((c) => {
+      const other = byId.get(side === "in" ? c.from.node : c.to.node)!;
+      if (!layout[other.id]) return [];
+      const there = portPoint(other, config, layout[other.id], side === "in" ? "out" : "in", side === "in" ? c.from.port : c.to.port).y;
+      const here = portPoint(n, config, { x: 0, y: 0 }, side, side === "in" ? c.to.port : c.from.port).y;
+      return [there - here];
+    });
+    return ys.length ? mean(ys) : null;
+  };
+  /** Mette i nodi di una colonna all'altezza voluta, impilandoli senza sovrapposizioni. */
+  const placeColumn = (d: number, target: Map<string, number>) => {
+    const nodes = columns.get(d)!;
+    // le uscite restano in ordine di canale; gli altri nodi in ordine di altezza voluta
     nodes.sort(
       (a, b) =>
-        (lane.get(a.id) ?? 0) - (lane.get(b.id) ?? 0) || (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id),
+        (a.kind === "output" && b.kind === "output" ? (a.channel ?? 0) - (b.channel ?? 0) : 0) ||
+        (target.get(a.id) ?? 0) - (target.get(b.id) ?? 0) ||
+        (lane.get(a.id) ?? 0) - (lane.get(b.id) ?? 0) ||
+        (a.order ?? 0) - (b.order ?? 0) ||
+        a.id.localeCompare(b.id),
     );
-    let y = 0;
+    let y = -Infinity;
     for (const n of nodes) {
-      const size = nodeSize(n, config);
-      const top = ceilGrid(Math.max(y, (lane.get(n.id) ?? 0) * LANE_H));
+      // sulla griglia, come lo Snap: i blocchi spostati a mano restano allineati con questi
+      const top = Math.max(Math.round((target.get(n.id) ?? 0) / GRID) * GRID, ceilGrid(y)) || 0;
       layout[n.id] = { x: colX.get(d) ?? 0, y: top };
-      y = top + size.h + 16;
-      bottom = Math.max(bottom, y);
+      y = top + nodeSize(n, config).h + 4;
     }
+  };
+  // 1) in avanti: ogni colonna si allinea ai cavi che arrivano
+  for (const d of depths) {
+    const target = new Map<string, number>();
+    for (const n of columns.get(d)!) target.set(n.id, wanted(n, "in") ?? (lane.get(n.id) ?? n.channel ?? 0) * (IO_H + 16));
+    placeColumn(d, target);
   }
+  // 2) indietro e 3) di nuovo in avanti: ogni nodo si mette a metà tra chi gli manda e chi riceve
+  const both = (n: GraphNode) => {
+    const a = wanted(n, "in");
+    const b = wanted(n, "out");
+    return a !== null && b !== null ? (a + b) / 2 : (a ?? b ?? layout[n.id]?.y ?? 0);
+  };
+  for (const d of [...depths].reverse().slice(1)) {
+    if (d === depths[0]) continue; // gli ingressi del dispositivo restano in ordine di canale
+    const target = new Map<string, number>();
+    for (const n of columns.get(d)!) target.set(n.id, both(n));
+    placeColumn(d, target);
+  }
+  // passata finale in avanti solo sui cavi in arrivo: le catene di blocchi tornano dritte.
+  // In più un blocco che sta sul percorso di cavi che lo scavalcano (es. dal mixer a un blocco
+  // multicanale più avanti) sale sopra quel fascio, e la sua catena lo segue.
+  const depthOf2 = (id: string) => depth.get(id) ?? 0;
+  /** Altezze occupate dai cavi che attraversano la fascia x [x0, x1] senza fermarsi in questa colonna. */
+  const passingBands = (d: number, x0: number, x1: number): Array<[number, number]> => {
+    const bands: Array<[number, number]> = [];
+    for (const c of graph.cables) {
+      const a = byId.get(c.from.node);
+      const b = byId.get(c.to.node);
+      if (!a || !b || !layout[a.id] || !layout[b.id]) continue;
+      if (!(depthOf2(a.id) < d && depthOf2(b.id) > d)) continue;
+      const p = portPoint(a, config, layout[a.id], "out", c.from.port);
+      const q = portPoint(b, config, layout[b.id], "in", c.to.port);
+      // il cavo è una curva a S con tangenti orizzontali: y segue una smoothstep tra i due capi
+      const yAt = (x: number) => {
+        const t = Math.min(1, Math.max(0, (x - p.x) / Math.max(1, q.x - p.x)));
+        return p.y + (q.y - p.y) * (3 * t * t - 2 * t * t * t);
+      };
+      const ys = [yAt(x0), yAt((x0 + x1) / 2), yAt(x1)];
+      bands.push([Math.min(...ys), Math.max(...ys)]);
+    }
+    return bands;
+  };
+  const MARGIN_Y = 10;
+  for (const d of depths.slice(1)) {
+    const target = new Map<string, number>();
+    for (const n of columns.get(d)!) target.set(n.id, wanted(n, "in") ?? layout[n.id]?.y ?? 0);
+    placeColumn(d, target);
+    if (d === depths[depths.length - 1]) continue; // le uscite restano allineate ai loro cavi
+    const nodes = columns.get(d)!;
+    const x0 = colX.get(d) ?? 0;
+    const x1 = x0 + (widthOf.get(d) ?? 0);
+    const bands = passingBands(d, x0, x1);
+    if (bands.length === 0) continue;
+    // si tiene lo spostamento solo se la disposizione diventa più leggibile
+    const before = new Map(nodes.map((n) => [n.id, layout[n.id]]));
+    const scoreBefore = layoutScore(graph, config, layout);
+    // chi sta sul percorso dei cavi si sposta dalla parte più vicina (sopra o sotto il fascio)
+    const free = (top: number, h: number) => !bands.some(([lo, hi]) => top < hi + MARGIN_Y && top + h > lo - MARGIN_Y);
+    const nearestFree = (top: number, h: number): number => {
+      if (free(top, h)) return top;
+      for (let step = GRID; step < 4000; step += GRID) {
+        if (free(top - step, h)) return top - step;
+        if (free(top + step, h)) return top + step;
+      }
+      return top;
+    };
+    for (const n of nodes) layout[n.id] = { x: layout[n.id].x, y: nearestFree(layout[n.id].y, nodeSize(n, config).h) };
+    // di nuovo in ordine, senza sovrapposizioni tra blocchi
+    let y = -Infinity;
+    for (const n of [...nodes].sort((p, q) => layout[p.id].y - layout[q.id].y)) {
+      const h = nodeSize(n, config).h;
+      const top = layout[n.id].y < y ? nearestFree(ceilGrid(y), h) : layout[n.id].y;
+      layout[n.id] = { x: layout[n.id].x, y: Math.max(top, ceilGrid(y)) || 0 };
+      y = layout[n.id].y + h + 4;
+    }
+    if (layoutScore(graph, config, layout) >= scoreBefore) for (const [id, pos] of before) layout[id] = pos;
+  }
+  // tutto il grafo parte da y = 0
+  const minY = Math.min(...Object.values(layout).map((p) => p.y));
+  if (Number.isFinite(minY) && minY !== 0) for (const id of Object.keys(layout)) layout[id] = { ...layout[id], y: layout[id].y - minY };
+  let bottom = 0;
+  for (const n of active) if (layout[n.id]) bottom = Math.max(bottom, layout[n.id].y + nodeSize(n, config).h + 16);
 
   // blocchi liberi: una fila sotto il resto
   let fx = 0;

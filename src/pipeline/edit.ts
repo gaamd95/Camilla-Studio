@@ -386,3 +386,141 @@ export function setProcessorParameters(
   if (!processor) return config;
   return { ...config, processors: { ...config.processors, [name]: { ...processor, parameters } } };
 }
+
+// ---------------------------------------------------------------------------
+// Pipeline e dispositivi
+// ---------------------------------------------------------------------------
+
+/** Confronto tra i canali dei dispositivi e quelli gestiti dai mixer della pipeline. */
+export interface DeviceFit {
+  capture: number;
+  playback: number;
+  /** Primo mixer della pipeline e suoi ingressi (null se non c'è un mixer). */
+  first: { name: string; inputs: number } | null;
+  /** Ultimo mixer della pipeline e sue uscite. */
+  last: { name: string; outputs: number } | null;
+  /** True se la pipeline va adattata ai dispositivi. */
+  mismatch: boolean;
+}
+
+/** Mixer attivi della pipeline, in ordine. I bypassati non contano: CamillaDSP li salta. */
+function mixerSteps(config: CamillaConfig): string[] {
+  return (config.pipeline ?? []).flatMap((s) => (s.type === "Mixer" && !s.bypassed && config.mixers?.[s.name] ? [s.name] : []));
+}
+
+/** Mixer nuovo inserito nella pipeline: in fondo se cambia il numero di canali (i passi esistenti restano com'erano), altrimenti all'inizio. */
+function withNewMixer(config: CamillaConfig): CamillaConfig {
+  const capture = config.devices.capture.channels;
+  const playback = config.devices.playback.channels;
+  const created = addMixer(config, capture, playback);
+  const step: PipelineStep = { type: "Mixer", name: created.name, description: null, bypassed: null };
+  const pipeline = created.config.pipeline ?? [];
+  return { ...created.config, pipeline: capture === playback ? [step, ...pipeline] : [...pipeline, step] };
+}
+
+export function deviceFit(config: CamillaConfig): DeviceFit {
+  const capture = config.devices.capture.channels;
+  const playback = config.devices.playback.channels;
+  const names = mixerSteps(config);
+  if (names.length === 0) return { capture, playback, first: null, last: null, mismatch: capture !== playback };
+  const first = config.mixers![names[0]];
+  const last = config.mixers![names[names.length - 1]];
+  return {
+    capture,
+    playback,
+    first: { name: names[0], inputs: first.channels.in },
+    last: { name: names[names.length - 1], outputs: last.channels.out },
+    mismatch: first.channels.in !== capture || last.channels.out !== playback,
+  };
+}
+
+/**
+ * Ridimensiona un mixer e collega direttamente i canali nuovi: ogni ingresso nuovo va
+ * all'uscita con lo stesso numero se è libera, altrimenti alla prima uscita libera.
+ * Così nessun ingresso aggiunto resta senza destinazione.
+ */
+function resizeMixer(config: CamillaConfig, name: string, inputs: number, outputs: number): CamillaConfig {
+  const before = config.mixers?.[name];
+  if (!before) return config;
+  let next = setMixerChannelCounts(config, name, inputs, outputs);
+  const free = (k: number) => !next.mixers![name].mapping.some((m) => m.dest === k && m.sources.length > 0);
+  const mixer = next.mixers![name];
+  for (let k = before.channels.in; k < mixer.channels.in; k++) {
+    const hasDest = mixer.mapping.some((m) => m.sources.some((src) => src.channel === k));
+    if (hasDest) continue;
+    let dest = k < mixer.channels.out && free(k) ? k : -1;
+    for (let d = 0; dest < 0 && d < mixer.channels.out; d++) if (free(d)) dest = d;
+    if (dest >= 0) next = toggleMixerSource(next, name, dest, k);
+  }
+  return next;
+}
+
+/**
+ * Adatta la pipeline ai canali dei dispositivi:
+ * - il primo mixer prende tanti ingressi quanti la cattura, l'ultimo tante uscite quanti la riproduzione;
+ * - senza mixer, se cattura e riproduzione hanno canali diversi ne crea uno in fondo alla pipeline;
+ * - i canali nuovi sono collegati direttamente; i filtri su canali che non esistono più vengono ristretti.
+ */
+export function fitPipelineToDevices(config: CamillaConfig): CamillaConfig {
+  const fit = deviceFit(config);
+  if (!fit.mismatch) return config;
+  let next = config;
+  if (!fit.first || !fit.last) {
+    next = withNewMixer(next);
+  } else if (fit.first.name === fit.last.name) {
+    next = resizeMixer(next, fit.first.name, fit.capture, fit.playback);
+  } else {
+    const first = next.mixers![fit.first.name];
+    next = resizeMixer(next, fit.first.name, fit.capture, first.channels.out);
+    const last = next.mixers![fit.last.name];
+    next = resizeMixer(next, fit.last.name, last.channels.in, fit.playback);
+  }
+  // i passi Filter non possono puntare a canali che a quel punto non esistono
+  let count = fit.capture;
+  const pipeline: PipelineStep[] = [];
+  for (const step of next.pipeline ?? []) {
+    if (step.type === "Mixer") {
+      if (!step.bypassed) count = next.mixers?.[step.name]?.channels.out ?? count;
+      pipeline.push(step);
+    } else if (step.type === "Filter" && Array.isArray(step.channels) && step.channels.length > 0) {
+      const channels = step.channels.filter((c) => c < count);
+      if (channels.length > 0) pipeline.push(channels.length === step.channels.length ? step : ({ ...step, channels } as FilterStep));
+    } else {
+      pipeline.push(step);
+    }
+  }
+  return { ...next, pipeline };
+}
+
+/** Crea un mixer con ingressi e uscite dei dispositivi collegati uno a uno (vedi withNewMixer per la posizione). */
+export function createFirstMixer(config: CamillaConfig): CamillaConfig {
+  return withNewMixer(config);
+}
+
+/** Cosa cambia adattando la pipeline ai dispositivi: righe da mostrare nella conferma. */
+export interface FitSummary {
+  mixers: Array<{ name: string; from: { in: number; out: number } | null; to: { in: number; out: number } }>;
+  /** Passi Filter tolti o ristretti perché puntavano a canali che non esistono più. */
+  stepsChanged: number;
+  /** Collegamenti del mixer tolti perché fuori dai nuovi canali. */
+  linksRemoved: number;
+}
+
+export function summarizeFit(before: CamillaConfig, after: CamillaConfig): FitSummary {
+  const mixers: FitSummary["mixers"] = [];
+  for (const [name, m] of Object.entries(after.mixers ?? {})) {
+    const old = before.mixers?.[name];
+    if (!old || old.channels.in !== m.channels.in || old.channels.out !== m.channels.out) {
+      mixers.push({ name, from: old ? { ...old.channels } : null, to: { ...m.channels } });
+    }
+  }
+  const sig = (c: CamillaConfig) => (c.pipeline ?? []).filter((s) => s.type === "Filter").map((s) => JSON.stringify(s));
+  const afterSteps = new Set(sig(after));
+  const stepsChanged = sig(before).filter((x) => !afterSteps.has(x)).length;
+  const removed = Object.entries(before.mixers ?? {}).reduce((n, [name, m]) => {
+    const now = after.mixers?.[name];
+    if (!now) return n;
+    return n + m.mapping.reduce((k, x) => k + x.sources.filter((src) => !now.mapping.some((y) => y.dest === x.dest && y.sources.some((z) => z.channel === src.channel))).length, 0);
+  }, 0);
+  return { mixers, stepsChanged, linksRemoved: removed };
+}

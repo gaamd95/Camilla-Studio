@@ -1,4 +1,4 @@
-export type IconName = "meters" | "channels" | "eq" | "mixer" | "pipeline" | "configs" | "devices" | "system" | "lock";
+export type IconName = "meters" | "channels" | "eq" | "mixer" | "pipeline" | "configs" | "devices" | "system" | "lock" | "sync" | "sync-in";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   meters: (
@@ -60,6 +60,18 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <>
       <rect x="5" y="11" width="14" height="9" rx="2" />
       <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </>
+  ),
+  /** sincronizzazione nei due sensi */
+  sync: (
+    <>
+      <path d="M4 9h13l-3-3M20 15H7l3 3" />
+    </>
+  ),
+  /** sincronizzazione in un solo senso (Windows -> fader) */
+  "sync-in": (
+    <>
+      <path d="M4 12h14l-4-4M18 12l-4 4" />
     </>
   ),
 };

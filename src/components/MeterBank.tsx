@@ -30,6 +30,8 @@ export interface MeterBankProps {
   labels: string[];
   /** Canale da leggere per ogni meter (default: 0, 1, 2, ...). */
   indices?: number[];
+  /** Barre orizzontali sottili (vista Ascolto sul telefono). */
+  horizontal?: boolean;
 }
 
 /**
@@ -37,7 +39,7 @@ export interface MeterBankProps {
  * picco, led di clip). Il disegno avviene in requestAnimationFrame scrivendo
  * direttamente negli stili, senza passare da React.
  */
-export function MeterBank({ side, labels, indices }: MeterBankProps) {
+export function MeterBank({ side, labels, indices, horizontal = false }: MeterBankProps) {
   const refs = useRef<ChannelRefs[]>([]);
   const count = labels.length;
   const indexKey = indices?.join(",") ?? "";
@@ -76,11 +78,13 @@ export function MeterBank({ side, labels, indices }: MeterBankProps) {
         const held = current ? st.hold.update(peak, now) : (st.hold.reset(), -Infinity);
         if (peak >= 0) st.clipUntil = now + CLIP_HOLD_MS;
 
-        if (el.rms) el.rms.style.clipPath = `inset(${(1 - dbToFraction(st.rms)) * 100}% 0 0 0)`;
-        if (el.peak) el.peak.style.clipPath = `inset(${(1 - dbToFraction(st.peak)) * 100}% 0 0 0)`;
+        const clip = (f: number) => (horizontal ? `inset(0 ${(1 - f) * 100}% 0 0)` : `inset(${(1 - f) * 100}% 0 0 0)`);
+        if (el.rms) el.rms.style.clipPath = clip(dbToFraction(st.rms));
+        if (el.peak) el.peak.style.clipPath = clip(dbToFraction(st.peak));
         if (el.hold) {
           const fraction = dbToFraction(held);
-          el.hold.style.bottom = `${fraction * 100}%`;
+          if (horizontal) el.hold.style.left = `${fraction * 100}%`;
+          else el.hold.style.bottom = `${fraction * 100}%`;
           el.hold.style.opacity = fraction > 0 ? "1" : "0";
           el.hold.dataset.hot = held > -3 ? "true" : "false";
         }
@@ -92,17 +96,19 @@ export function MeterBank({ side, labels, indices }: MeterBankProps) {
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [side, count, indexKey]);
+  }, [side, count, indexKey, horizontal]);
 
   return (
-    <div className="meter-bank">
-      <div className="meter-scale" aria-hidden="true">
-        {TICKS.map((db) => (
-          <span key={db} style={{ bottom: `${dbToFraction(db) * 100}%` }}>
-            {db}
-          </span>
-        ))}
-      </div>
+    <div className={horizontal ? "meter-bank meter-bank-h" : "meter-bank"}>
+      {!horizontal && (
+        <div className="meter-scale" aria-hidden="true">
+          {TICKS.map((db) => (
+            <span key={db} style={{ bottom: `${dbToFraction(db) * 100}%` }}>
+              {db}
+            </span>
+          ))}
+        </div>
+      )}
       {labels.map((label, i) => (
         <div className="meter" key={i}>
           <span
@@ -133,7 +139,7 @@ export function MeterBank({ side, labels, indices }: MeterBankProps) {
             />
             <div className="meter-grid" aria-hidden="true">
               {TICKS.map((db) => (
-                <i key={db} style={{ bottom: `${dbToFraction(db) * 100}%` }} />
+                <i key={db} style={horizontal ? { left: `${dbToFraction(db) * 100}%` } : { bottom: `${dbToFraction(db) * 100}%` }} />
               ))}
             </div>
           </div>

@@ -5,6 +5,7 @@ import { dbOfY, freqOfX, nodeAt, nodeDb, xOfFreq, yOfDb } from "../eq/plot.ts";
 import type { NodeView } from "../eq/plot.ts";
 import { beginGesture, endGesture, previewParameters } from "../state/eq.ts";
 import type { GraphApi } from "./EqGraph.tsx";
+import { createWheelClassifier } from "../lib/wheel.ts";
 
 /**
  * Gestione del puntatore sul grafico (pointer events: mouse, penna e dita).
@@ -64,6 +65,8 @@ export function useEqInteraction(handlers: EqInteractionHandlers): (api: GraphAp
   return useCallback((api: GraphApi) => {
     const { canvas, ui } = api;
     let drag: Drag | null = null;
+    /** Bloccato: punto in cui si è premuto su un nodo, per avvisare se si prova a trascinarlo. */
+    let lockedPress: { x: number; y: number } | null = null;
     let pending: { name: string; parameters: FilterParameters } | null = null;
     let lastEmptyDown: { time: number; x: number; y: number } | null = null;
     let wheelTimer: ReturnType<typeof setTimeout> | null = null;
@@ -190,7 +193,10 @@ export function useEqInteraction(handlers: EqInteractionHandlers): (api: GraphAp
       event.preventDefault();
       canvas.setPointerCapture(event.pointerId);
       handlersRef.current.onSelect(view.node.name);
-      if (handlersRef.current.readOnly) return;
+      if (handlersRef.current.readOnly) {
+        lockedPress = { x, y };
+        return;
+      }
       drag = {
         pointerId: event.pointerId,
         name: view.node.name,
@@ -220,6 +226,10 @@ export function useEqInteraction(handlers: EqInteractionHandlers): (api: GraphAp
     const onPointerMove = (event: PointerEvent) => {
       const { x, y } = local(event);
       if (touches.has(event.pointerId)) touches.set(event.pointerId, { x, y });
+      if (lockedPress && Math.hypot(x - lockedPress.x, y - lockedPress.y) > 4) {
+        lockedPress = null;
+        handlersRef.current.onRefuse?.();
+      }
 
       if (!drag) {
         if (event.pointerType !== "mouse") return;
@@ -279,6 +289,7 @@ export function useEqInteraction(handlers: EqInteractionHandlers): (api: GraphAp
 
     const onPointerUp = (event: PointerEvent) => {
       touches.delete(event.pointerId);
+      lockedPress = null;
       if (!drag) return;
       if (event.pointerId === drag.pointerId) {
         endDrag(event.type !== "pointercancel");
@@ -296,11 +307,14 @@ export function useEqInteraction(handlers: EqInteractionHandlers): (api: GraphAp
       api.requestDraw();
     };
 
+    const wheelKind = createWheelClassifier();
     const onWheel = (event: WheelEvent) => {
       if (drag) {
         event.preventDefault();
         return;
       }
+      // solo la rotella del mouse cambia la Q: col trackpad la pagina scorre (la Q si cambia con Alt+trascina)
+      if (wheelKind(event) !== "mouse") return;
       const { x, y } = local(event);
       const view = hit(x, y, false);
       // la rotella agisce solo sopra un nodo: altrove la pagina scorre normalmente

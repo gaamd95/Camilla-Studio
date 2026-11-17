@@ -24,6 +24,8 @@ import {
   validateDraft,
 } from "../devices/model.ts";
 import type { DeviceSide, FieldDef, Section } from "../devices/model.ts";
+import { fromDraft } from "../devices/model.ts";
+import { fitPipelineToDevices, summarizeFit } from "../pipeline/edit.ts";
 import { locale, t } from "../i18n/index.ts";
 import { camilla } from "../state/client.ts";
 import { askConfirm } from "../state/dialogs.ts";
@@ -415,9 +417,23 @@ export function DevicesView() {
 
   const ask = async () => {
     if (errorCount(errors) > 0 || !dirty) return;
+    // cosa cambia anche nella pipeline (mixer adattati, passi o collegamenti tolti)
+    const changes: string[] = [];
+    if (config && stored) {
+      const summary = summarizeFit(config, fitPipelineToDevices(fromDraft(config, stored)));
+      for (const m of summary.mixers) {
+        changes.push(
+          m.from
+            ? t("Mixer «{name}»: {fin}→{fout} diventa {tin}→{tout}.", { name: m.name, fin: m.from.in, fout: m.from.out, tin: m.to.in, tout: m.to.out })
+            : t("Nuovo mixer «{name}» {tin}→{tout}.", { name: m.name, tin: m.to.in, tout: m.to.out }),
+        );
+      }
+      if (summary.linksRemoved > 0) changes.push(t("Tolti {n} collegamenti del mixer su canali che non esistono più.", { n: summary.linksRemoved }));
+      if (summary.stepsChanged > 0) changes.push(t("Tolti o ridotti {n} passi della pipeline su canali che non esistono più.", { n: summary.stepsChanged }));
+    }
     const ok = await askConfirm({
       title: t("Applicare i dispositivi?"),
-      body: t("L'audio si interromperà per qualche secondo mentre CamillaDSP riapre i dispositivi."),
+      body: [t("L'audio si interromperà per qualche secondo mentre CamillaDSP riapre i dispositivi."), ...changes].join("\n"),
       confirmLabel: t("Applica dispositivi"),
       danger: true,
     });

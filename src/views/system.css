@@ -38,7 +38,7 @@
   gap: 10px;
   padding: 4px 6px 4px 4px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 2px;
   background: none;
   font-weight: 600;
   cursor: pointer;
@@ -54,7 +54,7 @@
   flex: none;
   width: 42px;
   height: 24px;
-  border-radius: 999px;
+  border-radius: 2px;
   border: 1px solid var(--panel-edge);
   background: var(--well);
   transition: background 0.15s, border-color 0.15s;
@@ -89,7 +89,7 @@
   gap: 8px;
   padding: 3px 10px 3px 8px;
   border: 1px solid var(--panel-edge);
-  border-radius: 999px;
+  border-radius: 2px;
   font-size: 12.5px;
   color: var(--text-dim);
 }
@@ -109,7 +109,7 @@
 
 .sys-tag {
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: 2px;
   background: rgba(255, 77, 79, 0.16);
   color: var(--red);
   font-size: 11px;
@@ -126,7 +126,7 @@
   gap: 8px;
   padding: 14px 16px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 3px;
   background: var(--well);
 }
 
@@ -161,7 +161,7 @@
 
 .sys-bar {
   height: 6px;
-  border-radius: 999px;
+  border-radius: 2px;
   background: var(--line);
   overflow: hidden;
 }
@@ -215,7 +215,7 @@
   width: 84px;
   padding: 6px 8px;
   border: 1px solid var(--panel-edge);
-  border-radius: 6px;
+  border-radius: 2px;
   background: var(--well);
   color: var(--text);
   font: inherit;
@@ -305,7 +305,7 @@
   margin: 0;
   padding: 8px 12px;
   border: 1px solid rgba(255, 77, 79, 0.4);
-  border-radius: 6px;
+  border-radius: 2px;
   background: rgba(255, 77, 79, 0.08);
   color: #ff9c9d;
   font-size: 12.5px;
@@ -330,7 +330,7 @@
   padding: 10px 12px;
   overflow: auto;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 3px;
   background: var(--well);
   color: var(--text-dim);
   font-family: var(--mono);
@@ -400,7 +400,7 @@
   gap: 4px;
   padding: 4px;
   border: 1px solid var(--panel-edge);
-  border-radius: 12px;
+  border-radius: 3px;
   background: var(--well);
   overflow-x: auto;
   scrollbar-width: none;
@@ -411,7 +411,7 @@
   min-height: 40px;
   padding: 8px 16px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 3px;
   background: none;
   color: var(--text-dim, var(--text));
   font-weight: 600;
@@ -428,7 +428,7 @@
   gap: 8px;
   padding: 12px;
   border: 1px solid var(--panel-edge);
-  border-radius: 10px;
+  border-radius: 3px;
   background: var(--well);
   min-width: 0;
 }

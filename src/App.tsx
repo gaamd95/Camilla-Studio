@@ -6,7 +6,7 @@ import { ConnectionBadge } from "./components/ConnectionBadge.tsx";
 import { DialogHost } from "./components/DialogHost.tsx";
 import { Icon } from "./components/Icon.tsx";
 import type { IconName } from "./components/Icon.tsx";
-import { EditLockToggle, LockGate } from "./components/EditLockToggle.tsx";
+import { EditLockToggle, LockGate, LockNotice } from "./components/EditLockToggle.tsx";
 import { UNLOCK_HINT, useEditLock, useEditLockSync } from "./state/lock.ts";
 import { t } from "./i18n/index.ts";
 import { StatusBar } from "./components/StatusBar.tsx";
@@ -86,14 +86,8 @@ export function App() {
     <div className="app" data-nav={nav}>
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </span>
-          <span className="brand-name">
-            Camilla <b>Studio</b>
-          </span>
+          <img className="brand-name" src="/brand/camilla-studio-logo.svg" alt="Camilla Studio" />
+          <img className="brand-mark" src="/brand/camilla-studio-mark.svg" alt="Camilla Studio" />
         </div>
         <nav className="nav" aria-label={t("Sezioni")}>
           {MAIN_VIEWS.map(navItem)}
@@ -104,16 +98,18 @@ export function App() {
         <button type="button" className="nav-toggle" onClick={toggleNav} aria-label={nav === "rail" ? t("Espandi il menu") : t("Comprimi il menu")} aria-expanded={nav === "full"}>
           ☰
         </button>
+        <img className="topbar-mark" src="/brand/camilla-studio-mark.svg" alt="" aria-hidden="true" />
         <h1>{t(view.label)}</h1>
         <div className="topbar-right">
           {unsaved && (
             <span className="unsaved-pill" role="status">
               {t("Modifiche non salvate")}
-              <button type="button" onClick={() => void saveToActive()}>
+              <button type="button" className="unsaved-save" onClick={() => void saveToActive()}>
                 {t("Salva")}
               </button>
               <button
                 type="button"
+                className="unsaved-discard"
                 disabled={locked}
                 title={locked ? t(UNLOCK_HINT) : t("Torna alla config salvata")}
                 onClick={() => void discardWithConfirm()}
@@ -127,15 +123,14 @@ export function App() {
         </div>
       </header>
 
+      <LockNotice />
       <main className="content">
         {view.id === "channels" ? (
           <LockGate>
             <ChannelsView />
           </LockGate>
         ) : view.id === "eq" ? (
-          <LockGate>
-            <EqView />
-          </LockGate>
+          <EqView />
         ) : view.id === "configs" ? (
           <LockGate>
             <ConfigView />

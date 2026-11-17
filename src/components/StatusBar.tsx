@@ -26,9 +26,9 @@ function fileName(path: string | null): string | null {
   return path.split(/[\\/]/).pop() || path;
 }
 
-function Item({ label, value, title }: { label: string; value: string; title?: string }) {
+function Item({ label, value, title, className }: { label: string; value: string; title?: string; className?: string }) {
   return (
-    <div className="status-item" title={title}>
+    <div className={className ? `status-item ${className}` : "status-item"} title={title}>
       <span className="status-label">{label}</span>
       <span className="status-value">{value}</span>
     </div>
@@ -103,14 +103,19 @@ export function StatusBar() {
   const stop = stopReasonText(s.stopReason);
   const nominalRate = s.config?.devices.capture_samplerate ?? s.config?.devices.samplerate ?? null;
   const config = fileName(s.configPath);
+  // sul telefono si vedono solo stato e config; il resto si apre a richiesta
+  const [details, setDetails] = useState(false);
 
   return (
-    <footer className="statusbar">
+    <footer className="statusbar" data-details={details}>
       <div className="status-item status-state" data-state={s.state ?? "unknown"}>
         <span className="led" />
         <span className="status-value">{s.state ? (STATE_TEXT[s.state] ? t(STATE_TEXT[s.state]) : s.state) : DASH}</span>
       </div>
-      {stop && <Item label={t("Motivo dello stop")} value={stop} />}
+      <button type="button" className="status-more" aria-expanded={details} onClick={() => setDetails((v) => !v)}>
+        {details ? t("Meno") : t("Dettagli")}
+      </button>
+      {stop && <Item className="status-stop" label={t("Motivo dello stop")} value={stop} />}
       <Item
         label={t("Capture rate")}
         value={s.captureRate === null ? DASH : `${s.captureRate.toLocaleString(locale())} Hz`}

@@ -8,6 +8,35 @@ import { useChannelLabels } from "../state/labels.ts";
 import { camilla } from "../state/session.ts";
 import { useStudio } from "../state/store.ts";
 import { FADER_NAMES } from "../types/camilla.ts";
+import { Help } from "../components/Help.tsx";
+import { PhoneListen, usePhoneLayout } from "./PhoneListen.tsx";
+import { useEffect, useState } from "react";
+import { systemApi } from "../api/system.ts";
+import type { VolumeSyncStatus } from "../api/system.ts";
+
+/** Stato della sincronizzazione con il volume di Windows, riletto ogni pochi secondi. */
+function useVolumeSync(): VolumeSyncStatus | null {
+  const [sync, setSync] = useState<VolumeSyncStatus | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    let timer: number | undefined;
+    const tick = async () => {
+      try {
+        const status = await systemApi.status();
+        if (!cancelled) setSync(status.volume_sync);
+      } catch {
+        if (!cancelled) setSync(null);
+      }
+      if (!cancelled) timer = window.setTimeout(tick, 5000);
+    };
+    void tick();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
+  return sync;
+}
 
 const swallow = () => {
   // l'errore è già visibile: il valore riletto torna quello di prima
@@ -20,6 +49,9 @@ export function MetersView() {
   const clipped = useStudio((s) => s.clippedSamples);
   const capture = useChannelLabels("capture");
   const playback = useChannelLabels("playback");
+  const sync = useVolumeSync();
+  const syncIndex = sync?.available && sync.enabled ? FADER_NAMES.findIndex((n) => n.toLowerCase() === sync.target) : -1;
+  const phone = usePhoneLayout();
 
   if (!hasConfig) {
     return (
@@ -33,6 +65,30 @@ export function MetersView() {
             : t("Lettura della configurazione in corso.")}
         </p>
       </div>
+    );
+  }
+
+  const syncBadge = (
+    <span className="fader-sync" title={sync?.bidirectional ? t("Sincronizzato con Windows nei due sensi") : t("Segue il volume di Windows")}>
+      <Icon name={sync?.bidirectional ? "sync" : "sync-in"} size={14} />
+      Windows
+    </span>
+  );
+
+  if (phone) {
+    return (
+      <PhoneListen
+        faders={faders}
+        enabled={WRITES_ENABLED}
+        capture={capture}
+        playback={playback}
+        clipped={clipped}
+        syncIndex={syncIndex}
+        syncBadge={syncBadge}
+        onVolume={(i, db) => camilla.setFaderVolume(i, db).catch(swallow)}
+        onMute={(i, m) => camilla.setFaderMute(i, m).catch(swallow)}
+        onResetClip={() => camilla.resetClippedSamples().catch(swallow)}
+      />
     );
   }
 
@@ -71,6 +127,9 @@ export function MetersView() {
       <section className="panel panel-faders">
         <header className="panel-head">
           <h2>{t("Volume")}</h2>
+          <Help>
+            {t("Con la sincronizzazione accesa (Sistema → Volume), il fader indicato segue il volume di Windows. In modalità bidirezionale vale anche il contrario: muovendo il fader cambia il volume di Windows.")}
+          </Help>
           {!WRITES_ENABLED && (
             <span className="readonly-tag">
               <Icon name="lock" size={13} />
@@ -86,16 +145,20 @@ export function MetersView() {
               volume={faders[i]?.volume ?? null}
               mute={faders[i]?.mute ?? false}
               enabled={WRITES_ENABLED}
-              note={i === 0 ? t("segue Windows") : undefined}
+              note={
+                i === syncIndex ? (
+                  <span className="fader-sync" title={sync?.bidirectional ? t("Sincronizzato con Windows nei due sensi") : t("Segue il volume di Windows")}>
+                    <Icon name={sync?.bidirectional ? "sync" : "sync-in"} size={14} />
+                    Windows
+                  </span>
+                ) : undefined
+              }
               onVolume={(db) => camilla.setFaderVolume(i, db).catch(swallow)}
               onMute={(mute) => camilla.setFaderMute(i, mute).catch(swallow)}
             />
           ))}
         </div>
-        <p className="panel-note">
-          {t("Il fader")} <b>Main</b> {t("segue il volume di Windows (sincronizzazione nella pagina Sistema → Volume) e, se è attiva la modalità bidirezionale, muoverlo qui cambia anche il volume di Windows.")}{" "}
-          {!WRITES_ENABLED && t("In questa versione fader e mute sono in sola lettura: si potranno muovere da qui dopo i test di M3.")}
-        </p>
+        {!WRITES_ENABLED && <p className="panel-note">{t("Fader e mute in sola lettura in questa versione.")}</p>}
       </section>
     </div>
   );
