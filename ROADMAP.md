@@ -20,11 +20,11 @@ Already portable: Node/Fastify server, web UI, websocket proxy, CamillaDSP proce
 device editor (Alsa, Pulse, CoreAudio, Jack, File… are already in the model).
 
 To do:
-- [ ] **System volume**: extract a `VolumeBackend` interface from `volumeSync.ts`
-  - Windows: the current PowerShell reader (`volumeReader.ps1`)
-  - Linux: PipeWire / PulseAudio (`pactl subscribe` + `pactl get-sink-volume`, or `wpctl`), ALSA fallback (`amixer`)
-  - macOS: CoreAudio (small Swift helper, or polling via `osascript`)
-  - No backend available: the feature hides itself, the rest of the app keeps working
+- [x] **System volume, Linux**: PipeWire / PulseAudio through `pactl` (`volumeReaderPulse.ts`), same
+  line protocol as the Windows reader; hidden when pactl is missing
+- [ ] System volume, Linux without a sound server (typical headless Raspberry Pi): ALSA mixer (`amixer`)
+- [ ] System volume, macOS: CoreAudio (small Swift helper, or polling via `osascript`)
+- [ ] Test the Linux volume sync on a real machine (Proxmox VM with PipeWire)
 - [ ] **Autostart**: `systemd --user` service (Linux), `launchd` LaunchAgent (macOS);
   System > Startup shows the right option for the OS
 - [ ] **Installer** `install.sh` for Linux/macOS, with the same guarantees as `install.ps1`

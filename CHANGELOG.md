@@ -18,6 +18,8 @@ above it. The section text becomes the GitHub release notes.
 - QR code for each network address in System > Remote access, with connection tips
 - Pipeline: Fit / Fill / 1:1 zoom, trackpad pan and pinch zoom, Shift multi-selection with group move
 - Mixer: a second mixer can be added; "?" help popovers across the views
+- **Linux: system volume sync** with PipeWire or PulseAudio (through `pactl`), both directions,
+  same startup mute safety as on Windows
 
 ### Changed
 - New "console" look: dark violet surfaces, UV details, orange accent, clearer Save and Discard
@@ -26,9 +28,11 @@ above it. The section text becomes the GitHub release notes.
 - Pipeline auto layout aligns blocks with their incoming cables and avoids crossings
 - Applying a different channel count in Devices resizes the mixers to match, listed in the confirmation
 - Mouse wheel adjusts values; trackpad scrolling only scrolls
+- Volume texts say "system volume" instead of "Windows volume"; the fader badge shows the actual OS
 
 ### Fixed
 - Collapsed sidebar on tablets: menu labels no longer overflow
+- Pipeline: ports in error pulse red again (a duplicate animation turned them orange)
 
 ## [0.7.0] - 2026-11-16
 
