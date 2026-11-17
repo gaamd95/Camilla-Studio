@@ -6,6 +6,8 @@ import type { LoadedSettings } from "../settings.ts";
 import { isLanExposed, isSameOrigin } from "../wsProxy.ts";
 import { CamillaProcess, CamillaProcessError } from "./camillaProcess.ts";
 import type { CamillaProcessOptions } from "./camillaProcess.ts";
+import { autostartInfo } from "./autostart.ts";
+import type { AutostartEnv } from "./autostart.ts";
 import { EditLock } from "./editLock.ts";
 import { RemoteAccess } from "./remoteAccess.ts";
 import { tailFile } from "./logFiles.ts";
@@ -28,6 +30,7 @@ export interface SystemOptions {
   platform?: NodeJS.Platform;
   volumeSync?: Partial<VolumeSyncOptions>;
   camillaProcess?: Partial<CamillaProcessOptions>;
+  autostart?: AutostartEnv;
   /**
    * true (default, usato dai test): i servizi partono in onReady. index.ts usa false e chiama
    * startServices() solo dopo listen(), così una seconda istanza che fallisce con EADDRINUSE
@@ -44,23 +47,8 @@ export interface SystemServices {
   startServices: () => Promise<void>;
 }
 
-const AUTOSTART_SHORTCUT = "Camilla Studio.lnk";
-
-function autostartShortcut(platform: NodeJS.Platform): string | null {
-  if (platform !== "win32" || !process.env.APPDATA) return null;
-  return path.join(
-    process.env.APPDATA,
-    "Microsoft",
-    "Windows",
-    "Start Menu",
-    "Programs",
-    "Startup",
-    AUTOSTART_SHORTCUT,
-  );
-}
-
 /**
- * Sezione "Sistema": sincronizzazione del volume di Windows, gestione del processo
+ * Sezione "Sistema": sincronizzazione del volume di sistema, gestione del processo
  * CamillaDSP, log e spegnimento di Studio. Tutto sotto /api/system.
  */
 export function registerSystem(app: FastifyInstance, options: SystemOptions): SystemServices {
@@ -123,7 +111,6 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
   };
 
   const snapshot = async (request?: FastifyRequest) => {
-    const shortcut = autostartShortcut(platform);
     return {
       platform,
       studio: {
@@ -143,13 +130,7 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
         label: msg(request, entry.label),
         exists: existsSync(entry.file),
       })),
-      autostart: {
-        supported: shortcut !== null,
-        installed: shortcut !== null && existsSync(shortcut),
-        install_script: path.join(rootDir, "scripts", "install-autostart.ps1"),
-        uninstall_script: path.join(rootDir, "scripts", "uninstall-autostart.ps1"),
-        launcher: path.join(rootDir, "start-studio-hidden.vbs"),
-      },
+      autostart: autostartInfo(platform, rootDir, options.autostart),
     };
   };
 

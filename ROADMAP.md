@@ -25,17 +25,19 @@ To do:
 - [ ] System volume, Linux without a sound server (typical headless Raspberry Pi): ALSA mixer (`amixer`)
 - [ ] System volume, macOS: CoreAudio (small Swift helper, or polling via `osascript`)
 - [ ] Test the Linux volume sync on a real machine (Proxmox VM with PipeWire)
-- [ ] **Autostart**: `systemd --user` service (Linux), `launchd` LaunchAgent (macOS);
+- [x] **Autostart**: `systemd --user` service (Linux, `--boot` enables linger), `launchd` LaunchAgent (macOS);
   System > Startup shows the right option for the OS
-- [ ] **Installer** `install.sh` for Linux/macOS, with the same guarantees as `install.ps1`
+- [x] **Installer** `install.sh` for Linux/macOS, with the same guarantees as `install.ps1`
   (backup, never overwrite configs, SHA256 check, `--dry-run`, unattended mode).
   Downloads the right CamillaDSP build: linux-amd64, linux-aarch64 (Raspberry Pi), macos-aarch64/amd64
-- [ ] **Launch script** `start-studio.sh` (equivalent of the `.bat`/`.vbs`)
+- [x] **Launch script** `start-studio.sh` (equivalent of the `.bat`/`.vbs`)
 - [ ] **Tray icon**: Windows only; optional on Linux/macOS. The installable web app (PWA, the manifest
   is already there) can cover "open Studio with one click"
 - [ ] **Headless Raspberry Pi** as a first-class setup: Studio on the Pi, controlled from a tablet/phone.
   Revisit the Remote access defaults for this scenario
-- [ ] Paths and messages: no hard-coded `C:\camilladsp` or "Windows" wording on other OSes
+- [x] Paths and messages: no hard-coded `C:\camilladsp` or "Windows" wording on other OSes
+  (default folder `~/camilladsp`; remaining Windows-only texts: firewall help and the tray icon)
+- [ ] Test `install.sh`, autostart and launcher on real machines (so far: CI with fakes)
 - [ ] macOS back in CI
 - [ ] Real hardware testing: a Linux PC, a Mac, a Raspberry Pi 4/5
 - [ ] Decide on distribution: Node.js required (as now) or a single executable per OS (Node SEA)

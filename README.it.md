@@ -16,7 +16,8 @@ Funziona anche da tablet/iPad.
 > dispositivi, gestione config e sezione Sistema (CamillaDSP gestito, volume di Windows bidirezionale).
 
 ## Requisiti
-- Windows, con [Node.js](https://nodejs.org) 22.18 o superiore (consigliato 24+); l'installer può installarlo con winget
+- Windows, con [Node.js](https://nodejs.org) 22.18 o superiore (consigliato 24+); l'installer può installarlo con winget.
+  Linux, Raspberry Pi e macOS: anteprima, vedi sotto
 - CamillaDSP 4.x con websocket attivo (l'installer lo scarica e lo configura; oppure usa il tuo)
 - Git
 
@@ -51,6 +52,34 @@ chiudili (e togli il loro avvio automatico), **lascia la cartella com'è** e lan
 quella cartella (`-InstallDir C:\camilladsp`). L'installer ne fa una copia di sicurezza, riconosce config e
 statefile esistenti (non crea config nuove) e configura Studio perché avvii lui CamillaDSP e sincronizzi il
 volume di Windows al posto di `volume_sync.py`.
+
+### Linux, Raspberry Pi e macOS (anteprima)
+> Scritto e provato nella CI, **non ancora provato su hardware vero**: i riscontri sono benvenuti.
+
+```sh
+git clone https://github.com/gaamd95/Camilla-Studio.git
+cd Camilla-Studio
+./install.sh
+```
+Stessi passi e garanzie di `install.ps1` (copia di sicurezza, non sovrascrive mai le config, controllo
+SHA256, si può rilanciare, log in `data/install.log`). La cartella di CamillaDSP è `~/camilladsp`;
+scarica la build di CamillaDSP adatta alla macchina (linux-amd64, linux-aarch64 per un Raspberry Pi
+a 64 bit, linux-armv7, macos-aarch64/amd64). Tipi di dispositivo: Alsa, Pulse (PipeWire) o Jack su
+Linux, CoreAudio su macOS. Node.js 22.18+ va installato prima (i pacchetti delle distribuzioni sono
+spesso vecchi: vedi [nodejs.org](https://nodejs.org/it/download), oppure `brew install node` su macOS).
+
+Opzioni: `--dry-run`, `--unattended` (`--yes` accetta il download), `--dir`, `--camilla-version`,
+`--camilla-archive <file.tar.gz>` (offline), `--skip-download`, `--capture-type/--capture-device`,
+`--playback-type/--playback-device`, `--samplerate`, `--channels-in/--channels-out`, `--chunksize`,
+`--no-device-scan`, `--autostart`, `--boot`, `--start-now`, `--lang it|en` (`--help` le elenca tutte).
+
+- Avvio: `./start-studio.sh` (nel terminale) oppure `./start-studio.sh --background`
+- Avvio automatico: `sh scripts/install-autostart.sh` (servizio utente systemd su Linux, LaunchAgent
+  su macOS); con `--boot` su un Raspberry Pi senza schermo parte all'accensione anche senza accedere.
+  Si toglie con `sh scripts/uninstall-autostart.sh`
+- Sincronizzazione del volume di sistema: Linux con PipeWire o PulseAudio (`pactl`). Non ancora
+  disponibile su macOS né su Linux senza server audio
+- L'icona nell'area di notifica c'è solo su Windows
 
 ## Installazione manuale
 ```bat

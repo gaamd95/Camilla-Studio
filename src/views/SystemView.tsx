@@ -621,7 +621,9 @@ function LogsPanel({ status }: { status: SystemStatus }) {
           <p className="panel-note">
             {t("Questo log non esiste ancora: viene creato quando")}{" "}
             {log.id === "studio"
-              ? t("Studio parte con start-studio-hidden.vbs.")
+              ? status.platform === "win32"
+                ? t("Studio parte con start-studio-hidden.vbs.")
+                : t("Studio parte in background (avvio automatico o start-studio.sh --background).")
               : t("è Studio ad avviare CamillaDSP (camilladsp.manage: true).")}
           </p>
         ))}
@@ -681,9 +683,17 @@ function ShutdownPanel({ status, onShutdown }: { status: SystemStatus; onShutdow
   );
 }
 
+function autostartSub(kind: SystemStatus["autostart"]["kind"]): string {
+  if (kind === "windows") return t("con Windows");
+  if (kind === "systemd") return t("all'accesso, servizio systemd");
+  if (kind === "launchd") return t("all'accesso, LaunchAgent");
+  return "";
+}
+
 function StartupTab({ status }: { status: SystemStatus }) {
   const proc = status.camilladsp;
   const { autostart } = status;
+  const windows = status.platform === "win32";
   return (
     <>
       <section className="panel sys-panel">
@@ -713,39 +723,57 @@ function StartupTab({ status }: { status: SystemStatus }) {
       <section className="panel sys-panel">
         <header className="panel-head">
           <h2>{t("Avvio automatico")}</h2>
-          <span className="panel-sub">{t("con Windows")}</span>
+          <span className="panel-sub">{autostartSub(autostart.kind)}</span>
         </header>
-        <p className="panel-note">
-          <code>start-studio-hidden.vbs</code> {t("avvia Studio nascosto, senza finestre nella barra delle applicazioni, e apre il browser quando è pronto.")} <code>start-studio.bat</code> {t("resta per vedere i messaggi a schermo.")}
-        </p>
+        {windows ? (
+          <p className="panel-note">
+            <code>start-studio-hidden.vbs</code> {t("avvia Studio nascosto, senza finestre nella barra delle applicazioni, e apre il browser quando è pronto.")} <code>start-studio.bat</code> {t("resta per vedere i messaggi a schermo.")}
+          </p>
+        ) : (
+          <p className="panel-note">
+            <code>start-studio.sh</code> {t("avvia Studio nel terminale e apre il browser quando è pronto; con")} <code>--background</code> {t("resta acceso anche chiudendo il terminale (messaggi in data/studio.log).")}
+          </p>
+        )}
         {autostart.supported ? (
           <>
             <p className="sys-row">
               <span className="sys-badge" data-tone={autostart.installed ? "ok" : "off"}>
                 <span className="led" />
-                {autostart.installed ? t("Avvio automatico con Windows: attivo") : t("Avvio automatico con Windows: non attivo")}
+                {autostart.installed ? t("Avvio automatico: attivo") : t("Avvio automatico: non attivo")}
               </span>
             </p>
             <p className="panel-note">
-              {t("Per")} {autostart.installed ? t("toglierlo") : t("attivarlo")}{t(", clic destro → «Esegui con PowerShell» su:")}
+              {t("Per")} {autostart.installed ? t("toglierlo") : t("attivarlo")}
+              {windows ? t(", clic destro → «Esegui con PowerShell» su:") : t(", esegui in un terminale:")}
             </p>
             <p className="sys-command">
-              <code>{autostart.installed ? autostart.uninstall_script : autostart.install_script}</code>
+              <code>
+                {windows ? "" : "sh "}
+                {autostart.installed ? autostart.uninstall_script : autostart.install_script}
+              </code>
             </p>
+            {autostart.kind === "systemd" && !autostart.installed && (
+              <p className="panel-note">
+                {t("Per farlo partire all'accensione anche senza accedere (Raspberry Pi senza schermo) aggiungi")} <code>--boot</code>
+                {t(": abilita il «linger» dell'utente con loginctl.")}
+              </p>
+            )}
           </>
         ) : (
-          <p className="panel-note">{t("L'avvio automatico con gli script inclusi è previsto solo su Windows.")}</p>
+          <p className="panel-note">{t("L'avvio automatico con gli script inclusi non è disponibile su questo sistema.")}</p>
         )}
       </section>
 
-      <section className="panel sys-panel sys-panel-wide">
-        <header className="panel-head">
-          <h2>{t("Icona nella barra di sistema")}</h2>
-        </header>
-        <p className="panel-note">
-          {t("Quando Studio parte nascosto (avvio automatico o")} <code>start-studio-hidden.vbs</code>{t(") compare un'icona vicino all'orologio, nella freccina delle app in background. Clic: apre Studio nel browser. Tasto destro: sincronizza volume (on/off), riavvia CamillaDSP, esci (lasciando acceso CamillaDSP) o esci e ferma CamillaDSP. L'icona è grigia quando CamillaDSP è fermo o il suono è in mute di sicurezza.")}
-        </p>
-      </section>
+      {windows && (
+        <section className="panel sys-panel sys-panel-wide">
+          <header className="panel-head">
+            <h2>{t("Icona nella barra di sistema")}</h2>
+          </header>
+          <p className="panel-note">
+            {t("Quando Studio parte nascosto (avvio automatico o")} <code>start-studio-hidden.vbs</code>{t(") compare un'icona vicino all'orologio, nella freccina delle app in background. Clic: apre Studio nel browser. Tasto destro: sincronizza volume (on/off), riavvia CamillaDSP, esci (lasciando acceso CamillaDSP) o esci e ferma CamillaDSP. L'icona è grigia quando CamillaDSP è fermo o il suono è in mute di sicurezza.")}
+          </p>
+        </section>
+      )}
     </>
   );
 }
@@ -820,8 +848,15 @@ export function SystemView() {
       <div className="empty">
         <div className="empty-title">{t("Camilla Studio è stato spento")}</div>
         <p>
-          {t("Puoi chiudere questa scheda. Per riaccenderlo usa")} <code>start-studio-hidden.vbs</code> {t("oppure")}{" "}
-          <code>start-studio.bat</code>.
+          {t("Puoi chiudere questa scheda. Per riaccenderlo usa")}{" "}
+          {status && status.platform !== "win32" ? (
+            <code>start-studio.sh</code>
+          ) : (
+            <>
+              <code>start-studio-hidden.vbs</code> {t("oppure")} <code>start-studio.bat</code>
+            </>
+          )}
+          .
         </p>
       </div>
     );

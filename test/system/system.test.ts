@@ -11,6 +11,7 @@ import { buildApp } from "../../server/app.ts";
 import { probeWebSocket } from "../../server/services/camillaProcess.ts";
 import { registerSystem } from "../../server/services/system.ts";
 import type { SystemOptions } from "../../server/services/system.ts";
+import { camillaProcessDefaults } from "../../server/services/systemSettings.ts";
 import { DEFAULT_SETTINGS, SettingsError, parseSettings } from "../../server/settings.ts";
 import { freePort, startFakeCamilla, waitFor } from "./helpers.ts";
 import type { FakeCamilla } from "./helpers.ts";
@@ -37,16 +38,9 @@ describe("studio.yml: volume_sync e camilladsp", () => {
       bidirectional: true,
     });
     expect(settings.camilladsp.manage).toBe(false);
-    expect(settings.camilladsp.exe).toBe("C:/camilladsp/camilladsp.exe");
-    expect(settings.camilladsp.args).toEqual([
-      "-p",
-      "1234",
-      "-a",
-      "127.0.0.1",
-      "-s",
-      "C:/camilladsp/statefile.yml",
-      "C:/camilladsp/configs/config.yml",
-    ]);
+    // percorsi del sistema su cui girano i test (vedi platformDefaults.ts)
+    expect(settings.camilladsp).toEqual(camillaProcessDefaults());
+    if (process.platform === "win32") expect(settings.camilladsp.exe).toBe("C:/camilladsp/camilladsp.exe");
   });
 
   it("legge i valori indicati", () => {
@@ -163,6 +157,7 @@ describe("/api/system", () => {
     });
     expect(body.camilladsp).toMatchObject({ manage: false, state: "attached", pid: null });
     expect(body.logs.map((log: { id: string }) => log.id)).toEqual(["camilladsp", "studio"]);
+    expect(body.autostart).toMatchObject({ kind: process.env.APPDATA ? "windows" : null });
     expect(body.autostart.install_script).toMatch(/install-autostart\.ps1$/);
     expect(readers).toHaveLength(0);
     expect(camilla.received).toEqual([]);
@@ -377,7 +372,8 @@ describe("/api/system", () => {
     await start({ platform: "linux", volumeSync: { hasPulse: () => false } });
     const body = (await app.inject({ url: "/api/system?watch=1" })).json();
     expect(body.volume_sync).toMatchObject({ available: false, enabled: false });
-    expect(body.autostart.supported).toBe(false);
+    expect(body.autostart).toMatchObject({ kind: "systemd", supported: true });
+    expect(body.autostart.install_script).toMatch(/install-autostart\.sh$/);
     const response = await app.inject({
       method: "POST",
       url: "/api/system/volume-sync",

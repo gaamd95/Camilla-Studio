@@ -1,7 +1,8 @@
 /**
  * Chiavi di studio.yml usate dalla sezione "Sistema": sincronizzazione del volume
- * di Windows e gestione del processo CamillaDSP. Tenute qui per non appesantire settings.ts.
+ * di sistema e gestione del processo CamillaDSP. Tenute qui per non appesantire settings.ts.
  */
+import { defaultCamillaDir, defaultCamillaExe } from "./platformDefaults.ts";
 
 export const VOLUME_TARGETS = ["main", "aux1", "aux2", "aux3", "aux4"] as const;
 export type VolumeTarget = (typeof VOLUME_TARGETS)[number];
@@ -39,19 +40,20 @@ export const DEFAULT_VOLUME_SYNC: VolumeSyncSettings = {
   bidirectional: true,
 };
 
-export const DEFAULT_CAMILLA_PROCESS: CamillaProcessSettings = {
-  manage: false,
-  exe: "C:/camilladsp/camilladsp.exe",
-  args: [
-    "-p",
-    "1234",
-    "-a",
-    "127.0.0.1",
-    "-s",
-    "C:/camilladsp/statefile.yml",
-    "C:/camilladsp/configs/config.yml",
-  ],
-};
+/** Processo CamillaDSP predefinito per il sistema indicato (percorsi da platformDefaults.ts). */
+export function camillaProcessDefaults(
+  platform: NodeJS.Platform = process.platform,
+  home?: string,
+): CamillaProcessSettings {
+  const dir = defaultCamillaDir(platform, home);
+  return {
+    manage: false,
+    exe: defaultCamillaExe(platform, home),
+    args: ["-p", "1234", "-a", "127.0.0.1", "-s", `${dir}/statefile.yml`, `${dir}/configs/config.yml`],
+  };
+}
+
+export const DEFAULT_CAMILLA_PROCESS: CamillaProcessSettings = camillaProcessDefaults();
 
 type Fail = (message: string) => never;
 

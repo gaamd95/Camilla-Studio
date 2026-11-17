@@ -12,7 +12,8 @@ camilla_port: 1234
 bind_address: "127.0.0.1"
 port: 5010
 
-# Cartelle di CamillaDSP
+# Cartelle di CamillaDSP (esempio per Windows). Su Linux e macOS install.sh scrive ~/camilladsp;
+# senza studio.yml, Studio usa questo file e porta da solo C:/camilladsp in ~/camilladsp.
 config_dir: "C:/camilladsp/configs"
 coeff_dir: "C:/camilladsp/coeffs"
 statefile_path: "C:/camilladsp/statefile.yml"

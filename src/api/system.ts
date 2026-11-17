@@ -55,6 +55,8 @@ export interface SystemStatus {
   camilladsp: CamillaProcessStatus;
   logs: Array<{ id: string; label: string; exists: boolean }>;
   autostart: {
+    /** windows: collegamento in Esecuzione automatica; systemd: servizio utente; launchd: LaunchAgent. */
+    kind: "windows" | "systemd" | "launchd" | null;
     supported: boolean;
     installed: boolean;
     install_script: string;

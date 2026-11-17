@@ -8,6 +8,7 @@ import {
   parseVolumeSync,
 } from "./services/systemSettings.ts";
 import type { CamillaProcessSettings, VolumeSyncSettings } from "./services/systemSettings.ts";
+import { defaultCamillaDir } from "./services/platformDefaults.ts";
 
 export interface StudioSettings {
   camilla_host: string;
@@ -31,15 +32,18 @@ export interface LoadedSettings {
   file: string | null;
 }
 
+const CAMILLA_DIR = defaultCamillaDir();
+
+/** Valori predefiniti; le cartelle dipendono dal sistema (vedi defaultCamillaDir). */
 export const DEFAULT_SETTINGS: StudioSettings = {
   camilla_host: "127.0.0.1",
   camilla_port: 1234,
   bind_address: "127.0.0.1",
   port: 5010,
-  config_dir: "C:/camilladsp/configs",
-  coeff_dir: "C:/camilladsp/coeffs",
-  statefile_path: "C:/camilladsp/statefile.yml",
-  log_file: "C:/camilladsp/camilladsp.log",
+  config_dir: `${CAMILLA_DIR}/configs`,
+  coeff_dir: `${CAMILLA_DIR}/coeffs`,
+  statefile_path: `${CAMILLA_DIR}/statefile.yml`,
+  log_file: `${CAMILLA_DIR}/camilladsp.log`,
   volume_sync: DEFAULT_VOLUME_SYNC,
   camilladsp: DEFAULT_CAMILLA_PROCESS,
 };
@@ -99,6 +103,33 @@ export function parseSettings(text: string, fileLabel = "studio.yml"): StudioSet
  * Carica studio.yml dalla cartella indicata. Se manca usa studio.example.yml
  * (con un avviso), e se manca anche quello i valori predefiniti.
  */
+const EXAMPLE_DIR = "C:/camilladsp";
+
+/**
+ * studio.example.yml ha i percorsi di Windows (C:/camilladsp). Quando lo si usa al posto di
+ * studio.yml su Linux o macOS, li si porta nella cartella predefinita del sistema (~/camilladsp).
+ */
+export function localizeExamplePaths(
+  settings: StudioSettings,
+  platform: NodeJS.Platform = process.platform,
+  home?: string,
+): StudioSettings {
+  if (platform === "win32") return settings;
+  const dir = defaultCamillaDir(platform, home);
+  const fix = (value: string) => {
+    if (value !== EXAMPLE_DIR && !value.startsWith(`${EXAMPLE_DIR}/`)) return value;
+    return (dir + value.slice(EXAMPLE_DIR.length)).replace(/\/camilladsp\.exe$/, "/camilladsp");
+  };
+  return {
+    ...settings,
+    config_dir: fix(settings.config_dir),
+    coeff_dir: fix(settings.coeff_dir),
+    statefile_path: fix(settings.statefile_path),
+    log_file: fix(settings.log_file),
+    camilladsp: { ...settings.camilladsp, exe: fix(settings.camilladsp.exe), args: settings.camilladsp.args.map(fix) },
+  };
+}
+
 export function loadSettings(
   rootDir: string,
   warn: (message: string) => void = console.warn,
@@ -118,7 +149,7 @@ export function loadSettings(
         "Copia studio.example.yml in studio.yml e adatta i percorsi alla tua macchina.",
     );
     return {
-      settings: parseSettings(readFileSync(example, "utf8"), "studio.example.yml"),
+      settings: localizeExamplePaths(parseSettings(readFileSync(example, "utf8"), "studio.example.yml")),
       source: "studio.example.yml",
       file: example,
     };

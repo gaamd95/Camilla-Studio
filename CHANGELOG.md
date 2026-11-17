@@ -20,6 +20,12 @@ above it. The section text becomes the GitHub release notes.
 - Mixer: a second mixer can be added; "?" help popovers across the views
 - **Linux: system volume sync** with PipeWire or PulseAudio (through `pactl`), both directions,
   same startup mute safety as on Windows
+- **Linux and macOS installer** `install.sh`: same steps and guarantees as `install.ps1`, downloads
+  the right CamillaDSP build (linux-amd64, linux-aarch64, linux-armv7, macos-aarch64/amd64) and
+  verifies its SHA256
+- `start-studio.sh` launcher (foreground or `--background`)
+- Autostart on Linux (systemd user service, optional start at boot for a headless Raspberry Pi) and
+  macOS (LaunchAgent); System > Startup shows the right instructions for the OS
 
 ### Changed
 - New "console" look: dark violet surfaces, UV details, orange accent, clearer Save and Discard
@@ -29,6 +35,8 @@ above it. The section text becomes the GitHub release notes.
 - Applying a different channel count in Devices resizes the mixers to match, listed in the confirmation
 - Mouse wheel adjusts values; trackpad scrolling only scrolls
 - Volume texts say "system volume" instead of "Windows volume"; the fader badge shows the actual OS
+- Default CamillaDSP folder is `~/camilladsp` on Linux and macOS (still `C:\camilladsp` on Windows),
+  also when Studio falls back to `studio.example.yml`
 
 ### Fixed
 - Collapsed sidebar on tablets: menu labels no longer overflow
