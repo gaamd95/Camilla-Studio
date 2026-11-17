@@ -11,6 +11,13 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+- **Now playing** in the Listen view: cover art, title, artist and album of the track playing on
+  the Studio PC, with previous / play-pause / next and a draggable progress bar. Shown at the
+  bottom of the Volume panel, and above the Main fader on phones; hidden when nothing is playing.
+  Works on Windows (System Media Transport Controls: Spotify, Apple Music, TIDAL, browsers…) and
+  on Linux through MPRIS with `playerctl` (preview). Not available on macOS yet.
+
 ## [0.8.0] - 2026-11-18
 
 Windows is the supported platform. Linux, Raspberry Pi and macOS support is a **preview**: it is

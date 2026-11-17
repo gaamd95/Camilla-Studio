@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { t } from "../i18n/index.ts";
 import { FADER_MAX_DB, FADER_MIN_DB } from "../components/FaderStrip.tsx";
 import { MeterBank } from "../components/MeterBank.tsx";
+import { NowPlayingBar } from "../components/NowPlaying.tsx";
 import { formatDb } from "../lib/meterMath.ts";
 import { FADER_NAMES } from "../types/camilla.ts";
 import type { Fader } from "../types/camilla.ts";
@@ -168,6 +169,7 @@ export function PhoneListen({ faders, enabled, capture, playback, clipped, syncI
       </div>
 
       <div className="pl-dock">
+        <NowPlayingBar compact />
         <HFader
           big
           name={FADER_NAMES[0]}

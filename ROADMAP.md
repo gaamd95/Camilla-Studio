@@ -24,6 +24,9 @@ To do:
   line protocol as the Windows reader; hidden when pactl is missing
 - [ ] System volume, Linux without a sound server (typical headless Raspberry Pi): ALSA mixer (`amixer`)
 - [ ] System volume, macOS: CoreAudio (small Swift helper, or polling via `osascript`)
+- [ ] Now playing, macOS: MediaRemote is closed to third-party apps since 15.4; options are
+  per-app AppleScript (Music, Spotify) or a helper like mediaremote-adapter
+- [ ] Now playing, Linux: test the MPRIS reader (`playerctl`) on a real machine
 - [ ] Test the Linux volume sync on a real machine (Proxmox VM with PipeWire)
 - [x] **Autostart**: `systemd --user` service (Linux, `--boot` enables linger), `launchd` LaunchAgent (macOS);
   System > Startup shows the right option for the OS

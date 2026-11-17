@@ -1,0 +1,318 @@
+/* ---------- Brano in riproduzione (NowPlaying.tsx), in fondo al pannello Volume ---------- */
+
+.np {
+  container-type: inline-size;
+  --np-art: 64px;
+  --np-btn: 44px;
+  --np-play: 52px;
+}
+
+.np-grid {
+  display: grid;
+  grid-template-columns: var(--np-art) minmax(0, 1fr) auto;
+  grid-template-areas:
+    "art meta ctrl"
+    "art time time";
+  align-items: center;
+  column-gap: 14px;
+  row-gap: 4px;
+  padding: 10px 12px;
+  background: var(--well);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.np-grid:not(:has(.np-time)) {
+  grid-template-areas: "art meta ctrl";
+}
+
+/* copertina: quadrata, come l'etichetta di un disco nel suo riquadro */
+
+.np-art {
+  grid-area: art;
+  position: relative;
+  width: var(--np-art);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--panel-raised);
+  border: 1px solid var(--panel-edge);
+  color: var(--text-faint);
+}
+
+.np-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* titolo, artista · album, app */
+
+.np-meta {
+  grid-area: meta;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.np-title,
+.np-sub {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.np-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.np-sub {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.np-app {
+  margin-top: 2px;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.np[data-state="playing"] .np-app {
+  color: var(--accent);
+}
+
+/* trasporto */
+
+.np-controls {
+  grid-area: ctrl;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.np-btn {
+  display: grid;
+  place-items: center;
+  width: var(--np-btn);
+  height: var(--np-btn);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.np-btn:hover:not(:disabled) {
+  color: var(--accent);
+}
+
+.np-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.np-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.np-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.np-play {
+  width: var(--np-play);
+  height: var(--np-play);
+  background: var(--accent);
+  color: #160d05;
+}
+
+.np-play:hover:not(:disabled) {
+  color: #160d05;
+  background: #ffa651;
+}
+
+/* avanzamento: binario sottile, area di tocco alta */
+
+.np-time {
+  grid-area: time;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.np-clock {
+  flex: none;
+  min-width: 4ch;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.np-clock:last-child {
+  text-align: right;
+}
+
+.np-rail {
+  position: relative;
+  flex: 1;
+  height: 24px;
+  touch-action: none;
+}
+
+.np-rail::before,
+.np-level {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 3px;
+  transform: translateY(-50%);
+  border-radius: 2px;
+}
+
+.np-rail::before {
+  right: 0;
+  background: var(--panel-edge);
+}
+
+.np-level {
+  width: calc(100% * var(--f));
+  background: var(--accent);
+}
+
+.np[data-state="paused"] .np-level,
+.np[data-state="stopped"] .np-level {
+  background: var(--text-dim);
+}
+
+.np-knob {
+  position: absolute;
+  top: 50%;
+  left: calc(100% * var(--f));
+  width: 11px;
+  height: 11px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--text);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.np-rail:hover .np-knob,
+.np-rail:has(.np-input:focus-visible) .np-knob,
+.np-rail:active .np-knob {
+  opacity: 1;
+}
+
+.np-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.np-input:disabled {
+  cursor: default;
+}
+
+.np-rail:has(.np-input:disabled) .np-knob {
+  display: none;
+}
+
+/* colonna stretta (iPad in orizzontale, finestre piccole) */
+
+@container (max-width: 440px) {
+  .np-grid {
+    --np-art: 52px;
+    --np-btn: 40px;
+    --np-play: 46px;
+    column-gap: 10px;
+    padding: 8px 10px;
+  }
+
+  .np-title {
+    font-size: 13.5px;
+  }
+
+  .np-sub {
+    font-size: 12px;
+  }
+}
+
+@container (max-width: 340px) {
+  .np-app {
+    display: none;
+  }
+}
+
+/* telefono: dentro la barra agganciata in basso, sopra il Main */
+
+.np-compact {
+  margin: -2px -4px 10px;
+}
+
+.np-compact .np-grid {
+  --np-art: 48px;
+  --np-btn: 42px;
+  --np-play: 48px;
+  column-gap: 10px;
+  padding: 0 4px 10px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+
+/* dita: binario più alto e pallino sempre visibile mentre si può trascinare */
+
+@media (pointer: coarse) {
+  .np-rail {
+    height: 32px;
+  }
+
+  .np-knob {
+    width: 14px;
+    height: 14px;
+    opacity: 1;
+  }
+
+  .np-btn:hover:not(:disabled) {
+    color: var(--text);
+  }
+
+  .np-play:hover:not(:disabled) {
+    background: var(--accent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .np-btn:active:not(:disabled) {
+    transform: none;
+  }
+
+  .np-knob {
+    transition: none;
+  }
+}
