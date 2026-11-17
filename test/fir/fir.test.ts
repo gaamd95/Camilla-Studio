@@ -459,12 +459,15 @@ describe('loadFirResponse', () => {
   });
 });
 
-// The user's real coefficient files, when present on this machine (read only).
-const REPHASE = 'C:\\camilladsp\\coeffs\\left.wav';
-const MF = 'C:\\camilladsp\\coeffs\\chunks.wav';
+// Real coefficient files on this machine (read only), given by path so none is named in the repo:
+//   STUDIO_TEST_FIR_REPHASE: rePhase export, float32 mono 192 kHz, 131072 taps, plain 44-byte header
+//   STUDIO_TEST_FIR_CHUNKS:  32768 taps with fact and PEAK chunks
+// Without them these tests are skipped.
+const REPHASE = process.env.STUDIO_TEST_FIR_REPHASE ?? '';
+const MF = process.env.STUDIO_TEST_FIR_CHUNKS ?? '';
 
 describe('real coefficient files', () => {
-  it.skipIf(!existsSync(REPHASE))('rePhase float32 mono 192 kHz, 131072 taps', async () => {
+  it.skipIf(!REPHASE || !existsSync(REPHASE))('rePhase float32 mono 192 kHz, 131072 taps', async () => {
     const header = parseWavHeader(readFileSync(REPHASE));
     expect(header.ok).toBe(true);
     if (!header.ok) return;
@@ -498,7 +501,7 @@ describe('real coefficient files', () => {
     }
   });
 
-  it.skipIf(!existsSync(MF))('32768 taps with fact and PEAK chunks', async () => {
+  it.skipIf(!MF || !existsSync(MF))('32768 taps with fact and PEAK chunks', async () => {
     const header = parseWavHeader(readFileSync(MF));
     expect(header.ok).toBe(true);
     if (!header.ok) return;
