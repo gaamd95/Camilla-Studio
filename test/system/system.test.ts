@@ -374,7 +374,7 @@ describe("/api/system", () => {
   }, 30_000);
 
   it("fuori da Windows la sincronizzazione non è disponibile", async () => {
-    await start({ platform: "linux" });
+    await start({ platform: "linux", volumeSync: { hasPulse: () => false } });
     const body = (await app.inject({ url: "/api/system?watch=1" })).json();
     expect(body.volume_sync).toMatchObject({ available: false, enabled: false });
     expect(body.autostart.supported).toBe(false);

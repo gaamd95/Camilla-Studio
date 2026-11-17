@@ -3,6 +3,8 @@ import { t, withLang } from "../i18n/index.ts";
 
 export interface VolumeSyncStatus {
   available: boolean;
+  /** Origine del volume di sistema: Windows o Linux (PipeWire/PulseAudio tramite pactl). */
+  backend: "windows" | "pulse" | null;
   enabled: boolean;
   db_min: number;
   db_max: number;
@@ -90,7 +92,7 @@ async function request<T>(url: string, body?: unknown): Promise<T> {
 }
 
 export const systemApi = {
-  /** watch: tiene accesa la lettura del volume di Windows anche a sincronizzazione spenta. */
+  /** watch: tiene accesa la lettura del volume di sistema anche a sincronizzazione spenta. */
   status: (watch = false) => request<SystemStatus>(watch ? "/api/system?watch=1" : "/api/system"),
   setVolumeSync: (patch: {
     enabled?: boolean;
@@ -99,7 +101,7 @@ export const systemApi = {
     mute_until_synced?: boolean;
     bidirectional?: boolean;
   }) => request<SystemStatus>("/api/system/volume-sync", patch),
-  /** Toglie a mano il mute di sicurezza (volume di Windows non sincronizzato). */
+  /** Toglie a mano il mute di sicurezza (volume di sistema non sincronizzato). */
   unmute: () => request<SystemStatus>("/api/system/volume-sync/unmute", {}),
   camilla: (action: "start" | "stop" | "restart") =>
     request<SystemStatus>(`/api/system/camilladsp/${action}`, {}),

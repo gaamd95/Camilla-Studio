@@ -14,7 +14,7 @@ import { useEffect, useState } from "react";
 import { systemApi } from "../api/system.ts";
 import type { VolumeSyncStatus } from "../api/system.ts";
 
-/** Stato della sincronizzazione con il volume di Windows, riletto ogni pochi secondi. */
+/** Stato della sincronizzazione con il volume di sistema, riletto ogni pochi secondi. */
 function useVolumeSync(): VolumeSyncStatus | null {
   const [sync, setSync] = useState<VolumeSyncStatus | null>(null);
   useEffect(() => {
@@ -37,6 +37,9 @@ function useVolumeSync(): VolumeSyncStatus | null {
   }, []);
   return sync;
 }
+
+/** Nome del sistema da cui arriva il volume, per l'etichetta accanto al fader. */
+const osName = (sync: VolumeSyncStatus | null) => (sync?.backend === "pulse" ? "Linux" : "Windows");
 
 const swallow = () => {
   // l'errore è già visibile: il valore riletto torna quello di prima
@@ -69,9 +72,9 @@ export function MetersView() {
   }
 
   const syncBadge = (
-    <span className="fader-sync" title={sync?.bidirectional ? t("Sincronizzato con Windows nei due sensi") : t("Segue il volume di Windows")}>
+    <span className="fader-sync" title={sync?.bidirectional ? t("Sincronizzato con il volume di sistema nei due sensi") : t("Segue il volume di sistema")}>
       <Icon name={sync?.bidirectional ? "sync" : "sync-in"} size={14} />
-      Windows
+      {osName(sync)}
     </span>
   );
 
@@ -128,7 +131,7 @@ export function MetersView() {
         <header className="panel-head">
           <h2>{t("Volume")}</h2>
           <Help>
-            {t("Con la sincronizzazione accesa (Sistema → Volume), il fader indicato segue il volume di Windows. In modalità bidirezionale vale anche il contrario: muovendo il fader cambia il volume di Windows.")}
+            {t("Con la sincronizzazione accesa (Sistema → Volume), il fader indicato segue il volume di sistema. In modalità bidirezionale vale anche il contrario: muovendo il fader cambia il volume di sistema.")}
           </Help>
           {!WRITES_ENABLED && (
             <span className="readonly-tag">
@@ -147,9 +150,9 @@ export function MetersView() {
               enabled={WRITES_ENABLED}
               note={
                 i === syncIndex ? (
-                  <span className="fader-sync" title={sync?.bidirectional ? t("Sincronizzato con Windows nei due sensi") : t("Segue il volume di Windows")}>
+                  <span className="fader-sync" title={sync?.bidirectional ? t("Sincronizzato con il volume di sistema nei due sensi") : t("Segue il volume di sistema")}>
                     <Icon name={sync?.bidirectional ? "sync" : "sync-in"} size={14} />
-                    Windows
+                    {osName(sync)}
                   </span>
                 ) : undefined
               }

@@ -40,9 +40,9 @@ const PROCESS_LABEL: Record<CamillaProcessState, string> = {
 
 const SAFETY_LABEL: Record<SystemStatus["volume_sync"]["safety"], string> = {
   off: "nessun mute automatico",
-  "muted-waiting": "in mute: attendo il volume di Windows",
+  "muted-waiting": "in mute: attendo il volume di sistema",
   synced: "volume sincronizzato",
-  timeout: "in mute: volume di Windows non letto",
+  timeout: "in mute: volume di sistema non letto",
   manual: "mute tolto a mano",
 };
 
@@ -241,9 +241,9 @@ function VolumeTab({ status, onStatus }: PanelProps) {
     return (
       <section className="panel sys-panel sys-panel-wide">
         <header className="panel-head">
-          <h2>{t("Volume di Windows")}</h2>
+          <h2>{t("Volume di sistema")}</h2>
         </header>
-        <p className="panel-note">{t("Disponibile solo su Windows: su questo sistema il volume si regola dai fader.")}</p>
+        <p className="panel-note">{t("Non disponibile su questo sistema: serve Windows, oppure Linux con PipeWire o PulseAudio (comando pactl). Il volume si regola dai fader.")}</p>
       </section>
     );
   }
@@ -275,7 +275,7 @@ function VolumeTab({ status, onStatus }: PanelProps) {
           <Switch
             checked={bidi}
             disabled={busy}
-            label={t("Bidirezionale: muovere il fader Main in Studio cambia anche il volume di Windows")}
+            label={t("Bidirezionale: muovere il fader Main in Studio cambia anche il volume di sistema")}
             onToggle={() => setBidi(!bidi)}
           />
         </div>
@@ -301,7 +301,7 @@ function VolumeTab({ status, onStatus }: PanelProps) {
         )}
         {sync.enabled && sync.safety === "timeout" && (
           <p className="sys-error">
-            {t("In mute: volume di Windows non letto. Il suono resta spento finché non arriva la lettura o togli il mute a mano.")}
+            {t("In mute: volume di sistema non letto. Il suono resta spento finché non arriva la lettura o togli il mute a mano.")}
           </p>
         )}
         {!sync.enabled && (
@@ -335,7 +335,7 @@ function VolumeTab({ status, onStatus }: PanelProps) {
       <section className="panel sys-panel">
         <header className="panel-head">
           <h2>{t("Scala")}</h2>
-          <span className="panel-sub">{t("da volume di Windows a dB")}</span>
+          <span className="panel-sub">{t("da volume di sistema a dB")}</span>
         </header>
         <div className="sys-readout" data-muted={windows?.muted ?? false} data-live={sync.enabled}>
           <div className="sys-readout-values">
@@ -352,20 +352,20 @@ function VolumeTab({ status, onStatus }: PanelProps) {
           <div className="sys-readout-caption">
             {windows
               ? sync.enabled
-                ? t("Volume di Windows → valore inviato a CamillaDSP")
+                ? t("Volume di sistema → valore inviato a CamillaDSP")
                 : t("Anteprima: con la sincronizzazione spenta non viene inviato nulla")
-              : t("Lettura del volume di Windows…")}
+              : t("Lettura del volume di sistema…")}
           </div>
         </div>
         <div className="sys-fields">
-          <DbField label={t("Minimo")} hint={t("con Windows al minimo")} value={minText} disabled={busy} onChange={setMinText} />
-          <DbField label={t("Massimo")} hint={t("con Windows al 100%")} value={maxText} disabled={busy} onChange={setMaxText} />
+          <DbField label={t("Minimo")} hint={t("con il volume di sistema al minimo")} value={minText} disabled={busy} onChange={setMinText} />
+          <DbField label={t("Massimo")} hint={t("con il volume di sistema al 100%")} value={maxText} disabled={busy} onChange={setMaxText} />
         </div>
         {invalid && <p className="sys-error">{t("Valori non validi: il minimo non può superare il massimo.")}</p>}
         <table className="sys-scale">
           <thead>
             <tr>
-              <th>Windows</th>
+              <th>{sync.backend === "pulse" ? "Linux" : "Windows"}</th>
               <th>CamillaDSP</th>
             </tr>
           </thead>
@@ -510,7 +510,7 @@ function SummaryCards({ status, onStatus }: PanelProps) {
               </div>
             </>
           ) : (
-            <p className="panel-note">{t("Solo su Windows.")}</p>
+            <p className="panel-note">{t("Non disponibile su questo sistema.")}</p>
           )}
         </div>
         <div className="sys-card">

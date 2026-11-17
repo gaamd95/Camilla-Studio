@@ -43,7 +43,7 @@ export function writeSystemTab(tab: SystemTabId, storage: StorageLike | null = d
   }
 }
 
-/** Anteprima della scala lineare del volume sync: percentuale di Windows -> dB. */
+/** Anteprima della scala lineare del volume sync: percentuale del volume di sistema -> dB. */
 export function scalePreview(dbMin: number, dbMax: number): Array<{ percent: number; db: number | null }> {
   return [0, 25, 50, 75, 100].map((percent) => ({
     percent,

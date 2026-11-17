@@ -3,6 +3,7 @@ import type { ChildProcess } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
+import { hasPactl } from "./pulseVolume.ts";
 import type { StateStore } from "./stateStore.ts";
 import { VOLUME_TARGETS, rangeError } from "./systemSettings.ts";
 import type { VolumeSyncSettings, VolumeTarget } from "./systemSettings.ts";
@@ -10,7 +11,12 @@ import type { VolumeSyncSettings, VolumeTarget } from "./systemSettings.ts";
 /** Con Windows allo 0% si manda questo valore, come faceva volume_sync.py: silenzio. */
 export const SILENCE_DB = -100;
 
-const READER_SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), "volumeReader.ps1");
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const READER_SCRIPT = path.join(HERE, "volumeReader.ps1");
+const PULSE_READER = path.join(HERE, "volumeReaderPulse.ts");
+
+/** Da dove arriva il volume di sistema: Windows (PowerShell) o Linux (PulseAudio/PipeWire con pactl). */
+export type VolumeBackend = "windows" | "pulse";
 
 /**
  * Mappa lo scalare di Windows (0…1, già percettivo) sui dB di CamillaDSP in modo
@@ -96,8 +102,10 @@ export type ReaderState = "stopped" | "running" | "restarting";
 export type SafetyState = "off" | "muted-waiting" | "synced" | "timeout" | "manual";
 
 export interface VolumeSyncStatus {
-  /** false fuori da Windows: la funzione non esiste. */
+  /** false se il sistema non ha un volume leggibile (né Windows né pactl su Linux): la funzione non esiste. */
   available: boolean;
+  /** Origine del volume di sistema; null se non disponibile. */
+  backend: VolumeBackend | null;
   enabled: boolean;
   db_min: number;
   db_max: number;
@@ -158,8 +166,15 @@ export interface VolumeSyncOptions {
   platform?: NodeJS.Platform;
   /** Sostituibile nei test: deve restituire un processo che scrive righe JSON su stdout. */
   spawnReader?: () => ChildProcess;
+  /** Linux: pactl è presente? (sostituibile nei test; predefinito: lo prova davvero) */
+  hasPulse?: () => boolean;
   log?: VolumeSyncLogger;
   timings?: Partial<VolumeSyncTimings>;
+}
+
+/** Linux: lettore in Node che usa pactl (stesso protocollo del lettore PowerShell). */
+function spawnPulseReader(): ChildProcess {
+  return spawn(process.execPath, [PULSE_READER], { stdio: ["pipe", "pipe", "pipe"] });
 }
 
 function spawnPowerShellReader(): ChildProcess {
@@ -179,6 +194,7 @@ function spawnPowerShellReader(): ChildProcess {
  */
 export class VolumeSync {
   readonly available: boolean;
+  readonly backend: VolumeBackend | null;
   private readonly camillaUrl: string;
   private readonly state: StateStore | undefined;
   private readonly spawnReader: () => ChildProcess;
@@ -241,10 +257,13 @@ export class VolumeSync {
   private staleUntil = 0;
 
   constructor(options: VolumeSyncOptions) {
-    this.available = (options.platform ?? process.platform) === "win32";
+    const platform = options.platform ?? process.platform;
+    this.backend =
+      platform === "win32" ? "windows" : platform === "linux" && (options.hasPulse ?? hasPactl)() ? "pulse" : null;
+    this.available = this.backend !== null;
     this.camillaUrl = options.camillaUrl;
     this.state = options.state;
-    this.spawnReader = options.spawnReader ?? spawnPowerShellReader;
+    this.spawnReader = options.spawnReader ?? (this.backend === "pulse" ? spawnPulseReader : spawnPowerShellReader);
     this.log = options.log ?? { info: () => {}, warn: () => {} };
     this.timings = { ...DEFAULT_TIMINGS, ...options.timings };
     this.readerDelay = this.timings.restartMinMs;
@@ -384,7 +403,9 @@ export class VolumeSync {
       throw new VolumeSyncError(`"bidirectional" deve essere true o false`);
     }
     if (patch.enabled && !this.available) {
-      throw new VolumeSyncError("La sincronizzazione del volume è disponibile solo su Windows");
+      throw new VolumeSyncError(
+        "La sincronizzazione del volume non è disponibile su questo sistema: serve Windows, oppure Linux con PipeWire o PulseAudio (comando pactl)",
+      );
     }
     const dbMin = patch.db_min ?? this.dbMin;
     const dbMax = patch.db_max ?? this.dbMax;
@@ -426,6 +447,7 @@ export class VolumeSync {
       bidirectional: this.bidirectional,
       safety: this.currentSafety(),
       muted_by_safety: this.mutedBySafety,
+      backend: this.backend,
       reader: this.reader ? "running" : this.readerTimer ? "restarting" : "stopped",
       windows: hasVolume
         ? {
@@ -482,7 +504,13 @@ export class VolumeSync {
   }
 
   private describeReaderError(error: string): string {
-    return error === "no_device" ? "Nessun dispositivo di uscita predefinito in Windows" : error;
+    if (error === "no_device") {
+      return this.backend === "pulse"
+        ? "Nessuna uscita audio predefinita in PipeWire/PulseAudio"
+        : "Nessun dispositivo di uscita predefinito in Windows";
+    }
+    if (error === "pactl_missing") return "Comando pactl non trovato: installa pulseaudio-utils (o il pacchetto che fornisce pactl)";
+    return error;
   }
 
   /** Allinea lettore e connessione a ciò che serve in questo momento. */

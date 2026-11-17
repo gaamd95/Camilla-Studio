@@ -68,7 +68,11 @@ export const EN: Record<string, string> = {
   '"enabled" deve essere true o false': '"enabled" must be true or false',
   '"mute_until_synced" deve essere true o false': '"mute_until_synced" must be true or false',
   '"bidirectional" deve essere true o false': '"bidirectional" must be true or false',
-  "La sincronizzazione del volume è disponibile solo su Windows": "Volume sync is only available on Windows",
+  "La sincronizzazione del volume non è disponibile su questo sistema: serve Windows, oppure Linux con PipeWire o PulseAudio (comando pactl)":
+    "Volume sync is not available on this system: it needs Windows, or Linux with PipeWire or PulseAudio (the pactl command)",
+  "Nessuna uscita audio predefinita in PipeWire/PulseAudio": "No default audio output in PipeWire/PulseAudio",
+  "Comando pactl non trovato: installa pulseaudio-utils (o il pacchetto che fornisce pactl)":
+    "pactl command not found: install pulseaudio-utils (or the package that provides pactl)",
   '"{name}" deve essere un numero tra {min} e {max} dB': '"{name}" must be a number between {min} and {max} dB',
   '"db_min" deve essere minore di "db_max"': '"db_min" must be less than "db_max"',
   "Volume di Windows non letto: il suono resta in mute": "Windows volume not read: sound stays muted",

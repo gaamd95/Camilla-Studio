@@ -68,7 +68,7 @@ const PATHS: Record<IconName, React.ReactNode> = {
       <path d="M4 9h13l-3-3M20 15H7l3 3" />
     </>
   ),
-  /** sincronizzazione in un solo senso (Windows -> fader) */
+  /** sincronizzazione in un solo senso (volume di sistema -> fader) */
   "sync-in": (
     <>
       <path d="M4 12h14l-4-4M18 12l-4 4" />

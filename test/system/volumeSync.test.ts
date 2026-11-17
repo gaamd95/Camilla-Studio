@@ -260,13 +260,30 @@ describe("VolumeSync", () => {
     expect(s.status().error).toBeNull();
   });
 
-  it("fuori da Windows risulta non disponibile", () => {
-    const s = make({ platform: "linux" });
-    s.start();
-    s.watch();
+  it("Linux senza pactl (o altri sistemi): non disponibile", () => {
+    for (const s of [make({ platform: "linux", hasPulse: () => false }), make({ platform: "darwin" })]) {
+      s.start();
+      s.watch();
+      expect(s.status()).toMatchObject({ available: false, backend: null, enabled: false });
+      expect(() => s.configure({ enabled: true })).toThrow(/non è disponibile su questo sistema/);
+      s.stop();
+    }
     expect(readers).toHaveLength(0);
-    expect(s.status()).toMatchObject({ available: false, enabled: false });
-    expect(() => s.configure({ enabled: true })).toThrow(/solo su Windows/);
+  });
+
+  it("Linux con pactl: disponibile, stesso protocollo del lettore di Windows", async () => {
+    const s = make({ platform: "linux", hasPulse: () => true });
+    expect(s.status()).toMatchObject({ available: true, backend: "pulse" });
+    s.start();
+    await waitFor(() => readers.length === 1);
+    readers[0].emitReading(0.5, false, "alsa_output.usb");
+    await waitFor(() => camilla.received.length === 2);
+    expect(camilla.received[0]).toEqual({ SetVolume: -30 });
+    expect(s.status().windows?.device).toBe("alsa_output.usb");
+    readers[0].stdout.write(`${JSON.stringify({ scalar: null, muted: null, device: null, error: "no_device" })}
+`);
+    await waitFor(() => s.status().error !== null);
+    expect(s.status().error).toMatch(/PipeWire\/PulseAudio/);
   });
 
   // Solo su un PC Windows vero: le macchine della CI non hanno una scheda audio.
