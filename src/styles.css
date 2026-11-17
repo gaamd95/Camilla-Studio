@@ -703,13 +703,15 @@ code {
 }
 
 .fader-level {
+
+/* Fader: movimento fluido tra una lettura e l'altra (il volume arriva a scatti di 60 ms). */
   position: absolute;
   bottom: 0;
   left: 50%;
   width: 2px;
   margin-left: -1px;
   background: var(--accent);
-  opacity: 0.75;
+  opacity: 0.75; transition: height 90ms linear;
 }
 
 .fader-cap {
@@ -722,7 +724,7 @@ code {
   background: linear-gradient(180deg, #5a626e 0%, #3a4049 45%, #2a2f37 55%, #454c57 100%);
   border: 1px solid #0b0d10;
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.55);
-  pointer-events: none;
+  pointer-events: none; transition: bottom 90ms linear;
 }
 
 .fader-cap::after {
@@ -1359,10 +1361,6 @@ code {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-
-/* Fader: movimento fluido tra una lettura e l'altra (il volume arriva a scatti di 60 ms). */
-.fader-level { transition: height 90ms linear; }
-.fader-cap { transition: bottom 90ms linear; }
 .fader:active .fader-level,
 .fader:active .fader-cap { transition: none; }
 
