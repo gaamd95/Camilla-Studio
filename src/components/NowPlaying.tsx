@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import { t } from "../i18n/index.ts";
 import { nowPlayingApi } from "../api/nowPlaying.ts";
 import type { NowPlayingAction, NowPlayingStatus } from "../api/nowPlaying.ts";
@@ -147,14 +148,8 @@ export function NowPlayingBar({ compact = false }: { compact?: boolean }) {
         </div>
 
         <div className="np-meta">
-          <div className="np-title" title={title}>
-            {title}
-          </div>
-          {subtitle && (
-            <div className="np-sub" title={subtitle}>
-              {subtitle}
-            </div>
-          )}
+          <Marquee className="np-title" text={title} />
+          {subtitle && <Marquee className="np-sub" text={subtitle} />}
           {track.app_name && <div className="np-app">{track.app_name}</div>}
         </div>
 
@@ -217,5 +212,44 @@ export function NowPlayingBar({ compact = false }: { compact?: boolean }) {
         )}
       </div>
     </section>
+  );
+}
+
+/** Velocità di scorrimento del testo troppo lungo, in px al secondo. */
+const MARQUEE_PX_PER_S = 30;
+
+/**
+ * Riga di testo su una sola linea: se non ci sta, ogni tanto scorre fino alla fine e torna
+ * indietro (pausa all'inizio e alla fine). Se ci sta resta ferma; con "riduci movimento"
+ * resta ferma e troncata con i puntini.
+ */
+function Marquee({ text, className }: { text: string; className: string }) {
+  const box = useRef<HTMLDivElement | null>(null);
+  const inner = useRef<HTMLSpanElement | null>(null);
+  const [shift, setShift] = useState(0);
+
+  useLayoutEffect(() => {
+    const el = box.current;
+    const span = inner.current;
+    if (!el || !span) return;
+    const measure = () => {
+      const extra = Math.ceil(span.offsetWidth - el.clientWidth);
+      setShift(extra > 2 ? extra : 0);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text]);
+
+  // metà del ciclo in movimento (andata + ritorno), il resto in pausa; almeno 8 s
+  const duration = Math.max(8, (4 * shift) / MARQUEE_PX_PER_S);
+  const style = shift > 0 ? ({ "--np-shift": `-${shift}px`, "--np-marquee-s": `${duration}s` } as CSSProperties) : undefined;
+  return (
+    <div ref={box} className={className} title={text} data-marquee={shift > 0 ? "" : undefined} style={style}>
+      <span ref={inner} className="np-marquee-text">
+        {text}
+      </span>
+    </div>
   );
 }

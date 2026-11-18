@@ -78,6 +78,41 @@
   text-overflow: ellipsis;
 }
 
+/* testo troppo lungo: scorre ogni tanto (Marquee in NowPlaying.tsx) */
+.np-marquee-text {
+  display: inline-block;
+}
+
+.np-title[data-marquee],
+.np-sub[data-marquee] {
+  text-overflow: clip;
+}
+
+.np-title[data-marquee] > .np-marquee-text,
+.np-sub[data-marquee] > .np-marquee-text {
+  animation: np-marquee var(--np-marquee-s, 10s) ease-in-out infinite;
+}
+
+/* pausa, andata, pausa alla fine, ritorno, pausa */
+@keyframes np-marquee {
+  0%, 25% { transform: translateX(0); }
+  50%, 60% { transform: translateX(var(--np-shift, 0)); }
+  85%, 100% { transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .np-title[data-marquee],
+  .np-sub[data-marquee] {
+    text-overflow: ellipsis;
+  }
+
+  .np-title[data-marquee] > .np-marquee-text,
+  .np-sub[data-marquee] > .np-marquee-text {
+    display: inline;
+    animation: none;
+  }
+}
+
 .np-title {
   font-size: 14.5px;
   font-weight: 600;

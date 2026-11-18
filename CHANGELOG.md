@@ -23,6 +23,9 @@ above it. The section text becomes the GitHub release notes.
 - Now playing on phones and narrow panels: the title no longer hides under the cover art. Title and
   artist take the whole top row; a shorter progress bar and the buttons share the bottom row. The
   cover is a fixed square matching the two rows, the same in every browser (Safari included).
+- Now playing: a title or artist line too long for the space scrolls to the end and back every few
+  seconds instead of being cut off (it stays still, with an ellipsis, when the system asks for
+  reduced motion).
 
 ## [0.9.1] - 2026-11-18
 
