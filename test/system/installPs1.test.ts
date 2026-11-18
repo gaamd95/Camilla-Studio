@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,7 +20,8 @@ describe.skipIf(process.platform !== "win32")("install.ps1: scelta della config 
   const stateText = (p: string) => `config_path: ${p}\nmute:\n- false\n- true\nvolume:\n- -12.5\n- 0.0\n`;
 
   function sandbox() {
-    dir = mkdtempSync(path.join(tmpdir(), "studio-ps1-"));
+    // Long path: on CI tmpdir() is an 8.3 short path (RUNNER~1) while PowerShell prints the long one
+    dir = realpathSync.native(mkdtempSync(path.join(tmpdir(), "studio-ps1-")));
     const repo = path.join(dir, "repo");
     const dsp = path.join(dir, "dsp");
     mkdirSync(repo);
