@@ -86,7 +86,8 @@
 
 @media (min-width: 1000px) {
   /* steps vertically centred on the row, like the Input/Output terminals */
-  .pl-flow { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 40px 34px; }
+  /* side padding: lane for the cable that drops at the end of a row and re-enters from the left */
+  .pl-flow { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 40px 34px; padding: 0 28px; }
   .pl-terminal { align-self: center; }
   .pl-step { flex: 0 1 300px; min-width: 240px; }
   /* header on one line: the channel badge shrinks (full list in its tooltip), the buttons never wrap */

@@ -30,8 +30,8 @@ export function wirePath(a: Box, b: Box, column: boolean, gapY: number): string 
     // centri a quote diverse: piccolo gradino a metà strada
     return `M ${a.right} ${ay} C ${mx} ${ay}, ${mx} ${by}, ${b.left} ${by}`;
   }
-  const outX = a.right + 10;
-  const inX = b.left - 10;
+  const outX = a.right + 16;
+  const inX = b.left - 16;
   const down1 = gapY > ay ? 1 : -1;
   const down2 = by > gapY ? 1 : -1;
   const left = inX < outX ? -1 : 1;
