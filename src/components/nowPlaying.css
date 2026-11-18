@@ -9,7 +9,8 @@
 
 .np-grid {
   display: grid;
-  grid-template-columns: var(--np-art) minmax(0, 1fr) auto;
+  /* cover column sized by the cover itself: it is as tall as title + progress (see .np-art) */
+  grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-areas:
     "art meta ctrl"
     "art time time";
@@ -31,7 +32,11 @@
 .np-art {
   grid-area: art;
   position: relative;
-  width: var(--np-art);
+  /* square, and exactly as tall as the text block next to it (title at the top edge, progress at
+     the bottom edge); --np-art is only the minimum, e.g. when there is no progress bar */
+  align-self: stretch;
+  width: auto;
+  min-height: var(--np-art);
   aspect-ratio: 1;
   display: grid;
   place-items: center;

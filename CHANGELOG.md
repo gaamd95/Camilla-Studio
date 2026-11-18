@@ -11,6 +11,13 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-11-18
+
+### Fixed
+
+- Now playing: the cover art is as tall as the title and progress bar next to it, so the strip
+  lines up at the top and bottom instead of the text sticking out past the cover.
+
 ## [0.9.0] - 2026-11-18
 
 ### Fixed
@@ -115,7 +122,8 @@ First published version. In daily use on Windows with CamillaDSP 4.x.
 - Italian and English
 - Windows installer (`install.ps1`) that downloads and configures CamillaDSP, tray icon, autostart
 
-[Unreleased]: https://github.com/gaamd95/Camilla-Studio/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/gaamd95/Camilla-Studio/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/gaamd95/Camilla-Studio/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/gaamd95/Camilla-Studio/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/gaamd95/Camilla-Studio/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/gaamd95/Camilla-Studio/releases/tag/v0.7.0
