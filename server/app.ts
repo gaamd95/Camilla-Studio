@@ -139,7 +139,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   app.get("/api/settings", async () => publicSettings(loaded));
   registerFirRoute(app, loaded.settings);
 
-  registerConfigFiles(app, loaded, rootDir);
+  const configFiles = registerConfigFiles(app, loaded, rootDir);
   registerLayout(app, rootDir);
   const system = registerSystem(app, {
     loaded,
@@ -149,6 +149,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     state,
     access,
     editLock,
+    configFiles,
     autoStart: options.autoStart,
   });
   app.decorate("startServices", system.startServices);

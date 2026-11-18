@@ -9,6 +9,7 @@ import {
   remove,
   removeCoeff,
   rename,
+  renameToYml,
   restore,
   saveAs,
   saveToActive,
@@ -102,6 +103,11 @@ export function ConfigView() {
                     {c.name}
                     {c.active && <span className="cfg-badge">{t("attiva")}</span>}
                     {!c.valid && <span className="cfg-badge cfg-bad">{t("non leggibile")}</span>}
+                    {c.extensionless && (
+                      <span className="cfg-badge" title={t("Salvata senza estensione (ad esempio da CamillaGUI): si può caricare e scaricare; per modificarla rinominala in .yml.")}>
+                        {t("salvata senza estensione")}
+                      </span>
+                    )}
                   </span>
                   <span className="cfg-meta">
                     {c.title ? `${c.title} · ` : ""}
@@ -118,6 +124,13 @@ export function ConfigView() {
                   >
                     {t("Carica in CamillaDSP")}
                   </button>
+                  {c.extensionless && (
+                    <button type="button" className="ghost-button cfg-primary" disabled={busy} onClick={() => void renameToYml(c.name)}>
+                      {t("Rinomina in .yml")}
+                    </button>
+                  )}
+                  {!c.extensionless && (
+                  <>
                   <button type="button" className="ghost-button" disabled={busy} onClick={() => void duplicate(c.name)}>
                     {t("Duplica")}
                   </button>
@@ -130,9 +143,12 @@ export function ConfigView() {
                   >
                     {t("Rinomina")}
                   </button>
+                  </>
+                  )}
                   <a className="ghost-button cfg-link" href={configsApi.downloadUrl(c.name)} download={c.name}>
                     {t("Scarica")}
                   </a>
+                  {!c.extensionless && (
                   <button
                     type="button"
                     className="ghost-button danger"
@@ -142,6 +158,7 @@ export function ConfigView() {
                   >
                     {t("Elimina")}
                   </button>
+                  )}
                 </div>
               </li>
             ))}

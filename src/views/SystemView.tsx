@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { remoteApi, systemApi } from "../api/system.ts";
+import { StartupErrorBox } from "../components/StartupErrorBanner.tsx";
 import type { CamillaProcessState, LogTail, RemoteAccessStatus, RemoteMode, SystemStatus } from "../api/system.ts";
 import { useEditLock } from "../state/lock.ts";
 import { RemotePanel } from "./RemotePanel.tsx";
@@ -470,6 +471,7 @@ function ProcessCard({ status, onStatus }: PanelProps) {
       ) : (
         <p className="panel-note">{t("Studio non gestisce il processo: vedi la scheda «Avvio».")}</p>
       )}
+      {proc.startup_error && <StartupErrorBox err={proc.startup_error} />}
       {(error ?? proc.error) && <p className="sys-error">{error ?? proc.error}</p>}
     </section>
   );

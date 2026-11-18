@@ -6,6 +6,8 @@ import WebSocket from "ws";
 import { rotateIfLarge } from "./logFiles.ts";
 import { processImageName } from "./procUtil.ts";
 import { muteInStatefile, readStatefileConfigPath } from "./statefile.ts";
+import { startupErrorFromLog } from "./startupError.ts";
+import type { StartupError } from "./startupError.ts";
 import type { CamillaProcessSettings } from "./systemSettings.ts";
 
 /**
@@ -34,6 +36,12 @@ export interface CamillaProcessStatus {
   launch_args: string[];
   /** Config che verrà caricata al prossimo avvio (solo con manage: true). */
   next_config: NextConfig | null;
+  /**
+   * Perché il CamillaDSP gestito si è chiuso (letto dal log dopo l'ultimo avvio): dispositivo
+   * assente, file dei coefficienti mancante, config non valida, porta occupata… null se è partito
+   * bene, se non si è mai chiuso o se c'è un CamillaDSP avviato da fuori.
+   */
+  startup_error: StartupError | null;
   error: string | null;
 }
 
@@ -56,6 +64,8 @@ export interface CamillaProcessTimings {
   probeTimeoutMs: number;
   /** Per quanto si riusa l'ultimo controllo della porta nelle richieste di stato. */
   probeCacheMs: number;
+  /** Un processo rimasto acceso così a lungo è partito bene: si toglie l'errore di avvio. */
+  startupOkMs: number;
 }
 
 const DEFAULT_TIMINGS: CamillaProcessTimings = {
@@ -66,6 +76,7 @@ const DEFAULT_TIMINGS: CamillaProcessTimings = {
   stopTimeoutMs: 4000,
   probeTimeoutMs: 1500,
   probeCacheMs: 3000,
+  startupOkMs: 5000,
 };
 
 export interface CamillaProcessOptions {
@@ -266,6 +277,8 @@ export class CamillaProcess {
   private restarts = 0;
   private lastExit: CamillaProcessStatus["last_exit"] = null;
   private error: string | null = null;
+  private startupError: StartupError | null = null;
+  private startupOkTimer: NodeJS.Timeout | null = null;
   private backoff: number;
   private retryTimer: NodeJS.Timeout | null = null;
   private retryAt: number | null = null;
@@ -310,6 +323,7 @@ export class CamillaProcess {
     this.clearRetry();
     this.backoff = this.timings.backoffMinMs;
     this.error = null;
+    this.startupError = null;
     await this.ensure();
   }
 
@@ -378,6 +392,7 @@ export class CamillaProcess {
       args: this.settings.args,
       launch_args: this.settings.manage ? this.launchPlan().args : this.settings.args,
       next_config: this.settings.manage ? this.launchPlan().next : null,
+      startup_error: state === "attached" ? null : this.startupError,
       error: this.error,
     };
   }
@@ -592,6 +607,12 @@ export class CamillaProcess {
     this.attached = false;
     this.error = null;
     this.log.info(`CamillaDSP avviato (PID ${child.pid ?? "?"})`);
+    if (this.startupOkTimer) clearTimeout(this.startupOkTimer);
+    this.startupOkTimer = setTimeout(() => {
+      this.startupOkTimer = null;
+      if (this.child === child) this.startupError = null;
+    }, this.timings.startupOkMs);
+    this.startupOkTimer.unref?.();
 
     let finished = false;
     child.on("error", (err) => {
@@ -610,6 +631,7 @@ export class CamillaProcess {
       this.removePidFile();
       this.lastExit = { code, signal, at: Date.now() };
       if (!this.desired) return;
+      this.readStartupError();
       const ranMs = Date.now() - (this.startedAt ?? Date.now());
       if (ranMs >= this.timings.stableMs) this.backoff = this.timings.backoffMinMs;
       this.restarts += 1;
@@ -617,6 +639,22 @@ export class CamillaProcess {
         `CamillaDSP si è chiuso (${signal ? `segnale ${signal}` : `codice ${code}`}): vedi il log`,
       );
     });
+  }
+
+  /** Legge dal log il motivo della chiusura appena avvenuta. */
+  private readStartupError(): void {
+    try {
+      const found = startupErrorFromLog(this.logFile);
+      this.startupError = found ? { ...found, at: Date.now() } : null;
+      if (found) this.log.warn(`CamillaDSP: ${found.detail}`);
+    } catch {
+      // log illeggibile: resta il messaggio generico
+    }
+  }
+
+  /** true se in questo momento CamillaDSP risponde sulla sua porta (controllo nuovo, senza cache). */
+  async reachable(): Promise<boolean> {
+    return this.probe();
   }
 
   /** Registra l'errore e, se CamillaDSP deve restare acceso, programma un nuovo tentativo. */

@@ -444,6 +444,22 @@ export async function rename(name: string): Promise<void> {
   }
 }
 
+/** Config salvata senza estensione (CamillaGUI): la rinomina in <nome>.yml; se era attiva, segue anche CamillaDSP. */
+export async function renameToYml(name: string): Promise<void> {
+  if (fileLocked()) return;
+  const ok = await askConfirm({
+    title: t("Rinominare \"{name}\" in \"{name}.yml\"?", { name }),
+    body: t("CamillaDSP legge la config anche senza estensione, ma Studio può salvarla e modificarla solo come .yml. Se è la config attiva, lo statefile viene aggiornato al nuovo nome."),
+    confirmLabel: t("Rinomina in .yml"),
+  });
+  if (!ok) return;
+  const result = await runAction(() => configsApi.renameYml(name));
+  if (result?.camilla_updated && useStudio.getState().connection === "open") {
+    const path = await camilla.getConfigFilePath().catch(() => null);
+    if (path) useStudio.setState({ configPath: path });
+  }
+}
+
 export async function remove(name: string): Promise<void> {
   if (fileLocked()) return;
   const ok = await askConfirm({

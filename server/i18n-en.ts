@@ -95,4 +95,16 @@ export const EN: Record<string, string> = {
   "CamillaDSP non raggiungibile": "CamillaDSP unreachable",
   "troppi messaggi in attesa": "too many queued messages",
   "client chiuso": "client closed",
+  // config senza estensione, dispositivi a CamillaDSP spento
+  "il file ha già un'estensione": "the file already has an extension",
+  "nessun dispositivo da cambiare": "no device to change",
+  "la config non è un YAML valido: {err}": "the config is not valid YAML: {err}",
+  'la config non è leggibile o non ha la sezione "devices"': 'the config cannot be read or has no "devices" section',
+  "tipo di dispositivo non ammesso: {type}": "device type not allowed: {type}",
+  "nome del dispositivo non valido": "invalid device name",
+  "dispositivo non valido": "invalid device",
+  "CamillaDSP è acceso: cambia i dispositivi dalla pagina Dispositivi": "CamillaDSP is running: change the devices from the Devices page",
+  "Nessuna config attiva: lo statefile non ne indica una": "No active config: the statefile does not point to one",
+  "La config attiva è fuori dalla cartella delle config: modificala a mano": "The active config is outside the config folder: edit it by hand",
+  "elenco dei dispositivi non valido": "invalid device list",
 };

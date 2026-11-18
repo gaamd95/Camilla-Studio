@@ -8,7 +8,9 @@ import { CamillaProcess, CamillaProcessError } from "./camillaProcess.ts";
 import type { CamillaProcessOptions } from "./camillaProcess.ts";
 import { autostartInfo } from "./autostart.ts";
 import type { AutostartEnv } from "./autostart.ts";
+import type { ConfigFiles } from "./configFiles.ts";
 import { EditLock } from "./editLock.ts";
+import { registerOfflineDevices } from "./offlineDevices.ts";
 import { RemoteAccess } from "./remoteAccess.ts";
 import { tailFile } from "./logFiles.ts";
 import { StateStore } from "./stateStore.ts";
@@ -28,6 +30,8 @@ export interface SystemOptions {
   state?: StateStore;
   access?: RemoteAccess;
   editLock?: EditLock;
+  /** File di config (registerConfigFiles): servono a cambiare i dispositivi a CamillaDSP spento. */
+  configFiles?: ConfigFiles;
   /** Solo per i test. */
   platform?: NodeJS.Platform;
   volumeSync?: Partial<VolumeSyncOptions>;
@@ -225,6 +229,10 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
       }
       return snapshot(request);
     });
+  }
+
+  if (options.configFiles) {
+    registerOfflineDevices(app, { loaded, camillaProcess, configFiles: options.configFiles, state, sameOriginOnly });
   }
 
   app.get<{ Params: { id: string }; Querystring: { lines?: string } }>(

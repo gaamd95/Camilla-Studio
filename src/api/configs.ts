@@ -10,6 +10,8 @@ export interface ConfigInfo {
   description: string | null;
   valid: boolean;
   active: boolean;
+  /** File senza estensione con una config di CamillaDSP (salvata da CamillaGUI). */
+  extensionless?: boolean;
 }
 
 export interface ConfigList {
@@ -81,6 +83,13 @@ export const configsApi = {
   duplicate: (name: string, to: string) => call<ConfigInfo>("POST", `/api/configs/${enc(name)}/duplicate`, { to }),
   rename: (name: string, to: string, active?: string | null) =>
     call<ConfigInfo>("POST", `/api/configs/${enc(name)}/rename`, { to, active: active ?? undefined }),
+  /** Config senza estensione: la rinomina in <nome>.yml (e aggiorna statefile e CamillaDSP se era attiva). */
+  renameYml: (name: string) =>
+    call<{ config: ConfigInfo; statefile_updated: boolean; camilla_updated: boolean }>(
+      "POST",
+      `/api/configs/${enc(name)}/rename-yml`,
+      {},
+    ),
   remove: (name: string, active?: string | null) =>
     call<{ ok: boolean }>("DELETE", active ? `/api/configs/${enc(name)}?active=${enc(active)}` : `/api/configs/${enc(name)}`),
   downloadUrl: (name: string) => `/api/configs/${enc(name)}/download`,
