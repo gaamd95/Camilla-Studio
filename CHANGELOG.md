@@ -11,6 +11,8 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-11-19
+
 ### Added
 
 - Windows: "Camilla Studio" desktop shortcut with the app icon, to reopen Studio after closing it
@@ -138,7 +140,8 @@ First published version. In daily use on Windows with CamillaDSP 4.x.
 - Italian and English
 - Windows installer (`install.ps1`) that downloads and configures CamillaDSP, tray icon, autostart
 
-[Unreleased]: https://github.com/gaamd95/Camilla-Studio/compare/v0.9.1...HEAD
+[Unreleased]: https://github.com/gaamd95/Camilla-Studio/compare/v0.9.2...HEAD
+[0.9.2]: https://github.com/gaamd95/Camilla-Studio/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/gaamd95/Camilla-Studio/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/gaamd95/Camilla-Studio/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/gaamd95/Camilla-Studio/compare/v0.7.0...v0.8.0
