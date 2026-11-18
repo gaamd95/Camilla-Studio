@@ -78,9 +78,14 @@
 .pl-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 @media (min-width: 1000px) {
-  .pl-flow { flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: 12px; }
+  /* steps vertically centred on the row, like the Input/Output terminals */
+  .pl-flow { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px; }
   .pl-terminal { align-self: center; }
   .pl-step { flex: 0 1 300px; min-width: 240px; }
+  /* header on one line: the channel badge shrinks (full list in its tooltip), the buttons never wrap */
+  .pl-head { flex-wrap: nowrap; }
+  .pl-head > .pl-handle, .pl-head > .pl-num, .pl-head > .pl-kind, .pl-head > .pl-mini { flex: none; }
+  .pl-head > .pl-badge { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 /* l'unica zona che scorre */

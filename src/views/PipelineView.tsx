@@ -147,15 +147,16 @@ function StepBlock({ config, step, index, channelCount, chLabel, drag, setBlockR
     kind = t("Filtri");
     const fs = step as FilterStep;
     const channels = fs.channels ?? null;
+    const channelList = channels === null ? t("tutti") : channels.map((c) => chLabel(c)).join(", ");
     badge = (
       <button
         type="button"
         className="pl-badge"
         aria-expanded={picking}
-        title={t("Modifica i canali di questo step")}
+        title={`${t("Modifica i canali di questo step")}: ${channelList}`}
         onClick={() => setPicking(!picking)}
       >
-        {channels === null ? t("tutti") : channels.map((c) => chLabel(c)).join(", ")}
+        {channelList}
       </button>
     );
     const choices = availableFilters(config, index);
