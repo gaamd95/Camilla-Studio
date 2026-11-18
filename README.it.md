@@ -271,5 +271,10 @@ npm.cmd start      rem avvia il server sulla build
 
 Camilla Studio può convivere con la CamillaGUI ufficiale: non la modifica e non la sostituisce.
 
+## Sostieni il progetto
+Camilla Studio è gratuito e open source, fatto nel tempo libero. Se ti è utile e ti va, puoi
+offrirmi un caffè su [PayPal](https://paypal.me/AGCREATIONSIT). Aiutano anche le segnalazioni di
+bug, le idee e una stella su GitHub.
+
 ## Licenza
 GPL-3.0, vedi [LICENSE](LICENSE).

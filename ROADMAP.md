@@ -64,7 +64,7 @@ The aim is a look with character, one that feels crafted by a person, not the us
 - [x] Git history checked: `noreply` email, no personal data or secrets
 - [x] GitHub Releases with notes for every tag (automated)
 - [ ] Make the repository public (currently private), with description and topics
-- [ ] **Donations**: `.github/FUNDING.yml` (Buy Me a Coffee, Ko-fi or GitHub Sponsors) → "Sponsor" button
+- [x] **Donations** (PayPal): `.github/FUNDING.yml` (Buy Me a Coffee, Ko-fi or GitHub Sponsors) → "Sponsor" button
   on GitHub; link in the README and in System > About
 - [ ] Announce where CamillaDSP users are (diyAudio thread, Audio Science Review)
 
