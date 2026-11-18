@@ -2,15 +2,18 @@
 
 .np {
   container-type: inline-size;
-  --np-art: 64px;
+  /* cover: fixed square, as tall as the two rows next to it (title block + progress) */
+  --np-art: 86px;
   --np-btn: 44px;
   --np-play: 52px;
 }
 
 .np-grid {
   display: grid;
-  /* cover column sized by the cover itself: it is as tall as title + progress (see .np-art) */
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: var(--np-art) minmax(0, 1fr) auto;
+  /* if the cover is taller than the text, the first row takes the extra space: title at the top
+     edge of the cover, progress at the bottom edge */
+  grid-template-rows: minmax(0, 1fr) auto;
   grid-template-areas:
     "art meta ctrl"
     "art time time";
@@ -24,6 +27,8 @@
 }
 
 .np-grid:not(:has(.np-time)) {
+  --np-art: 64px;
+  grid-template-rows: auto;
   grid-template-areas: "art meta ctrl";
 }
 
@@ -32,12 +37,9 @@
 .np-art {
   grid-area: art;
   position: relative;
-  /* square, and exactly as tall as the text block next to it (title at the top edge, progress at
-     the bottom edge); --np-art is only the minimum, e.g. when there is no progress bar */
-  align-self: stretch;
-  width: auto;
-  min-height: var(--np-art);
-  aspect-ratio: 1;
+  width: var(--np-art);
+  height: var(--np-art);
+  align-self: center;
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -62,6 +64,7 @@
 
 .np-meta {
   grid-area: meta;
+  align-self: start;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -157,6 +160,7 @@
 
 .np-time {
   grid-area: time;
+  align-self: end;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -248,17 +252,42 @@
 
 /* colonna stretta (iPad in orizzontale, finestre piccole) */
 
+/* narrow (phone, small panels): title and artist get the whole width on top; a shorter
+   progress bar and the transport buttons share the bottom row */
 @container (max-width: 440px) {
   .np-grid {
-    --np-art: 52px;
-    --np-btn: 40px;
-    --np-play: 46px;
+    --np-art: 84px;
+    --np-btn: 38px;
+    --np-play: 42px;
+    grid-template-areas:
+      "art meta meta"
+      "art time ctrl";
     column-gap: 10px;
+    row-gap: 2px;
     padding: 8px 10px;
   }
 
+  .np-grid:not(:has(.np-time)) {
+    --np-art: 56px;
+    grid-template-areas: "art meta ctrl";
+  }
+
+  .np-controls {
+    align-self: end;
+    gap: 2px;
+  }
+
+  .np-time {
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .np-app {
+    display: none;
+  }
+
   .np-title {
-    font-size: 13.5px;
+    font-size: 14px;
   }
 
   .np-sub {
@@ -279,9 +308,9 @@
 }
 
 .np-compact .np-grid {
-  --np-art: 48px;
-  --np-btn: 42px;
-  --np-play: 48px;
+  --np-art: 84px;
+  --np-btn: 40px;
+  --np-play: 44px;
   column-gap: 10px;
   padding: 0 4px 10px;
   background: transparent;

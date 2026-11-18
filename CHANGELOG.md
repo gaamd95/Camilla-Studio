@@ -18,6 +18,12 @@ above it. The section text becomes the GitHub release notes.
   run `scripts\install-desktop-shortcut.ps1` (`-StartMenu`, `-Remove`). The autostart shortcut
   now shows the app icon too.
 
+### Fixed
+
+- Now playing on phones and narrow panels: the title no longer hides under the cover art. Title and
+  artist take the whole top row; a shorter progress bar and the buttons share the bottom row. The
+  cover is a fixed square matching the two rows, the same in every browser (Safari included).
+
 ## [0.9.1] - 2026-11-18
 
 ### Fixed
