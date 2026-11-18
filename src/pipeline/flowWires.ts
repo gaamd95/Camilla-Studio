@@ -30,8 +30,10 @@ export function wirePath(a: Box, b: Box, column: boolean, gapY: number): string 
     // centri a quote diverse: piccolo gradino a metà strada
     return `M ${a.right} ${ay} C ${mx} ${ay}, ${mx} ${by}, ${b.left} ${by}`;
   }
-  const outX = a.right + 16;
-  const inX = b.left - 16;
+  // the drop runs in the side lanes; the cable enters the next row with a straight run as long as
+  // the arrows between steps on the same row
+  const outX = a.right + 20;
+  const inX = b.left - 34;
   const down1 = gapY > ay ? 1 : -1;
   const down2 = by > gapY ? 1 : -1;
   const left = inX < outX ? -1 : 1;
