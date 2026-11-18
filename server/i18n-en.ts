@@ -82,6 +82,14 @@ export const EN: Record<string, string> = {
   "Il lettore del volume non risponde": "The volume reader is not responding",
   "CamillaDSP ha rifiutato {cmd}: {res}": "CamillaDSP rejected {cmd}: {res}",
   "CamillaDSP non ha confermato il volume: riprovo, il suono resta in mute": "CamillaDSP did not confirm the volume: retrying, sound stays muted",
+  // controllo aggiornamenti
+  "enabled e check_now devono essere true o false": "enabled and check_now must be true or false",
+  "Nessuna release pubblicata trovata su GitHub": "No published release found on GitHub",
+  "Troppe richieste a GitHub: riprovo più tardi": "Too many requests to GitHub: will try again later",
+  "GitHub ha risposto con un errore ({code})": "GitHub returned an error ({code})",
+  "Risposta di GitHub non valida": "Invalid response from GitHub",
+  "GitHub non ha risposto in tempo": "GitHub did not answer in time",
+  "GitHub non raggiungibile": "GitHub unreachable",
   // websocket
   "CamillaDSP ha chiuso la connessione": "CamillaDSP closed the connection",
   "CamillaDSP non raggiungibile": "CamillaDSP unreachable",

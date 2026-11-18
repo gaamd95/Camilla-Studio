@@ -5,6 +5,7 @@ import { useEditLock } from "../state/lock.ts";
 import { RemotePanel } from "./RemotePanel.tsx";
 import { START_VIEW_OPTIONS, isViewId, readStartView, writeStartView } from "../state/startView.ts";
 import { SYSTEM_TABS, readSystemTab, scalePreview, writeSystemTab } from "./system/tabs.ts";
+import { setUpdateAvailable } from "../state/update.ts";
 import type { SystemTabId } from "./system/tabs.ts";
 import { locale, setLang, t, useLang } from "../i18n/index.ts";
 import type { Lang } from "../i18n/index.ts";
@@ -559,6 +560,103 @@ const MODE_SHORT: Record<RemoteMode, string> = {
   allowlist: "Solo IP consentiti",
 };
 
+function UpdateHowTo({ windows }: { windows: boolean }) {
+  return (
+    <>
+      <p className="panel-note">{t("Per aggiornare, nella cartella di Studio esegui:")}</p>
+      {windows ? (
+        <p className="sys-command">
+          <code>git pull</code> {t("poi")} <code>npm.cmd ci</code> {t("e")} <code>npm.cmd run build</code>
+        </p>
+      ) : (
+        <p className="sys-command">
+          <code>git pull &amp;&amp; npm ci &amp;&amp; npm run build</code>
+        </p>
+      )}
+      <p className="panel-note">
+        {t("oppure rilancia")} <code>{windows ? "install.ps1" : "./install.sh"}</code>
+        {t(". Poi riavvia Studio.")}
+      </p>
+    </>
+  );
+}
+
+function UpdatesPanel({ status, onStatus }: PanelProps) {
+  const update = status.update;
+  const { busy, error, run } = useAction(onStatus);
+  const checking = busy || update.checking;
+  const formatDate = (iso: string | null) => {
+    const ms = iso ? Date.parse(iso) : Number.NaN;
+    return Number.isFinite(ms) ? new Date(ms).toLocaleDateString(locale()) : null;
+  };
+  const published = formatDate(update.published_at);
+
+  let badge: { tone: "ok" | "warn" | "off"; text: string };
+  if (update.forced_off) badge = { tone: "off", text: t("Disattivato dall'ambiente (STUDIO_NO_UPDATE_CHECK=1)") };
+  else if (!update.enabled) badge = { tone: "off", text: t("Controllo disattivato") };
+  else if (update.available) badge = { tone: "warn", text: t("Versione {v} disponibile", { v: update.latest ?? "" }) };
+  else if (checking && update.checked_at === null) badge = { tone: "off", text: t("Controllo in corso…") };
+  else if (update.latest !== null && update.error === null) badge = { tone: "ok", text: t("Studio è aggiornato") };
+  else if (update.checked_at === null) badge = { tone: "off", text: t("Non ancora controllato") };
+  else badge = { tone: "off", text: t("Stato sconosciuto") };
+
+  return (
+    <section className="panel sys-panel">
+      <header className="panel-head">
+        <h2>{t("Aggiornamenti")}</h2>
+        <span className="panel-sub">v{update.current}</span>
+      </header>
+      <div className="sys-row">
+        <span className="sys-badge" data-tone={badge.tone}>
+          <span className="led" />
+          {badge.text}
+        </span>
+        {update.available && update.url && (
+          <a href={update.url} target="_blank" rel="noopener noreferrer">
+            {t("Note di rilascio")}
+          </a>
+        )}
+      </div>
+      <dl className="sys-facts">
+        <div>
+          <dt>{t("Versione installata")}</dt>
+          <dd>v{update.current}</dd>
+        </div>
+        <div>
+          <dt>{t("Ultima versione")}</dt>
+          <dd>
+            {update.latest ? `v${update.latest}` : "—"}
+            {update.latest && published ? ` · ${published}` : ""}
+          </dd>
+        </div>
+        <div>
+          <dt>{t("Ultimo controllo")}</dt>
+          <dd>{update.checked_at === null ? "—" : new Date(update.checked_at).toLocaleString(locale())}</dd>
+        </div>
+      </dl>
+      {update.available && <UpdateHowTo windows={status.platform === "win32"} />}
+      <div className="sys-actions">
+        <button
+          type="button"
+          className="ghost-button"
+          disabled={!update.enabled || checking}
+          onClick={() => run(() => systemApi.updateCheck({ check_now: true }))}
+        >
+          {checking ? t("Controllo in corso…") : t("Controlla ora")}
+        </button>
+      </div>
+      <Switch
+        checked={update.enabled}
+        disabled={update.forced_off || busy}
+        label={t("Controlla gli aggiornamenti")}
+        onToggle={() => run(() => systemApi.updateCheck({ enabled: !update.enabled }))}
+      />
+      <p className="panel-note">{t("Contatta GitHub una volta al giorno per sapere se c'è una nuova versione; non invia dati personali.")}</p>
+      {(error ?? update.error) && <p className="sys-error">{error ?? update.error}</p>}
+    </section>
+  );
+}
+
 function LogsPanel({ status }: { status: SystemStatus }) {
   const [log, setLog] = useState<LogTail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -837,6 +935,11 @@ export function SystemView() {
   const { status, setStatus, offline, stop } = useSystemStatus();
   const [shutDown, setShutDown] = useState(false);
   const [tab, setTab] = useState<SystemTabId>(() => readSystemTab());
+  const updateAvailable = status?.update?.available;
+  const updateLatest = status?.update?.latest;
+  useEffect(() => {
+    if (updateAvailable !== undefined) setUpdateAvailable(updateAvailable, updateLatest ?? null);
+  }, [updateAvailable, updateLatest]);
 
   const select = (next: SystemTabId) => {
     setTab(next);
@@ -896,6 +999,7 @@ export function SystemView() {
           <>
             <SummaryCards status={status} onStatus={setStatus} />
             <ProcessCard status={status} onStatus={setStatus} />
+            <UpdatesPanel status={status} onStatus={setStatus} />
             <LogsPanel status={status} />
             <ShutdownPanel
               status={status}

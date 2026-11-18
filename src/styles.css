@@ -206,6 +206,24 @@ code {
   flex: 1;
 }
 
+/* pallino "aggiornamento disponibile" sull'icona (visibile anche col menu compresso) */
+.nav-icon {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.nav-dot {
+  position: absolute;
+  top: -2px;
+  right: -3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg-raised);
+}
+
 .icon {
   flex: none;
 }

@@ -8,6 +8,7 @@ import { Icon } from "./components/Icon.tsx";
 import type { IconName } from "./components/Icon.tsx";
 import { EditLockToggle, LockGate, LockNotice } from "./components/EditLockToggle.tsx";
 import { UNLOCK_HINT, useEditLock, useEditLockSync } from "./state/lock.ts";
+import { useUpdateAvailable, useUpdatePoll } from "./state/update.ts";
 import { t } from "./i18n/index.ts";
 import { StatusBar } from "./components/StatusBar.tsx";
 import { discardWithConfirm, saveToActive, useBaselineSync, useUnsaved } from "./state/configFiles.ts";
@@ -67,20 +68,30 @@ export function App() {
   useBaselineSync();
   useEditLockSync();
   const locked = useEditLock((s) => s.locked);
+  useUpdatePoll();
+  const update = useUpdateAvailable();
 
-  const navItem = (v: ViewDef) => (
-    <button
-      key={v.id}
-      type="button"
-      className="nav-item"
-      title={t(v.label)}
-      aria-current={v.id === viewId ? "page" : undefined}
-      onClick={() => setView(v.id)}
-    >
-      <Icon name={v.icon} />
-      <span className="nav-label">{t(v.label)}</span>
-    </button>
-  );
+  const navItem = (v: ViewDef) => {
+    const dot = v.id === "system" && update.available;
+    const label = dot ? `${t(v.label)} · ${t("Versione {v} disponibile", { v: update.latest ?? "" })}` : t(v.label);
+    return (
+      <button
+        key={v.id}
+        type="button"
+        className="nav-item"
+        title={label}
+        aria-label={dot ? label : undefined}
+        aria-current={v.id === viewId ? "page" : undefined}
+        onClick={() => setView(v.id)}
+      >
+        <span className="nav-icon">
+          <Icon name={v.icon} />
+          {dot && <span className="nav-dot" aria-hidden="true" />}
+        </span>
+        <span className="nav-label">{t(v.label)}</span>
+      </button>
+    );
+  };
 
   return (
     <div className="app" data-nav={nav}>
