@@ -33,6 +33,8 @@ import { applyDraft, discardDraft, editDraft, effectiveDraft, isDirty, useDevice
 import { applyStructural, useEq } from "../state/eq.ts";
 import { useStudio } from "../state/store.ts";
 import type { CamillaConfig } from "../types/camilla.ts";
+import { systemApi } from "../api/system.ts";
+import { DevicesOffline } from "./DevicesOffline.tsx";
 import "./devices.css";
 
 type Choice = { value: string; label: string };
@@ -268,7 +270,10 @@ function useDeviceLists(side: DeviceSide, type: string, connected: boolean) {
     const command = side === "capture" ? "GetAvailableCaptureDevices" : "GetAvailablePlaybackDevices";
     camilla.request<unknown>({ [command]: type }).then(
       (value) => {
-        if (!cancelled) setList(parseDeviceList(value));
+        const parsed = parseDeviceList(value);
+        if (!cancelled) setList(parsed);
+        // lo si ricorda nel server: serve a proporre i nomi quando CamillaDSP sarà spento
+        if (parsed.length > 0) void systemApi.cacheDevices(side, type, parsed).catch(() => undefined);
       },
       () => undefined,
     );
@@ -393,6 +398,8 @@ export function DevicesView() {
   const draft = effectiveDraft(config, stored);
   const dirty = isDirty(config, stored);
   const errors = useMemo(() => (draft ? validateDraft(draft) : {}), [draft]);
+
+  if (!connected) return <DevicesOffline />;
 
   if (!config || !draft) {
     return (

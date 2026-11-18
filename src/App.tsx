@@ -11,6 +11,8 @@ import { UNLOCK_HINT, useEditLock, useEditLockSync } from "./state/lock.ts";
 import { useUpdateAvailable, useUpdatePoll } from "./state/update.ts";
 import { t } from "./i18n/index.ts";
 import { StatusBar } from "./components/StatusBar.tsx";
+import { StartupErrorBanner } from "./components/StartupErrorBanner.tsx";
+import { useCamillaStatusPoll } from "./state/camillaStatus.ts";
 import { discardWithConfirm, saveToActive, useBaselineSync, useUnsaved } from "./state/configFiles.ts";
 import { ConfigView } from "./views/ConfigView.tsx";
 import { DevicesView } from "./views/DevicesView.tsx";
@@ -69,6 +71,7 @@ export function App() {
   useEditLockSync();
   const locked = useEditLock((s) => s.locked);
   useUpdatePoll();
+  useCamillaStatusPoll();
   const update = useUpdateAvailable();
 
   const navItem = (v: ViewDef) => {
@@ -136,6 +139,7 @@ export function App() {
 
       <LockNotice />
       <main className="content">
+        <StartupErrorBanner />
         {view.id === "channels" ? (
           <LockGate>
             <ChannelsView />

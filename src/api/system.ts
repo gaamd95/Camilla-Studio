@@ -23,6 +23,19 @@ export interface VolumeSyncStatus {
   error: string | null;
 }
 
+/** Motivo per cui il CamillaDSP gestito si è chiuso, riconosciuto dal suo log (server/services/startupError.ts). */
+export type StartupErrorKind = "device" | "coeff_file" | "config_missing" | "config_invalid" | "port_in_use" | "unknown";
+
+export interface StartupError {
+  kind: StartupErrorKind;
+  /** Riga originale del log. */
+  detail: string;
+  side?: "capture" | "playback";
+  device?: string;
+  file?: string;
+  at?: number;
+}
+
 export type CamillaProcessState = "managed" | "attached" | "waiting" | "stopped";
 
 export interface CamillaProcessStatus {
@@ -45,6 +58,8 @@ export interface CamillaProcessStatus {
     warning: "state_config_missing" | "no_config" | null;
     statefile_config: string | null;
   } | null;
+  /** Perché CamillaDSP si è chiuso (null se è partito bene o se è avviato da fuori). */
+  startup_error: StartupError | null;
   error: string | null;
 }
 
@@ -87,6 +102,36 @@ export interface SystemStatus {
     launcher: string;
   };
   update: UpdateStatus;
+}
+
+export interface DeviceSummary {
+  type: string | null;
+  device: string | null;
+  channels: number | null;
+  format: string | null;
+}
+
+export interface CachedDeviceList {
+  devices: Array<{ value: string; label: string }>;
+  at: number;
+}
+
+/** GET /api/system/camilladsp/devices: dispositivi della config attiva, da cambiare a CamillaDSP spento. */
+export interface OfflineDevicesInfo {
+  manage: boolean;
+  connected: boolean;
+  config: { path: string; name: string; extensionless: boolean } | null;
+  reason: "no_config" | "missing" | "outside_config_dir" | "unreadable" | null;
+  capture: DeviceSummary | null;
+  playback: DeviceSummary | null;
+  types: string[];
+  cache: Record<"capture" | "playback", Record<string, CachedDeviceList>>;
+  startup_error: StartupError | null;
+}
+
+export interface OfflineDevicePatch {
+  type: string;
+  device: string | null;
 }
 
 export interface LogTail {
@@ -134,6 +179,17 @@ export const systemApi = {
   /** Controllo aggiornamenti: interruttore e/o controllo immediato. */
   updateCheck: (body: { enabled?: boolean; check_now?: boolean }) =>
     request<SystemStatus>("/api/system/update-check", body),
+  /** Dispositivi della config attiva (anche a CamillaDSP spento). */
+  offlineDevices: () => request<OfflineDevicesInfo>("/api/system/camilladsp/devices"),
+  /** Scrive i dispositivi nella config attiva e riavvia il CamillaDSP gestito. */
+  saveOfflineDevices: (body: { capture?: OfflineDevicePatch; playback?: OfflineDevicePatch }) =>
+    request<OfflineDevicesInfo & { saved: { name: string; backup: string | null }; restarted: boolean }>(
+      "/api/system/camilladsp/devices",
+      body,
+    ),
+  /** Ricorda un elenco di dispositivi letto da CamillaDSP, per quando sarà spento. */
+  cacheDevices: (side: "capture" | "playback", type: string, devices: Array<{ value: string; label: string }>) =>
+    request<{ ok: boolean }>("/api/system/device-cache", { side, type, devices }),
   log: (id: string, lines = 400) =>
     request<LogTail>(`/api/system/logs/${encodeURIComponent(id)}?lines=${lines}`),
   shutdown: (stopCamilla: boolean) =>

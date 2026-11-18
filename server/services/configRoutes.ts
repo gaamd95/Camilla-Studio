@@ -1,8 +1,10 @@
 import path from "node:path";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { camillaUrl } from "../settings.ts";
 import type { LoadedSettings } from "../settings.ts";
 import { isSameOrigin } from "../wsProxy.ts";
-import { ConfigFiles, FileError } from "./configFiles.ts";
+import { camillaCommand } from "./camillaCommand.ts";
+import { ConfigFiles, FileError, stripLongPrefix } from "./configFiles.ts";
 import { msg } from "../i18n.ts";
 
 const MAX_COEFF_BYTES = 256 * 1024 * 1024;
@@ -75,6 +77,29 @@ export function registerConfigFiles(app: FastifyInstance, loaded: LoadedSettings
       body.to,
       typeof body.active === "string" ? body.active : undefined,
     );
+  });
+
+  // Config salvata senza estensione (CamillaGUI): la si rinomina in <nome>.yml. Se CamillaDSP è acceso
+  // e sta usando proprio quel file, gli si comunica il nuovo percorso (così non riscrive quello vecchio
+  // nello statefile).
+  app.post<{ Params: P }>("/api/configs/:name/rename-yml", pre, async (request) => {
+    const result = files.renameToYml(request.params.name);
+    let camillaUpdated = false;
+    const url = camillaUrl(s);
+    const current = await camillaCommand(url, "GetConfigFilePath", 1500);
+    if (current?.result === "Ok" && typeof current.value === "string") {
+      const now = path.resolve(s.config_dir, stripLongPrefix(current.value));
+      const same = process.platform === "win32" ? now.toLowerCase() === result.old_path.toLowerCase() : now === result.old_path;
+      if (same) {
+        const oldBase = path.basename(result.old_path);
+        const next = current.value.endsWith(oldBase)
+          ? current.value.slice(0, current.value.length - oldBase.length) + path.basename(result.new_path)
+          : result.new_path;
+        const reply = await camillaCommand(url, { SetConfigFilePath: next }, 1500);
+        camillaUpdated = reply?.result === "Ok";
+      }
+    }
+    return { config: result.config, statefile_updated: result.statefile_updated, camilla_updated: camillaUpdated };
   });
 
   app.delete<{ Params: P; Querystring: Q }>("/api/configs/:name", pre, async (request) => {

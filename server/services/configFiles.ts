@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
-import { parse, stringify } from "yaml";
+import { isMap, parse, parseDocument, stringify } from "yaml";
 
 export class FileError extends Error {
   readonly status: 400 | 404 | 409;
@@ -32,6 +32,12 @@ const COEFF_EXT = /\.(wav|raw|txt|dat|csv|pcm|f32|f64|s16|s24|s32)$/i;
 const FORBIDDEN_CHARS = /[\\/:*?"<>|\u0000-\u001f]/;
 const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 const BACKUP_RE = /^(.+)\.(\d{8}-\d{6}-\d{3})\.yml$/;
+/** Config senza estensione (come le salva CamillaGUI) più grandi di così non vengono nemmeno lette. */
+export const MAX_EXTENSIONLESS_BYTES = 1024 * 1024;
+/** Tipi di dispositivo che si possono impostare a CamillaDSP spento (hanno un dispositivo di sistema). */
+export const OFFLINE_DEVICE_TYPES = ["Alsa", "Asio", "CoreAudio", "Jack", "Pulse", "Wasapi"] as const;
+/** Chiavi di capture/playback che restano quando si cambia tipo di dispositivo a CamillaDSP spento. */
+const KEEP_ON_TYPE_CHANGE = new Set(["type", "channels", "format", "labels", "device"]);
 
 // ---------------------------------------------------------------------------
 // Nomi e percorsi
@@ -53,6 +59,11 @@ export function sanitizeConfigName(raw: unknown): string {
   const name = sanitizeBase(raw);
   if (!CONFIG_EXT.test(name)) throw new FileError("il file deve avere estensione .yml o .yaml");
   return name;
+}
+
+/** Nome senza estensione e non nascosto: può essere una config salvata da CamillaGUI. */
+export function isExtensionlessName(name: string): boolean {
+  return path.extname(name) === "" && !name.startsWith(".");
 }
 
 export function sanitizeCoeffName(raw: unknown): string {
@@ -170,6 +181,27 @@ export interface ConfigInfo extends FileInfo {
   description: string | null;
   valid: boolean;
   active: boolean;
+  /** File senza estensione che contiene una config di CamillaDSP (salvata da CamillaGUI). */
+  extensionless: boolean;
+}
+
+/** Dispositivo da impostare a CamillaDSP spento: tipo e nome (null = predefinito di sistema). */
+export interface OfflineDevicePatch {
+  type: string;
+  device: string | null;
+}
+
+export interface OfflineDevicesPatch {
+  capture?: OfflineDevicePatch;
+  playback?: OfflineDevicePatch;
+}
+
+/** Lato capture/playback di una config, per il modulo dei dispositivi a CamillaDSP spento. */
+export interface DeviceSummary {
+  type: string | null;
+  device: string | null;
+  channels: number | null;
+  format: string | null;
 }
 
 export interface BackupInfo {
@@ -205,6 +237,38 @@ function stampToMs(s: string): number {
 
 const textOrNull = (v: unknown) => (typeof v === "string" && v.trim() !== "" ? v : null);
 
+/**
+ * Contenuto di un file se è una config di CamillaDSP: testo (niente byte nulli) che si legge
+ * come mappa YAML con la chiave `devices`. Altrimenti null.
+ */
+export function readCamillaConfig(full: string): Record<string, unknown> | null {
+  try {
+    const data = readFileSync(full);
+    if (data.subarray(0, 8192).includes(0)) return null;
+    const parsed: unknown = parse(data.toString("utf8"));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    const devices = (parsed as Record<string, unknown>).devices;
+    if (!devices || typeof devices !== "object" || Array.isArray(devices)) return null;
+    return parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+
+function validateDevicePatch(p: unknown): asserts p is OfflineDevicePatch {
+  if (!p || typeof p !== "object" || Array.isArray(p)) throw new FileError("dispositivo non valido");
+  const { type, device } = p as Record<string, unknown>;
+  if (typeof type !== "string" || !(OFFLINE_DEVICE_TYPES as readonly string[]).includes(type)) {
+    throw new FileError(`tipo di dispositivo non ammesso: ${String(type)}`);
+  }
+  if (device !== null && (typeof device !== "string" || device.trim() === "" || device.length > 500 || CONTROL_CHARS.test(device))) {
+    throw new FileError("nome del dispositivo non valido");
+  }
+}
+
 export class ConfigFiles {
   private readonly o: ConfigFilesOptions;
   constructor(options: ConfigFilesOptions) {
@@ -239,21 +303,33 @@ export class ConfigFiles {
     if (!existsSync(this.o.configDir)) return [];
     const out: ConfigInfo[] = [];
     for (const entry of readdirSync(this.o.configDir, { withFileTypes: true })) {
-      if (!entry.isFile() || !CONFIG_EXT.test(entry.name)) continue;
+      if (!entry.isFile()) continue;
+      const extensionless = !CONFIG_EXT.test(entry.name);
+      if (extensionless && !isExtensionlessName(entry.name)) continue;
       const full = path.join(this.o.configDir, entry.name);
       const st = statSync(full);
+      const active = this.isActive(entry.name, extraActive);
       let title: string | null = null;
       let description: string | null = null;
       let valid = true;
-      try {
-        const parsed = parse(readFileSync(full, "utf8")) as Record<string, unknown> | null;
-        if (parsed === null || typeof parsed !== "object") valid = false;
-        else {
-          title = textOrNull(parsed.title);
-          description = textOrNull(parsed.description);
+      if (extensionless) {
+        // senza estensione si mostra solo ciò che è davvero una config di CamillaDSP (o quella attiva)
+        const parsed = st.size <= MAX_EXTENSIONLESS_BYTES ? readCamillaConfig(full) : null;
+        if (!parsed && !active) continue;
+        valid = parsed !== null;
+        title = textOrNull(parsed?.title);
+        description = textOrNull(parsed?.description);
+      } else {
+        try {
+          const parsed = parse(readFileSync(full, "utf8")) as Record<string, unknown> | null;
+          if (parsed === null || typeof parsed !== "object") valid = false;
+          else {
+            title = textOrNull(parsed.title);
+            description = textOrNull(parsed.description);
+          }
+        } catch {
+          valid = false;
         }
-      } catch {
-        valid = false;
       }
       out.push({
         name: entry.name,
@@ -262,14 +338,32 @@ export class ConfigFiles {
         title,
         description,
         valid,
-        active: this.isActive(entry.name, extraActive),
+        active,
+        extensionless,
       });
     }
     return out.sort((a, b) => a.name.localeCompare(b.name, "it", { sensitivity: "base" }));
   }
 
+  /**
+   * Nome di una config esistente da leggere: .yml/.yaml, oppure un file senza estensione che
+   * contiene una config di CamillaDSP (o che è la config attiva).
+   */
+  private readableName(name: unknown, extraActive?: string | null): string {
+    if (typeof name === "string" && !CONFIG_EXT.test(name.trim())) {
+      const clean = sanitizeBase(name);
+      if (isExtensionlessName(clean)) {
+        const full = resolveIn(this.o.configDir, clean);
+        if (!existsSync(full) || !statSync(full).isFile()) throw new FileError("config non trovata", 404);
+        const camilla = statSync(full).size <= MAX_EXTENSIONLESS_BYTES && readCamillaConfig(full) !== null;
+        if (camilla || this.isActive(clean, extraActive)) return clean;
+      }
+    }
+    return sanitizeConfigName(name);
+  }
+
   readConfig(name: string): { name: string; yaml: string; config: unknown; parse_error: string | null } {
-    const clean = sanitizeConfigName(name);
+    const clean = this.readableName(name);
     const full = resolveIn(this.o.configDir, clean);
     if (!existsSync(full)) throw new FileError("config non trovata", 404);
     const yaml = readFileSync(full, "utf8");
@@ -281,7 +375,7 @@ export class ConfigFiles {
   }
 
   readConfigRaw(name: string): Buffer {
-    const full = resolveIn(this.o.configDir, sanitizeConfigName(name));
+    const full = resolveIn(this.o.configDir, this.readableName(name));
     if (!existsSync(full)) throw new FileError("config non trovata", 404);
     return readFileSync(full);
   }
@@ -337,6 +431,108 @@ export class ConfigFiles {
     rmSync(full);
     const layout = this.layoutFile(clean);
     if (layout) rmSync(layout, { force: true });
+  }
+
+  /**
+   * "Rinomina in .yml" per una config salvata senza estensione. Se lo statefile la indicava come
+   * config attiva, il suo config_path passa al nuovo nome (il resto dello statefile resta com'è).
+   */
+  renameToYml(name: string): { config: ConfigInfo; old_path: string; new_path: string; statefile_updated: boolean } {
+    const clean = sanitizeBase(name);
+    if (!isExtensionlessName(clean)) throw new FileError("il file ha già un'estensione");
+    const from = resolveIn(this.o.configDir, clean);
+    if (!existsSync(from)) throw new FileError("config non trovata", 404);
+    const target = sanitizeConfigName(`${clean}.yml`);
+    const dest = resolveIn(this.o.configDir, target);
+    if (existsSync(dest)) throw new FileError("esiste già un file con questo nome", 409);
+    const wasActive = this.isActive(clean);
+    renameSync(from, dest);
+    const layoutFrom = this.o.layoutDir ? path.join(this.o.layoutDir, `${clean}.json`) : null;
+    const layoutTo = this.layoutFile(target);
+    if (layoutFrom && layoutTo && existsSync(layoutFrom) && !existsSync(layoutTo)) renameSync(layoutFrom, layoutTo);
+    const statefileUpdated = wasActive && this.replaceStatefileConfigPath(clean, target);
+    return { config: this.info(target), old_path: from, new_path: dest, statefile_updated: statefileUpdated };
+  }
+
+  /** Nel config_path dello statefile sostituisce il nome del file `from` con `to` (stessa cartella, stesso stile). */
+  private replaceStatefileConfigPath(from: string, to: string): boolean {
+    let text: string;
+    try {
+      text = readFileSync(this.o.statefilePath, "utf8");
+    } catch {
+      return false;
+    }
+    const doc = parseDocument(text);
+    const current = doc.get("config_path");
+    if (doc.errors.length > 0 || typeof current !== "string") return false;
+    const next = current.endsWith(from)
+      ? current.slice(0, current.length - from.length) + to
+      : path.join(path.dirname(stripLongPrefix(current)), to);
+    doc.set("config_path", next);
+    this.writeAtomic(this.o.statefilePath, doc.toString({ lineWidth: 0 }));
+    return true;
+  }
+
+  /** Lati capture/playback di una config (per il modulo dei dispositivi a CamillaDSP spento). */
+  readDevices(name: string): { capture: DeviceSummary; playback: DeviceSummary } {
+    const full = resolveIn(this.o.configDir, this.readableName(name, name));
+    if (!existsSync(full)) throw new FileError("config non trovata", 404);
+    const config = readCamillaConfig(full);
+    if (!config) throw new FileError('la config non è leggibile o non ha la sezione "devices"');
+    const devices = config.devices as Record<string, unknown>;
+    const summary = (side: unknown): DeviceSummary => {
+      const s = side && typeof side === "object" && !Array.isArray(side) ? (side as Record<string, unknown>) : {};
+      return {
+        type: typeof s.type === "string" ? s.type : null,
+        device: typeof s.device === "string" ? s.device : null,
+        channels: typeof s.channels === "number" ? s.channels : null,
+        format: typeof s.format === "string" ? s.format : null,
+      };
+    };
+    return { capture: summary(devices.capture), playback: summary(devices.playback) };
+  }
+
+  /**
+   * Cambia tipo e nome dei dispositivi di capture/playback direttamente nel file, lasciando
+   * intatto il resto del YAML (commenti compresi). Prima di scrivere salva un backup.
+   * Cambiando tipo restano solo channels, format, labels e device: le altre opzioni sono del tipo vecchio.
+   */
+  updateDevices(name: string, patch: OfflineDevicesPatch): { name: string; backup: string | null } {
+    const clean = this.readableName(name, name);
+    const full = resolveIn(this.o.configDir, clean);
+    if (!existsSync(full)) throw new FileError("config non trovata", 404);
+    const sides = (["capture", "playback"] as const).filter((side) => patch[side] !== undefined);
+    if (sides.length === 0) throw new FileError("nessun dispositivo da cambiare");
+    for (const side of sides) validateDevicePatch(patch[side]);
+
+    const doc = parseDocument(readFileSync(full, "utf8"));
+    if (doc.errors.length > 0) throw new FileError(`la config non è un YAML valido: ${doc.errors[0].message}`);
+    if (!isMap(doc.getIn(["devices"]))) throw new FileError('la config non è leggibile o non ha la sezione "devices"');
+    for (const side of sides) {
+      const p = patch[side]!;
+      const node = doc.getIn(["devices", side]);
+      if (!isMap(node)) {
+        doc.setIn(["devices", side], doc.createNode({ type: p.type }));
+      } else if (node.get("type") !== p.type) {
+        for (const item of [...node.items]) {
+          const key = item.key && typeof item.key === "object" && "value" in item.key ? String(item.key.value) : String(item.key);
+          if (!KEEP_ON_TYPE_CHANGE.has(key)) node.delete(key);
+        }
+      }
+      doc.setIn(["devices", side, "type"], p.type);
+      // JACK non ha un dispositivo da scegliere
+      if (p.device === null || p.type === "Jack") doc.deleteIn(["devices", side, "device"]);
+      else doc.setIn(["devices", side, "device"], p.device);
+    }
+    const text = doc.toString({ lineWidth: 0 });
+    // verifica: il risultato deve restare una config leggibile
+    const check = parse(text) as Record<string, unknown> | null;
+    if (!check || typeof check !== "object" || !check.devices) throw new FileError('manca la sezione "devices"');
+    const before = this.listBackups(clean)[0]?.file ?? null;
+    this.backup(clean);
+    const after = this.listBackups(clean)[0]?.file ?? null;
+    this.writeAtomic(full, text);
+    return { name: clean, backup: after !== before ? after : null };
   }
 
   /** Percorso del layout di una config (stesso nome pulito usato da /api/layout). */
@@ -396,7 +592,7 @@ export class ConfigFiles {
     if (!m) throw new FileError("backup non valido");
     const source = resolveIn(this.o.backupDir, file);
     if (!existsSync(source)) throw new FileError("backup non trovato", 404);
-    const name = sanitizeConfigName(m[1]);
+    const name = isExtensionlessName(m[1]) ? sanitizeBase(m[1]) : sanitizeConfigName(m[1]);
     const dest = resolveIn(this.o.configDir, name);
     this.backup(name);
     this.writeAtomic(dest, readFileSync(source));

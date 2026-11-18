@@ -30,6 +30,16 @@ export interface StudioState {
     url?: string;
     published_at?: string;
   };
+  /**
+   * Ultimi elenchi di dispositivi letti da CamillaDSP (pagina Dispositivi), per tipo: servono a
+   * proporre i nomi quando CamillaDSP è spento e non si può interrogare.
+   */
+  device_cache?: Partial<Record<"capture" | "playback", Record<string, CachedDeviceList>>>;
+}
+
+export interface CachedDeviceList {
+  devices: Array<{ value: string; label: string }>;
+  at: number;
 }
 
 export class StateStore {

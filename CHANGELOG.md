@@ -20,6 +20,18 @@ above it. The section text becomes the GitHub release notes.
   home-network addresses first, virtual adapters last (#6).
 - Pipeline list view: step headers stay on one line (long channel lists are shortened, full list in
   the tooltip) and steps are centred vertically on each row (#7).
+- When the managed CamillaDSP exits right after starting, Studio now says why in plain language
+  (capture/playback device not available, e.g. an ASIO driver that is not on this PC; missing
+  coefficient file; config file missing or invalid; port already in use), with the original log
+  line, in a banner next to "Not connected", in System and on the Devices page (#2).
+- Devices can be fixed while CamillaDSP is stopped: the Devices page shows a form that changes the
+  capture/playback device type and name directly in the active config file (backup first, the rest
+  of the YAML untouched) and then restarts the managed CamillaDSP. Device names can be typed by
+  hand; the last lists read from CamillaDSP are offered as suggestions (#2).
+- Configs saved without a file extension (as CamillaGUI does) are now listed on the Config page,
+  flagged "saved without extension", and shown as active when the statefile points to one. They can
+  be loaded and downloaded, and "Rename to .yml" renames the file and updates the statefile (and
+  CamillaDSP, if it is running) to the new name (#2).
 
 ### Added
 - Update check: System > Status shows when a new Camilla Studio release is available on GitHub, with a link to

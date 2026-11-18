@@ -1,8 +1,15 @@
 // Finto camilladsp.exe per i test del gestore di processo.
-// Uso: node dummyCamilla.mjs <porta> [--crash-after <ms>] [--ignore-exit]
+// Uso: node dummyCamilla.mjs <porta> [--crash-after <ms>] [--ignore-exit] [--fail-with <riga>]
 // Apre un websocket sulla porta, scrive qualche riga su stdout/stderr ed esce
 // con codice 0 quando riceve il comando "Exit" (come CamillaDSP).
+// --fail-with: scrive la riga su stderr ed esce subito con codice 1 (avvio fallito).
 import { WebSocketServer } from "ws";
+
+const failIndex = process.argv.indexOf("--fail-with");
+if (failIndex > 0) {
+  console.error(process.argv[failIndex + 1]);
+  process.exit(1);
+}
 
 const port = Number(process.argv[2]);
 const crashIndex = process.argv.indexOf("--crash-after");
