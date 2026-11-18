@@ -176,6 +176,10 @@ The view is split into five sub-tabs (the last one opened is remembered on each 
 - **Mute at startup**: until the Windows volume has been read and sent, the sound stays muted.
   If it stays muted (volume not read, timeout) use **Togli mute** (Unmute).
 - **Managed CamillaDSP**: Studio starts `camilladsp.exe` hidden and restarts it if it dies.
+- **Updates**: once a day Studio asks GitHub for the latest release (an anonymous request, no personal
+  data) and the **Aggiornamenti** (Updates) panel in Stato (Status) shows whether a new version is out,
+  with a dot on the System menu item. Turn it off with the **Controlla gli aggiornamenti** (Check for
+  updates) switch, or start Studio with the environment variable `STUDIO_NO_UPDATE_CHECK=1`.
 
 ### Access from other devices (phone, tablet)
 In **System > Remote access** choose a mode: "This PC only" (default), "All devices on the network",

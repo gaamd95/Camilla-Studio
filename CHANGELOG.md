@@ -11,6 +11,11 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+- Update check: System > Status shows when a new Camilla Studio release is available on GitHub, with a link to
+  the release notes and how to update; a dot on the System menu item flags it. Checked once a day, no personal
+  data sent; turn it off with the switch or `STUDIO_NO_UPDATE_CHECK=1`.
+
 ## [0.8.0] - 2026-11-18
 
 Windows is the supported platform. Linux, Raspberry Pi and macOS support is a **preview**: it is

@@ -174,6 +174,10 @@ La vista è divisa in cinque sotto-schede (si ricorda l'ultima aperta su ogni di
 - **Mute all'avvio**: finché il volume di Windows non è stato letto e inviato, il suono resta muto.
   Se resta muto (volume non letto, timeout) usa **Togli mute**.
 - **CamillaDSP gestito**: Studio avvia `camilladsp.exe` nascosto e lo riavvia se cade.
+- **Aggiornamenti**: una volta al giorno Studio chiede a GitHub l'ultima release (richiesta anonima, nessun
+  dato personale) e il pannello **Aggiornamenti** in Stato indica se c'è una nuova versione, con un pallino
+  sulla voce Sistema del menu. Si spegne con l'interruttore **Controlla gli aggiornamenti** oppure avviando
+  Studio con la variabile d'ambiente `STUDIO_NO_UPDATE_CHECK=1`.
 
 ### Accesso da altri dispositivi (telefono, tablet)
 In **Sistema > Accesso remoto** scegli una modalità: «Solo questo PC» (predefinita), «Tutti i dispositivi

@@ -12,6 +12,8 @@ import { EditLock } from "./editLock.ts";
 import { RemoteAccess } from "./remoteAccess.ts";
 import { tailFile } from "./logFiles.ts";
 import { StateStore } from "./stateStore.ts";
+import { UpdateCheck } from "./updateCheck.ts";
+import type { UpdateCheckOptions } from "./updateCheck.ts";
 import { VolumeSync, VolumeSyncError } from "./volumeSync.ts";
 import type { VolumeSyncOptions } from "./volumeSync.ts";
 import { msg } from "../i18n.ts";
@@ -32,6 +34,11 @@ export interface SystemOptions {
   camillaProcess?: Partial<CamillaProcessOptions>;
   autostart?: AutostartEnv;
   /**
+   * Controllo aggiornamenti (fetch, orologio, timer sostituibili nei test). I controlli automatici
+   * partono solo con autoStart: false (cioè da index.ts) e mai sotto vitest, salvo `schedule: true`.
+   */
+  updateCheck?: Partial<UpdateCheckOptions>;
+  /**
    * true (default, usato dai test): i servizi partono in onReady. index.ts usa false e chiama
    * startServices() solo dopo listen(), così una seconda istanza che fallisce con EADDRINUSE
    * non tocca mai CamillaDSP.
@@ -42,6 +49,7 @@ export interface SystemOptions {
 export interface SystemServices {
   volumeSync: VolumeSync;
   camillaProcess: CamillaProcess;
+  updateCheck: UpdateCheck;
   dataDir: string;
   /** Avvia sincronizzazione volume e processo CamillaDSP (da chiamare dopo che la porta HTTP è legata). */
   startServices: () => Promise<void>;
@@ -85,6 +93,14 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
     ...options.camillaProcess,
   });
 
+  const updateCheck = new UpdateCheck({
+    currentVersion: options.version,
+    state,
+    log,
+    schedule: options.autoStart === false && !process.env.VITEST,
+    ...options.updateCheck,
+  });
+
   const logs: Record<string, { label: string; file: string }> = {
     camilladsp: { label: "CamillaDSP (avviato da Studio)", file: camillaProcess.logFile },
     studio: { label: "Camilla Studio (avvio nascosto)", file: path.join(dataDir, "studio.log") },
@@ -95,11 +111,13 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
 
   const startServices = async () => {
     volumeSync.start();
+    updateCheck.start();
     await camillaProcess.init();
   };
   if (options.autoStart !== false) app.addHook("onReady", startServices);
   app.addHook("onClose", async () => {
     volumeSync.stop();
+    updateCheck.stop();
     await camillaProcess.shutdown(stopCamillaOnClose);
   });
 
@@ -131,6 +149,7 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
         exists: existsSync(entry.file),
       })),
       autostart: autostartInfo(platform, rootDir, options.autostart),
+      update: ((u) => ({ ...u, error: u.error === null ? null : msg(request, u.error) }))(updateCheck.status()),
     };
   };
 
@@ -177,6 +196,25 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
     return snapshot(request);
   });
 
+  // Controllo aggiornamenti: interruttore e "Controlla ora".
+  app.post<{ Body: unknown }>(
+    "/api/system/update-check",
+    { preHandler: sameOriginOnly },
+    async (request, reply) => {
+      const body = request.body;
+      if (!body || typeof body !== "object" || Array.isArray(body)) {
+        return reply.code(400).send({ error: msg(request, "corpo JSON mancante") });
+      }
+      const { enabled, check_now } = body as Record<string, unknown>;
+      if ((enabled !== undefined && typeof enabled !== "boolean") || (check_now !== undefined && typeof check_now !== "boolean")) {
+        return reply.code(400).send({ error: msg(request, "enabled e check_now devono essere true o false") });
+      }
+      if (enabled !== undefined) updateCheck.setEnabled(enabled);
+      if (check_now === true) await updateCheck.checkNow();
+      return snapshot(request);
+    },
+  );
+
   for (const action of ["start", "stop", "restart"] as const) {
     app.post(`/api/system/camilladsp/${action}`, { preHandler: sameOriginOnly }, async (request, reply) => {
       try {
@@ -217,5 +255,5 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
     },
   );
 
-  return { volumeSync, camillaProcess, dataDir, startServices };
+  return { volumeSync, camillaProcess, updateCheck, dataDir, startServices };
 }

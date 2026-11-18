@@ -39,6 +39,20 @@ export interface CamillaProcessStatus {
   error: string | null;
 }
 
+export interface UpdateStatus {
+  enabled: boolean;
+  /** Spento da STUDIO_NO_UPDATE_CHECK=1. */
+  forced_off: boolean;
+  current: string;
+  latest: string | null;
+  available: boolean;
+  url: string | null;
+  published_at: string | null;
+  checked_at: number | null;
+  checking: boolean;
+  error: string | null;
+}
+
 export interface SystemStatus {
   platform: string;
   studio: {
@@ -63,6 +77,7 @@ export interface SystemStatus {
     uninstall_script: string;
     launcher: string;
   };
+  update: UpdateStatus;
 }
 
 export interface LogTail {
@@ -107,6 +122,9 @@ export const systemApi = {
   unmute: () => request<SystemStatus>("/api/system/volume-sync/unmute", {}),
   camilla: (action: "start" | "stop" | "restart") =>
     request<SystemStatus>(`/api/system/camilladsp/${action}`, {}),
+  /** Controllo aggiornamenti: interruttore e/o controllo immediato. */
+  updateCheck: (body: { enabled?: boolean; check_now?: boolean }) =>
+    request<SystemStatus>("/api/system/update-check", body),
   log: (id: string, lines = 400) =>
     request<LogTail>(`/api/system/logs/${encodeURIComponent(id)}?lines=${lines}`),
   shutdown: (stopCamilla: boolean) =>

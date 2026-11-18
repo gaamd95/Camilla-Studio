@@ -22,6 +22,14 @@ export interface StudioState {
     mute_until_synced?: boolean;
     bidirectional?: boolean;
   };
+  /** Controllo aggiornamenti: interruttore e ultimo risultato (per non richiedere subito dopo un riavvio). */
+  update_check?: {
+    enabled?: boolean;
+    checked_at?: number;
+    latest?: string;
+    url?: string;
+    published_at?: string;
+  };
 }
 
 export class StateStore {
@@ -51,6 +59,7 @@ export class StateStore {
       ...this.state,
       ...patch,
       ...(patch.volume_sync ? { volume_sync: { ...this.state.volume_sync, ...patch.volume_sync } } : {}),
+      ...(patch.update_check ? { update_check: { ...this.state.update_check, ...patch.update_check } } : {}),
     };
     mkdirSync(path.dirname(this.file), { recursive: true });
     const temp = `${this.file}.tmp`;
