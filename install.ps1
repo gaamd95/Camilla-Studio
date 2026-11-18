@@ -8,7 +8,9 @@
   statefile e una config minima, scrive studio.yml, compila Studio e, a richiesta,
   attiva l'avvio automatico e avvia tutto.
   Si puo' rilanciare quando si vuole: non sovrascrive mai config, coeffs, statefile.yml
-  o studio.yml esistenti (prima fa una copia di sicurezza).
+  o studio.yml esistenti (prima fa una copia di sicurezza). Dello statefile aggiorna solo
+  config_path, se la config scelta e' un'altra; il dispositivo di una config cambia solo se
+  lo chiedi tu (prima ne fa una copia .bak).
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File install.ps1
@@ -43,6 +45,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+# Parametri passati davvero (dentro le funzioni $PSBoundParameters e' quello della funzione).
+$Bound = $PSBoundParameters
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
 
 # Lingua: -Lang it|en, altrimenti italiano se Windows e' in italiano, inglese negli altri casi.
@@ -94,6 +98,21 @@ function Write-Utf8([string]$Path, [string]$Text) {
 }
 function Yq([string]$s) { "'" + ($s -replace "'", "''") + "'" }   # stringa YAML tra apici singoli
 function Fwd([string]$p) { $p -replace '\\', '/' }
+# Valore scalare YAML su una riga: toglie apici (singoli o doppi) o il commento finale.
+function ConvertFrom-YamlScalar([string]$Raw) {
+  $v = $Raw.Trim()
+  if ($v -match "^'((?:[^']|'')*)'") { return ($Matches[1] -replace "''", "'") }
+  if ($v -match '^"((?:[^"\\]|\\.)*)"') { return ($Matches[1] -replace '\\(["\\/])', '$1') }
+  return ($v -replace '\s+#.*$', '').Trim()
+}
+function Get-NormPath([string]$p) { try { return [IO.Path]::GetFullPath($p).TrimEnd('\') } catch { return $p } }
+function Test-SamePath([string]$a, [string]$b) { return (Get-NormPath $a) -ieq (Get-NormPath $b) }
+# Scrittura atomica: file temporaneo nella stessa cartella, poi sostituzione.
+function Write-Utf8Atomic([string]$Path, [string]$Text) {
+  $tmp = "$Path.tmp-$Stamp"
+  Write-Utf8 $tmp $Text
+  if (Test-Path -LiteralPath $Path) { [IO.File]::Replace($tmp, $Path, [NullString]::Value) } else { Move-Item -LiteralPath $tmp -Destination $Path }
+}
 
 # ------------------------------------------------------------ 1. prerequisiti
 function Get-NodeVersion {
@@ -135,7 +154,7 @@ function Test-Prerequisites {
 # ------------------------------------------------- 2. cartella di CamillaDSP
 function Initialize-InstallDir {
   Title (T '2. Cartella di CamillaDSP' '2. CamillaDSP folder')
-  $script:InstallDir = Ask (T 'Cartella di installazione di CamillaDSP' 'CamillaDSP install folder') $InstallDir ($(if ($PSBoundParameters.ContainsKey('InstallDir')) { $InstallDir }))
+  $script:InstallDir = Ask (T 'Cartella di installazione di CamillaDSP' 'CamillaDSP install folder') $InstallDir ($(if ($Bound.ContainsKey('InstallDir')) { $InstallDir }))
   $script:InstallDir = [IO.Path]::GetFullPath($script:InstallDir).TrimEnd('\')
   Say "$(T 'Cartella' 'Folder'): $script:InstallDir"
   $exists = Test-Path -LiteralPath $script:InstallDir
@@ -225,31 +244,219 @@ function Install-Camilla {
 }
 
 # --------------------------------------------- 4. statefile (e rilevamento)
-function Get-ExistingConfig {
-  # Config gia' usabile: dal statefile esistente, oppure un qualunque .yml in configs\
+# config_path dello statefile (senza il prefisso \\?\ che CamillaDSP a volte aggiunge), o $null.
+function Get-StatefileConfigPath {
   $state = Join-Path $InstallDir 'statefile.yml'
-  if (Test-Path -LiteralPath $state) {
-    $m = Select-String -LiteralPath $state -Pattern '^config_path:\s*(.+?)\s*$' | Select-Object -First 1
-    if ($m) {
-      $p = $m.Matches[0].Groups[1].Value.Trim("'", '"') -replace '^\\\\\?\\', ''
-      if ($p -and $p -ne 'null' -and (Test-Path -LiteralPath $p)) { return $p }
+  if (-not (Test-Path -LiteralPath $state -PathType Leaf)) { return $null }
+  $m = Select-String -LiteralPath $state -Pattern '^config_path:(.*)$' | Select-Object -First 1
+  if (-not $m) { return $null }
+  $p = (ConvertFrom-YamlScalar $m.Matches[0].Groups[1].Value) -replace '^\\\\\?\\', ''
+  if (-not $p -or $p -in 'null', '~') { return $null }
+  return $p
+}
+
+# Nome di file che puo' essere una config: 'yaml' (.yml/.yaml), 'noext' (senza estensione .yml,
+# per esempio salvata da CamillaGUI col nome esatto digitato) oppure $null (da ignorare).
+function Get-ConfigFileKind([string]$Name) {
+  if ($Name -in 'statefile.yml', 'studio.yml', 'studio.example.yml' -or $Name.StartsWith('.')) { return $null }
+  $ext = [IO.Path]::GetExtension($Name)
+  if ($ext -in '.yml', '.yaml') { return 'yaml' }
+  if ($ext -match '^\.(exe|dll|bat|cmd|ps1|psm1|vbs|py|pyc|sh|lnk|log|txt|md|json|xml|ini|csv|wav|raw|dbl|pcm|flac|mp3|zip|gz|tar|7z|part|orig|swp|tmp.*|bak.*|old.*)$') { return $null }
+  return 'noext'
+}
+
+# Controllo veloce: una config di CamillaDSP ha una chiave "devices:" in prima colonna.
+function Test-CamillaConfigFile([string]$Path) {
+  try {
+    if ((Get-Item -LiteralPath $Path).Length -gt 1MB) { return $false }
+    return [bool]([IO.File]::ReadAllText($Path) -match '(?m)^devices:')
+  } catch { return $false }
+}
+
+# Config candidate: quella dello statefile (se il file esiste), poi le config nella cartella di
+# CamillaDSP e in configs\ (.yml, .yaml e file senza estensione che sono config valide).
+function Get-ConfigCandidates {
+  $list = New-Object System.Collections.ArrayList
+  $seen = @{}
+  $fromState = Get-StatefileConfigPath
+  if ($fromState -and (Test-Path -LiteralPath $fromState -PathType Leaf)) {
+    $p = Get-NormPath $fromState
+    $seen[$p.ToLower()] = $true
+    [void]$list.Add([pscustomobject]@{ Path = $p; FromState = $true; NoExt = ((Get-ConfigFileKind (Split-Path -Leaf $p)) -ne 'yaml') })
+  }
+  foreach ($dir in $InstallDir, (Join-Path $InstallDir 'configs')) {
+    if (-not (Test-Path -LiteralPath $dir -PathType Container)) { continue }
+    $files = @(Get-ChildItem -LiteralPath $dir -File -Force | Sort-Object @{ Expression = { $_.Name -ieq 'default.yml' } }, Name)
+    foreach ($f in $files) {
+      $kind = Get-ConfigFileKind $f.Name
+      if (-not $kind) { continue }
+      $p = Get-NormPath $f.FullName
+      if ($seen.ContainsKey($p.ToLower())) { continue }
+      if (-not (Test-CamillaConfigFile $p)) { continue }
+      $seen[$p.ToLower()] = $true
+      [void]$list.Add([pscustomobject]@{ Path = $p; FromState = $false; NoExt = ($kind -eq 'noext') })
     }
   }
-  $dir = Join-Path $InstallDir 'configs'
-  if (Test-Path -LiteralPath $dir) {
-    $c = Get-ChildItem -LiteralPath $dir -Filter '*.yml' | Where-Object { $_.Name -ne 'default.yml' } | Sort-Object Name | Select-Object -First 1
-    if ($c) { return $c.FullName }
+  return $list.ToArray()   # chi chiama usa @(...)
+}
+
+# Dispositivi di una config (blocco devices: > capture/playback > type/device, in stile a blocchi).
+# DeviceLine = indice della riga "device:" (-1 se non c'e'), per la modifica minima.
+function Get-ConfigDevices([string]$Path) {
+  $lines = [IO.File]::ReadAllText($Path) -split "\r?\n"
+  $res = @{
+    Capture  = @{ Type = ''; Device = ''; DeviceLine = -1 }
+    Playback = @{ Type = ''; Device = ''; DeviceLine = -1 }
   }
-  return $null
+  $inDev = $false; $sec = $null; $secInd = -1; $child = -1
+  for ($i = 0; $i -lt $lines.Count; $i++) {
+    $l = $lines[$i]
+    if ($l -match '^\s*(#|$)') { continue }
+    $ind = $l.Length - $l.TrimStart(' ').Length
+    if ($ind -eq 0) { $inDev = $l -match '^devices:\s*(#.*)?$'; $sec = $null; continue }
+    if (-not $inDev) { continue }
+    if ($l -match '^ +(capture|playback):\s*(#.*)?$') {
+      $sec = if ($Matches[1] -eq 'capture') { 'Capture' } else { 'Playback' }
+      $secInd = $ind; $child = -1; continue
+    }
+    if ($sec -and $ind -le $secInd) { $sec = $null }
+    if (-not $sec) { continue }
+    if ($child -lt 0) { $child = $ind }
+    if ($ind -eq $child -and $l -match '^ +(type|device):(.*)$') {
+      $key = $Matches[1]
+      $v = ConvertFrom-YamlScalar $Matches[2]
+      if ($key -eq 'type') { $res[$sec].Type = $v }
+      else {
+        if ($v -in 'null', '~') { $v = '' }
+        $res[$sec].Device = $v; $res[$sec].DeviceLine = $i
+      }
+    }
+  }
+  return $res
+}
+
+function Format-Device($d) {
+  $name = if ($d.Device) { "'$($d.Device)'" } else { T '(predefinito)' '(default)' }
+  return "$($d.Type) $name"
+}
+function Format-ConfigDevices([string]$Path) {
+  try { $d = Get-ConfigDevices $Path } catch { return '' }
+  if (-not $d.Capture.Type -and -not $d.Playback.Type) { return '' }
+  return "$(Format-Device $d.Capture) -> $(Format-Device $d.Playback)"
+}
+
+# Riscrive SOLO la riga config_path dello statefile (mute, volume e il resto restano com'erano).
+function Set-StatefileConfigPath([string]$ConfigPath) {
+  $state = Join-Path $InstallDir 'statefile.yml'
+  $raw = [IO.File]::ReadAllText($state)
+  $nl = if ($raw -match "`r`n") { "`r`n" } else { "`n" }
+  $lines = @($raw -split "\r?\n")
+  $newLine = "config_path: $(Yq $ConfigPath)"
+  $found = $false
+  for ($i = 0; $i -lt $lines.Count; $i++) {
+    if ($lines[$i] -match '^config_path:') { $lines[$i] = $newLine; $found = $true; break }
+  }
+  if (-not $found) { $lines = @($newLine) + $lines }
+  Write-Utf8Atomic $state ($lines -join $nl)
 }
 
 function Write-Statefile([string]$ConfigPath) {
   $state = Join-Path $InstallDir 'statefile.yml'
-  if (Test-Path -LiteralPath $state) { Say (T "statefile.yml esiste gia': lo lascio com'e'." "statefile.yml already exists: leaving it as is."); return }
+  if (Test-Path -LiteralPath $state) {
+    $current = Get-StatefileConfigPath
+    if ($current -and (Test-SamePath $current $ConfigPath)) {
+      Say (T "statefile.yml esiste gia' e punta a questa config: lo lascio com'e'." "statefile.yml already exists and points to this config: leaving it as is.")
+      return
+    }
+    $was = if ($current) { $current } else { T '(nessuna)' '(none)' }
+    if ($DryRun) { Plan (T "aggiorna config_path in statefile.yml: $was -> $ConfigPath (mute, volume e il resto invariati)" "update config_path in statefile.yml: $was -> $ConfigPath (mute, volume and the rest unchanged)"); return }
+    Set-StatefileConfigPath $ConfigPath
+    Say (T "statefile.yml: config_path aggiornato a $ConfigPath (era: $was; mute e volume invariati)." "statefile.yml: config_path updated to $ConfigPath (was: $was; mute and volume unchanged).") 'Green'
+    Add-Summary (T "statefile.yml: config attiva -> $ConfigPath" "statefile.yml: active config -> $ConfigPath")
+    return
+  }
   $text = "config_path: $(Yq $ConfigPath)`nmute:`n- true`n- true`n- true`n- true`n- true`nvolume:`n- -30.0`n- 0.0`n- 0.0`n- 0.0`n- 0.0`n"
   if ($DryRun) { Plan (T "crea statefile.yml (muto, -30 dB) con config_path = $ConfigPath" "create statefile.yml (muted, -30 dB) with config_path = $ConfigPath"); return }
   Write-Utf8 $state $text
   Say (T 'statefile.yml creato (tutto in mute, volume -30 dB: sicuro).' 'statefile.yml created (everything muted, volume -30 dB: safe).') 'Green'
+}
+
+# File senza estensione .yml (CamillaGUI salva esattamente il nome digitato): propone di rinominarli.
+function Rename-ExtensionlessConfigs($Cands) {
+  $noext = @($Cands | Where-Object { $_.NoExt })
+  if ($noext.Count -eq 0) { return }
+  Say (T 'Config senza estensione .yml (CamillaGUI salva esattamente il nome digitato):' 'Configs without a .yml extension (CamillaGUI saves exactly the name you type):') 'Yellow'
+  foreach ($c in $noext) { Say "  $($c.Path)" 'Yellow' }
+  if ($Unattended) {
+    Say (T 'Modalita'' non presidiata: non le rinomino. Aggiungi .yml a mano per vederle bene in Studio.' 'Unattended mode: not renaming them. Add .yml by hand so that Studio lists them properly.') 'Yellow'
+    Add-Summary (T "ATTENZIONE: $($noext.Count) config senza estensione .yml (non rinominate)" "WARNING: $($noext.Count) config(s) without a .yml extension (not renamed)")
+    return
+  }
+  if (-not (AskYesNo (T 'Rinominarle aggiungendo .yml?' 'Rename them by adding .yml?') $true)) {
+    Add-Summary (T "ATTENZIONE: $($noext.Count) config senza estensione .yml (non rinominate)" "WARNING: $($noext.Count) config(s) without a .yml extension (not renamed)")
+    return
+  }
+  foreach ($c in $noext) {
+    $new = "$($c.Path).yml"
+    if (Test-Path -LiteralPath $new) { Say (T "Esiste gia' ${new}: lascio $($c.Path) com'e'." "$new already exists: leaving $($c.Path) as is.") 'Yellow'; continue }
+    if ($DryRun) {
+      Plan (T "rinomina $($c.Path) -> $new" "rename $($c.Path) -> $new")
+      if ($c.FromState) { Plan (T "aggiorna config_path in statefile.yml -> $new" "update config_path in statefile.yml -> $new") }
+      continue
+    }
+    Move-Item -LiteralPath $c.Path -Destination $new
+    if ($c.FromState) { Set-StatefileConfigPath $new }
+    Say (T "Rinominata: $new" "Renamed: $new") 'Green'
+    Add-Summary (T "Config rinominata: $new" "Config renamed: $new")
+    $c.Path = $new; $c.NoExt = $false
+  }
+}
+
+# Piu' config candidate: elenco numerato, predefinita quella dello statefile.
+function Select-ConfigCandidate($Cands) {
+  $def = 0
+  for ($i = 0; $i -lt $Cands.Count; $i++) { if ($Cands[$i].FromState) { $def = $i; break } }
+  if ($Cands.Count -eq 1) {
+    Say (T "Config esistente trovata: $($Cands[0].Path)" "Existing config found: $($Cands[0].Path)") 'Green'
+    return $Cands[0].Path
+  }
+  Say (T "Trovate $($Cands.Count) config esistenti:" "Found $($Cands.Count) existing configs:") 'White'
+  for ($i = 0; $i -lt $Cands.Count; $i++) {
+    $c = $Cands[$i]
+    $tag = if ($c.FromState) { T '  <- statefile (config attiva)' '  <- statefile (active config)' } else { '' }
+    $devs = Format-ConfigDevices $c.Path
+    $color = if ($i -eq $def) { 'Green' } else { 'Gray' }
+    Say ("  [{0}] {1}{2}" -f ($i + 1), $c.Path, $tag) $color
+    if ($devs) { Say "      $devs" 'DarkGray' }
+  }
+  if ($Unattended) {
+    $why = if ($Cands[$def].FromState) { T 'quella dello statefile' 'the one in the statefile' } else { T 'la prima dell''elenco' 'the first in the list' }
+    Say (T "Modalita' non presidiata: uso $why ($($Cands[$def].Path))." "Unattended mode: using $why ($($Cands[$def].Path)).") 'Yellow'
+    return $Cands[$def].Path
+  }
+  while ($true) {
+    $a = (Read-Host (T "Quale config deve usare Studio? [$($def + 1)]" "Which config should Studio use? [$($def + 1)]")).Trim()
+    if ($a -eq '') { return $Cands[$def].Path }
+    if ($a -match '^\d+$' -and [int]$a -ge 1 -and [int]$a -le $Cands.Count) { return $Cands[[int]$a - 1].Path }
+  }
+}
+
+# camilladsp --check su una config (generata o esistente); i problemi finiscono nel riepilogo.
+function Invoke-ConfigCheck([string]$Path, [bool]$Generated) {
+  if (-not (Test-Path -LiteralPath $Path)) { return }
+  if (-not $script:CamillaExe -or -not (Test-Path -LiteralPath $script:CamillaExe)) {
+    Say (T 'camilladsp.exe non presente: config non verificata con --check.' 'camilladsp.exe not present: config not verified with --check.') 'Yellow'
+    return
+  }
+  $ErrorActionPreference = 'Continue'
+  $chk = ''; $code = 1
+  try { $chk = & $script:CamillaExe --check $Path 2>&1 | ForEach-Object { "$_" } | Out-String; $code = $LASTEXITCODE } catch { $chk = $_.Exception.Message }
+  if ($code -eq 0) { Say (T 'Verifica della config (camilladsp --check): OK' 'Config check (camilladsp --check): OK') 'Green'; return }
+  Say (T 'camilladsp --check ha segnalato problemi:' 'camilladsp --check reported problems:') 'Red'
+  Say $chk 'Red'
+  Say (T "Correggi $Path (a mano o da Studio) e rilancia, oppure continua: Studio si apre comunque." "Fix $Path (by hand or from Studio) and run again, or carry on: Studio opens anyway.") 'Yellow'
+  if ($Generated) { Add-Summary (T 'ATTENZIONE: la config generata non ha passato --check' 'WARNING: the generated config did not pass --check') }
+  else { Add-Summary (T "ATTENZIONE: la config $Path non ha passato camilladsp --check" "WARNING: the config $Path did not pass camilladsp --check") }
 }
 
 # ------------------------------------------------------------- 5. dispositivi
@@ -262,6 +469,7 @@ function Get-CamillaDevices([string]$Kind, [string]$Type) {
     $none = [Threading.CancellationToken]::None
     $ok = $false
     for ($i = 0; $i -lt 25 -and -not $ok; $i++) {
+      if ($proc.HasExited) { return $null }   # non e' partito: inutile aspettare
       $ws = New-Object Net.WebSockets.ClientWebSocket
       try { $ws.ConnectAsync([Uri]"ws://127.0.0.1:$port", $none).Wait(); $ok = $true } catch { $ws.Dispose(); Start-Sleep -Milliseconds 300 }
     }
@@ -280,7 +488,8 @@ function Get-CamillaDevices([string]$Kind, [string]$Type) {
     $json = [Text.Encoding]::UTF8.GetString($ms.ToArray()) | ConvertFrom-Json
     $reply = $json.$name
     if ($reply.result -ne 'Ok') { return $null }
-    return @($reply.value | ForEach-Object { if ($_ -is [array]) { [string]$_[0] } else { [string]$_ } })
+    # la virgola tiene anche l'elenco vuoto (nessun dispositivo) distinto da $null (scansione fallita)
+    return , [string[]]@($reply.value | ForEach-Object { if ($_ -is [array]) { [string]$_[0] } else { [string]$_ } })
   }
   catch { Write-Log (T "Scansione dispositivi fallita: $($_.Exception.Message)" "Device scan failed: $($_.Exception.Message)"); return $null }
   finally {
@@ -289,13 +498,13 @@ function Get-CamillaDevices([string]$Kind, [string]$Type) {
   }
 }
 
-function Select-Device([string]$Kind, [string]$Type, [string]$Given, [string]$Label) {
-  if ($null -ne $Given) { return $Given }
+function Select-Device([string]$Kind, [string]$Type, [bool]$HasGiven, [string]$Given, [string]$Label) {
+  if ($HasGiven) { return $Given }
   if ($Unattended) { return '' }
   Say ''
   Say (T "Dispositivo di ${Label} (${Type})." "${Label} device (${Type}).") 'White'
   if ($Type -eq 'Wasapi') { Say (T "  Wasapi: nome come in Windows > Suono, es. 'CABLE Output (VB-Audio Virtual Cable)'. Invio = dispositivo predefinito." "  Wasapi: name as in Windows > Sound, e.g. 'CABLE Output (VB-Audio Virtual Cable)'. Enter = default device.") }
-  else { Say (T "  Asio: nome esatto del driver ASIO, es. 'Focusrite USB ASIO'. Obbligatorio." "  Asio: exact name of the ASIO driver, e.g. 'Focusrite USB ASIO'. Required.") }
+  else { Say (T "  Asio: nome esatto del driver ASIO, es. 'Example USB ASIO'. Obbligatorio." "  Asio: exact name of the ASIO driver, e.g. 'Example USB ASIO'. Required.") }
   $list = $null
   if (-not $NoDeviceScan -and (Test-Path -LiteralPath $script:CamillaExe)) {
     Say (T '  Cerco i dispositivi (avvio CamillaDSP per un istante)...' '  Looking for devices (starting CamillaDSP for a moment)...')
@@ -362,15 +571,134 @@ function New-ConfigText($cap, $play) {
   return $sb.ToString()
 }
 
+# Genera una config minima (passthrough) scegliendo tipi e dispositivi; non tocca lo statefile.
+function New-MinimalConfig([string]$Target) {
+  $capType = Select-Type $CaptureType (T 'cattura (ingresso)' 'capture (input)')
+  $capDev = Select-Device 'Capture' $capType $Bound.ContainsKey('CaptureDevice') $CaptureDevice (T 'cattura (ingresso)' 'capture (input)')
+  $plType = Select-Type $PlaybackType (T 'riproduzione (uscita)' 'playback (output)')
+  $plDev = Select-Device 'Playback' $plType $Bound.ContainsKey('PlaybackDevice') $PlaybackDevice (T 'riproduzione (uscita)' 'playback (output)')
+  if (-not $Unattended) {
+    $script:SampleRate = [int](Ask (T 'Frequenza di campionamento (Hz)' 'Sample rate (Hz)') "$SampleRate" ($(if ($Bound.ContainsKey('SampleRate')) { "$SampleRate" })))
+    $script:ChannelsIn = [int](Ask (T 'Canali in ingresso' 'Input channels') "$ChannelsIn" ($(if ($Bound.ContainsKey('ChannelsIn')) { "$ChannelsIn" })))
+    $script:ChannelsOut = [int](Ask (T 'Canali in uscita' 'Output channels') "$ChannelsOut" ($(if ($Bound.ContainsKey('ChannelsOut')) { "$ChannelsOut" })))
+    $script:ChunkSize = [int](Ask (T 'Chunksize (campioni)' 'Chunksize (samples)') "$ChunkSize" ($(if ($Bound.ContainsKey('ChunkSize')) { "$ChunkSize" })))
+  }
+  if (($capType -eq 'Asio' -and -not $capDev) -or ($plType -eq 'Asio' -and -not $plDev)) {
+    Fail (T 'Con Asio il nome del dispositivo e'' obbligatorio.' 'With Asio the device name is required.')
+  }
+  $text = New-ConfigText @{ Type = $capType; Device = $capDev } @{ Type = $plType; Device = $plDev }
+  if ($DryRun) {
+    Plan (T "scrivi ${Target}:" "write ${Target}:")
+    $text -split "`n" | ForEach-Object { Say "    $_" 'DarkGray' }
+    return $Target
+  }
+  Write-Utf8 $Target $text
+  Say (T "Config scritta: $Target" "Config written: $Target") 'Green'
+  Invoke-ConfigCheck $Target $true
+  Add-Summary (T "Config generata: $Target ($capType '$capDev' -> $plType '$plDev')" "Config generated: $Target ($capType '$capDev' -> $plType '$plDev')")
+  return $Target
+}
+
+# Modifica minima: riscrive solo il valore di "device:" nelle righe indicate (copia .bak prima).
+function Set-ConfigDeviceLines([string]$Path, [hashtable]$NewValues) {
+  $raw = [IO.File]::ReadAllText($Path)
+  $nl = if ($raw -match "`r`n") { "`r`n" } else { "`n" }
+  $lines = @($raw -split "\r?\n")
+  foreach ($idx in $NewValues.Keys) {
+    $val = if ([string]::IsNullOrEmpty($NewValues[$idx])) { 'null' } else { Yq $NewValues[$idx] }
+    $lines[$idx] = ($lines[$idx] -replace '^( +device:).*$', '$1') + " $val"
+  }
+  $backup = "$Path.bak-$Stamp"
+  if ($DryRun) {
+    Plan (T "copia $Path in $backup e cambia solo la riga device:" "copy $Path to $backup and change only the device: line(s)")
+    foreach ($idx in $NewValues.Keys) { Say "    $($lines[$idx].Trim())" 'DarkGray' }
+    return
+  }
+  Copy-Item -LiteralPath $Path -Destination $backup
+  Write-Utf8Atomic $Path ($lines -join $nl)
+  Say (T "Config aggiornata: $Path (copia dell'originale: $backup)" "Config updated: $Path (copy of the original: $backup)") 'Green'
+  Add-Summary (T "Config: dispositivo cambiato in $Path (originale in $backup)" "Config: device changed in $Path (original in $backup)")
+}
+
+# Confronta i dispositivi della config con quelli presenti; se mancano avvisa e propone di
+# sceglierne un altro. Restituisce la config da usare (la stessa o una nuova generata).
+function Confirm-ConfigDevices([string]$Path) {
+  $dev = $null
+  try { $dev = Get-ConfigDevices $Path } catch { }
+  if (-not $dev -or (-not $dev.Capture.Type -and -not $dev.Playback.Type)) {
+    Say (T 'Non riesco a leggere i dispositivi di questa config: non li verifico.' 'I cannot read the devices of this config: not checking them.') 'Yellow'
+    return $Path
+  }
+  Say (T "Dispositivi: cattura $(Format-Device $dev.Capture), riproduzione $(Format-Device $dev.Playback)" "Devices: capture $(Format-Device $dev.Capture), playback $(Format-Device $dev.Playback)")
+  $missing = @(); $unverified = $false
+  foreach ($kind in 'Capture', 'Playback') {
+    $d = $dev[$kind]
+    if ($d.Type -notin 'Wasapi', 'Asio') { continue }           # File, Stdin, ...: niente da verificare
+    if (-not $d.Device) { if ($d.Type -eq 'Asio') { $missing += $kind }; continue }   # Wasapi vuoto = predefinito
+    if ($NoDeviceScan -or -not $script:CamillaExe -or -not (Test-Path -LiteralPath $script:CamillaExe)) { $unverified = $true; continue }
+    $list = Get-CamillaDevices $kind $d.Type
+    if ($null -eq $list) { $unverified = $true; continue }
+    if (-not @($list | Where-Object { $_ -ieq $d.Device })) { $missing += $kind }
+  }
+  if ($missing.Count -eq 0) {
+    if ($unverified) { Say (T 'Dispositivi non verificati (elenco non disponibile).' 'Devices not verified (list not available).') 'Yellow' }
+    else { Say (T 'Dispositivi presenti su questo PC: OK' 'Devices present on this PC: OK') 'Green' }
+    return $Path
+  }
+  $labels = @{ Capture = (T 'cattura' 'capture'); Playback = (T 'riproduzione' 'playback') }
+  foreach ($kind in $missing) {
+    $d = $dev[$kind]
+    Say (T "ATTENZIONE: il dispositivo di $($labels[$kind]) $(Format-Device $d) non c'e' su questo PC." "WARNING: the $($labels[$kind]) device $(Format-Device $d) is not present on this PC.") 'Red'
+  }
+  Say (T 'Con questa config CamillaDSP si fermerebbe subito (dispositivo non trovato).' 'With this config CamillaDSP would stop right away (device not found).') 'Red'
+  $warn = T "ATTENZIONE: dispositivo audio mancante in $Path (sceglilo in Studio o rilancia l'installer)" "WARNING: audio device missing in $Path (pick it in Studio or run the installer again)"
+  if ($Unattended) {
+    Say (T 'Modalita'' non presidiata: lascio la config com''e''.' 'Unattended mode: leaving the config as it is.') 'Yellow'
+    Add-Summary $warn
+    return $Path
+  }
+  $editable = @($missing | Where-Object { $dev[$_].DeviceLine -lt 0 }).Count -eq 0
+  if ($editable) { Say (T '  [1] scegli un altro dispositivo dello stesso tipo (cambia solo la riga device:, prima una copia .bak)' '  [1] pick another device of the same type (only the device: line changes, a .bak copy first)') }
+  Say (T '  [2] genera una nuova config minima e usa quella (questa resta com''e'')' '  [2] generate a new minimal config and use it (this one stays as it is)')
+  Say (T '  [3] lascia la config com''e''' '  [3] leave the config as it is')
+  $def = if ($editable) { '1' } else { '2' }
+  while ($true) {
+    $a = (Read-Host (T "Scelta [$def]" "Choice [$def]")).Trim()
+    if ($a -eq '') { $a = $def }
+    if ($a -eq '1' -and $editable) {
+      $values = @{}
+      foreach ($kind in $missing) {
+        $d = $dev[$kind]
+        $new = Select-Device $kind $d.Type $false '' $labels[$kind]
+        if ($d.Type -eq 'Asio' -and -not $new) { Say (T 'Con Asio il nome del dispositivo e'' obbligatorio: lascio questo com''e''.' 'With Asio the device name is required: leaving this one as it is.') 'Yellow'; continue }
+        $values[$d.DeviceLine] = $new
+      }
+      if ($values.Count -gt 0) { Set-ConfigDeviceLines $Path $values }
+      if ($values.Count -lt $missing.Count) { Add-Summary $warn }
+      return $Path
+    }
+    if ($a -eq '2') {
+      $target = Join-Path $InstallDir 'configs\default.yml'
+      if (Test-Path -LiteralPath $target) { $target = Join-Path $InstallDir "configs\default-$Stamp.yml" }
+      return (New-MinimalConfig $target)
+    }
+    if ($a -eq '3') { Add-Summary $warn; return $Path }
+  }
+}
+
 function Initialize-Config {
   Title (T '4. Config e dispositivi' '4. Config and devices')
-  $existing = Get-ExistingConfig
-  if ($existing) {
-    Say (T "Config esistente trovata: $existing" "Existing config found: $existing") 'Green'
-    Say (T 'Salto la configurazione dei dispositivi e non genero nessuna config.' 'Skipping device setup; no config will be generated.')
-    Add-Summary (T "Config: esistente ($existing)" "Config: existing ($existing)")
-    Write-Statefile $existing
-    return $existing
+  $cands = @(Get-ConfigCandidates)
+  if ($cands.Count -gt 0) {
+    Rename-ExtensionlessConfigs $cands
+    $chosen = Select-ConfigCandidate $cands
+    $final = Confirm-ConfigDevices $chosen
+    if ($final -ne $chosen) { Write-Statefile $final; return $final }   # nuova config generata
+    Say (T 'Non genero nessuna config nuova.' 'No new config will be generated.')
+    if (-not $DryRun -or (Test-Path -LiteralPath $chosen)) { Invoke-ConfigCheck $chosen $false }
+    Add-Summary (T "Config: esistente ($chosen)" "Config: existing ($chosen)")
+    Write-Statefile $chosen
+    return $chosen
   }
   $target = Join-Path $InstallDir 'configs\default.yml'
   if (Test-Path -LiteralPath $target) {
@@ -378,41 +706,60 @@ function Initialize-Config {
     Write-Statefile $target
     return $target
   }
-
-  $capType = Select-Type $CaptureType (T 'cattura (ingresso)' 'capture (input)')
-  $capDev = Select-Device 'Capture' $capType $CaptureDevice (T 'cattura (ingresso)' 'capture (input)')
-  $plType = Select-Type $PlaybackType (T 'riproduzione (uscita)' 'playback (output)')
-  $plDev = Select-Device 'Playback' $plType $PlaybackDevice (T 'riproduzione (uscita)' 'playback (output)')
-  if (-not $Unattended) {
-    $script:SampleRate = [int](Ask (T 'Frequenza di campionamento (Hz)' 'Sample rate (Hz)') "$SampleRate" ($(if ($PSBoundParameters.ContainsKey('SampleRate')) { "$SampleRate" })))
-    $script:ChannelsIn = [int](Ask (T 'Canali in ingresso' 'Input channels') "$ChannelsIn" ($(if ($PSBoundParameters.ContainsKey('ChannelsIn')) { "$ChannelsIn" })))
-    $script:ChannelsOut = [int](Ask (T 'Canali in uscita' 'Output channels') "$ChannelsOut" ($(if ($PSBoundParameters.ContainsKey('ChannelsOut')) { "$ChannelsOut" })))
-    $script:ChunkSize = [int](Ask (T 'Chunksize (campioni)' 'Chunksize (samples)') "$ChunkSize" ($(if ($PSBoundParameters.ContainsKey('ChunkSize')) { "$ChunkSize" })))
-  }
-  if (($capType -eq 'Asio' -and -not $capDev) -or ($plType -eq 'Asio' -and -not $plDev)) {
-    Fail (T 'Con Asio il nome del dispositivo e'' obbligatorio.' 'With Asio the device name is required.')
-  }
-  $text = New-ConfigText @{ Type = $capType; Device = $capDev } @{ Type = $plType; Device = $plDev }
-  if ($DryRun) {
-    Plan (T "scrivi ${target}:" "write ${target}:")
-    $text -split "`n" | ForEach-Object { Say "    $_" 'DarkGray' }
-    Write-Statefile $target
-    return $target
-  }
-  Write-Utf8 $target $text
-  Say (T "Config scritta: $target" "Config written: $target") 'Green'
-  $chk = ''; $code = 1
-  try { $chk = & $script:CamillaExe --check $target 2>&1 | Out-String; $code = $LASTEXITCODE } catch { $chk = $_.Exception.Message }
-  if ($code -eq 0) { Say (T 'Verifica della config (camilladsp --check): OK' 'Config check (camilladsp --check): OK') 'Green' }
-  else {
-    Say (T 'camilladsp --check ha segnalato problemi:' 'camilladsp --check reported problems:') 'Red'
-    Say $chk 'Red'
-    Say (T "Correggi $target (a mano o da Studio) e rilancia, oppure continua: Studio si apre comunque." "Fix $target (by hand or from Studio) and run again, or carry on: Studio opens anyway.") 'Yellow'
-    Add-Summary (T 'ATTENZIONE: la config generata non ha passato --check' 'WARNING: the generated config did not pass --check')
-  }
+  $target = New-MinimalConfig $target
   Write-Statefile $target
-  Add-Summary (T "Config generata: $target ($capType '$capDev' -> $plType '$plDev')" "Config generated: $target ($capType '$capDev' -> $plType '$plDev')")
   return $target
+}
+
+# Avvii automatici rimasti dalla configurazione manuale (CamillaGUI, volume_sync, .bat).
+# SOLO LETTURA: non modifica nulla, avvisa nel riepilogo.
+function Find-OldAutostart {
+  param(
+    [string[]]$StartupFolders = @([Environment]::GetFolderPath('Startup'), [Environment]::GetFolderPath('CommonStartup')),
+    [string[]]$RunKeys = @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Run', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run')
+  )
+  $pattern = 'camillagui|camilladsp|volume_sync'
+  $own = 'camilla.?studio|start-studio'
+  $found = New-Object System.Collections.ArrayList
+  $isOld = {
+    param([string]$Text)
+    if ($Text -match $own) { return $false }
+    return ($Text -match $pattern) -or ($InstallDir -and $Text.IndexOf($InstallDir, [StringComparison]::OrdinalIgnoreCase) -ge 0)
+  }
+  $shell = $null
+  foreach ($folder in $StartupFolders) {
+    if (-not $folder -or -not (Test-Path -LiteralPath $folder -PathType Container)) { continue }
+    foreach ($f in @(Get-ChildItem -LiteralPath $folder -File -Force -ErrorAction SilentlyContinue)) {
+      $target = ''
+      if ($f.Extension -ieq '.lnk') {
+        try {
+          if (-not $shell) { $shell = New-Object -ComObject WScript.Shell }
+          $lnk = $shell.CreateShortcut($f.FullName)   # legge soltanto (nessun Save)
+          $target = "$($lnk.TargetPath) $($lnk.Arguments)".Trim()
+        } catch { }
+      }
+      elseif ($f.Extension -in '.bat', '.cmd', '.vbs', '.ps1' -and $f.Length -lt 65536) {
+        try { $target = [IO.File]::ReadAllText($f.FullName) } catch { }
+      }
+      if (& $isOld "$($f.Name) $target") { [void]$found.Add($f.FullName) }
+    }
+  }
+  $skip = 'PSPath', 'PSParentPath', 'PSChildName', 'PSDrive', 'PSProvider'
+  foreach ($key in $RunKeys) {
+    $props = $null
+    try { $props = Get-ItemProperty -LiteralPath $key -ErrorAction Stop } catch { continue }
+    foreach ($p in $props.PSObject.Properties) {
+      if ($p.Name -in $skip) { continue }
+      if (& $isOld "$($p.Name) $($p.Value)") { [void]$found.Add("$key\$($p.Name) = $($p.Value)") }
+    }
+  }
+  if ($found.Count -eq 0) { return }
+  Say (T 'ATTENZIONE: questi programmi della vecchia configurazione partono ancora da soli all''accesso:' 'WARNING: these programs from the old setup still start automatically when you sign in:') 'Yellow'
+  foreach ($x in $found) {
+    Say "  $x" 'Yellow'
+    Add-Summary (T "ATTENZIONE: avvio automatico della vecchia configurazione ancora attivo: $x" "WARNING: autostart from the old setup still active: $x")
+  }
+  Say (T '  Toglili a mano (Gestione attivita'' > App di avvio, o la cartella shell:startup): girerebbero insieme a Studio. L''installer non li modifica.' '  Remove them by hand (Task Manager > Startup apps, or the shell:startup folder): they would run alongside Studio. The installer does not change them.') 'Yellow'
 }
 
 # ------------------------------------------------------------ 7. studio.yml
@@ -506,6 +853,10 @@ function Finish-Setup {
 }
 
 # ----------------------------------------------------------------- principale
+# Per i test: con CAMILLA_STUDIO_INSTALL_LIB=1 lo script, caricato con ". install.ps1",
+# definisce solo le funzioni e non esegue nulla.
+if ($env:CAMILLA_STUDIO_INSTALL_LIB -eq '1') { return }
+
 Write-Host ''
 Say (T 'Camilla Studio + CamillaDSP - installazione guidata' 'Camilla Studio + CamillaDSP - guided installation') 'White'
 if ($DryRun) { Say (T 'MODALITA'' SIMULAZIONE: non viene modificato nulla.' 'DRY RUN MODE: nothing will be changed.') 'Yellow' }
@@ -515,6 +866,7 @@ Test-Prerequisites
 Initialize-InstallDir
 Install-Camilla
 $cfg = Initialize-Config
+Find-OldAutostart
 Write-StudioYml $cfg
 Build-Studio
 $port = Finish-Setup

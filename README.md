@@ -93,6 +93,24 @@ that folder (`-InstallDir C:\camilladsp`). The installer makes a safety copy, re
 and statefile (it creates no new config) and sets Studio up to start CamillaDSP itself and sync the Windows
 volume in place of `volume_sync.py`.
 
+- **Which config is used.** The installer looks for configs in the statefile (`config_path`), in the
+  CamillaDSP folder itself and in `configs\`: `.yml`, `.yaml` and files without an extension that
+  contain a `devices:` section. If it finds more than one, it lists them and asks which one to use,
+  proposing the one in the statefile (with `-Unattended` it takes that one, otherwise the first in the
+  list). It then checks that the config's capture and playback devices exist on this PC: if one is
+  missing (for example an ASIO driver from another PC), it warns you and offers to pick another device
+  (only the `device:` line changes, after a `.bak` copy) or to generate a new minimal config. It also
+  runs `camilladsp --check` on the chosen config. The choice is saved in `statefile.yml`
+  (`config_path`); mute, volume and everything else in the statefile stay as they were.
+- **Changing it later.** Pick another config in Studio > Config: CamillaDSP loads it and saves it in
+  the statefile, so it is also the one used at the next start.
+- **Files without an extension.** CamillaGUI saves configs with exactly the name you type (for example
+  `myconfig` instead of `myconfig.yml`). The installer finds them anyway and offers to add `.yml`
+  (with `-Unattended` it only warns, it does not rename anything).
+- **Old autostart.** If CamillaGUI, a volume sync script or a CamillaDSP `.bat` launcher still start
+  at sign-in (Startup folder or Run registry keys), the summary warns you: remove them by hand. The
+  installer never changes them.
+
 ### Linux, Raspberry Pi and macOS (preview)
 > Written and tested in CI, **not yet tried on real hardware**: feedback is welcome.
 

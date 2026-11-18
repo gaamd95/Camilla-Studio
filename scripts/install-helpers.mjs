@@ -69,10 +69,13 @@ async function sha256(file) {
 async function devices(exe, kind, type) {
   const port = 20000 + Math.floor(Math.random() * 9000);
   const child = spawn(exe, ["-w", "-p", String(port), "-a", "127.0.0.1"], { stdio: "ignore" });
+  let exited = false; // it did not start (or stopped): no point in waiting
+  child.on("exit", () => (exited = true));
+  child.on("error", () => (exited = true));
   const cmd = `GetAvailable${kind}Devices`;
   try {
     const deadline = Date.now() + 8000;
-    while (Date.now() < deadline) {
+    while (Date.now() < deadline && !exited) {
       const reply = await new Promise((resolve) => {
         const ws = new WebSocket(`ws://127.0.0.1:${port}`);
         const timer = setTimeout(() => (ws.close(), resolve(null)), 6000);
