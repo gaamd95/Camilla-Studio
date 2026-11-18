@@ -152,6 +152,9 @@ button { touch-action: manipulation; }
 /* ---------- Ascolto: meter + fader senza scroll ---------- */
 .meters-view { --avail: calc(100dvh - 56px - 52px - 40px); }
 .panel-faders .panel-note { margin: 0; }
+/* brano in riproduzione in fondo al pannello Volume: i fader si accorciano della sua altezza */
+.meters-view { --np-h: 0px; }
+.meters-view:has(.np) { --np-h: 100px; }
 
 /* orizzontale: meter a sinistra (Ingressi sopra, Uscite sotto), fader a destra */
 @media (min-width: 900px) and (orientation: landscape) and (max-width: 1500px) {
@@ -163,7 +166,7 @@ button { touch-action: manipulation; }
     gap: 12px;
     height: 100%;
     --meter-height: clamp(70px, calc((100dvh - 56px - 52px - 24px - 2 * 112px - 76px) / 2), 400px);
-    --fader-height: clamp(160px, calc(100dvh - 56px - 52px - 24px - 190px), 640px);
+    --fader-height: clamp(140px, calc(100dvh - 56px - 52px - 24px - 190px - var(--np-h)), 640px);
   }
   .meters-view .panel { padding: 10px 14px 12px; gap: 8px; }
   .meters-view .panel-meters:nth-child(1) { grid-column: 1; grid-row: 1; }
@@ -188,8 +191,8 @@ button { touch-action: manipulation; }
     grid-template-rows: auto minmax(0, 1fr);
     gap: 12px;
     height: 100%;
-    --meter-height: clamp(90px, calc((100dvh - 504px) * 0.45), 300px);
-    --fader-height: clamp(140px, calc((100dvh - 504px) * 0.55), 520px);
+    --meter-height: clamp(90px, calc((100dvh - 504px - var(--np-h)) * 0.45), 300px);
+    --fader-height: clamp(140px, calc((100dvh - 504px - var(--np-h)) * 0.55), 520px);
     grid-template-columns: fit-content(50%) minmax(0, 1fr);
   }
   .meters-view .panel { flex: none; padding: 10px 12px 12px; gap: 8px; }

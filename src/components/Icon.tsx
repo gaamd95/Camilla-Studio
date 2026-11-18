@@ -1,4 +1,4 @@
-export type IconName = "meters" | "channels" | "eq" | "mixer" | "pipeline" | "configs" | "devices" | "system" | "lock" | "sync" | "sync-in";
+export type IconName = "meters" | "channels" | "eq" | "mixer" | "pipeline" | "configs" | "devices" | "system" | "lock" | "sync" | "sync-in" | "play" | "pause" | "next" | "previous" | "note";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   meters: (
@@ -72,6 +72,34 @@ const PATHS: Record<IconName, React.ReactNode> = {
   "sync-in": (
     <>
       <path d="M4 12h14l-4-4M18 12l-4 4" />
+    </>
+  ),
+  // trasporto del brano in riproduzione: forme piene, si leggono meglio dei contorni a colpo d'occhio
+  play: <path d="M8 5.5v13a.8.8 0 0 0 1.2.7l10.4-6.5a.8.8 0 0 0 0-1.4L9.2 4.8A.8.8 0 0 0 8 5.5z" fill="currentColor" />,
+  pause: (
+    <>
+      <rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor" />
+      <rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor" />
+    </>
+  ),
+  next: (
+    <>
+      <path d="M5 6.3v11.4a.7.7 0 0 0 1.1.6l8.4-5.7a.7.7 0 0 0 0-1.2L6.1 5.7A.7.7 0 0 0 5 6.3z" fill="currentColor" />
+      <path d="M18.5 5.5v13" strokeWidth="2.2" />
+    </>
+  ),
+  previous: (
+    <>
+      <path d="M19 6.3v11.4a.7.7 0 0 1-1.1.6l-8.4-5.7a.7.7 0 0 1 0-1.2l8.4-5.7a.7.7 0 0 1 1.1.6z" fill="currentColor" />
+      <path d="M5.5 5.5v13" strokeWidth="2.2" />
+    </>
+  ),
+  /** segnaposto della copertina */
+  note: (
+    <>
+      <path d="M9 18V5.5l11-2V16" />
+      <circle cx="6.5" cy="18" r="2.5" />
+      <circle cx="17.5" cy="16" r="2.5" />
     </>
   ),
 };

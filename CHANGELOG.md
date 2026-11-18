@@ -44,6 +44,11 @@ above it. The section text becomes the GitHub release notes.
 
 ### Added
 
+- **Now playing** in the Listen view: cover art, title, artist and album of the track playing on
+  the Studio PC, with previous / play-pause / next and a draggable progress bar. Shown at the
+  bottom of the Volume panel, and above the Main fader on phones; hidden when nothing is playing.
+  Works on Windows (System Media Transport Controls: Spotify, Apple Music, TIDAL, browsers…) and
+  on Linux through MPRIS with `playerctl` (preview). Not available on macOS yet.
 - Pipeline list view: a cable with arrows links the steps in order, zig-zagging from the end of
   one row to the start of the next, so the signal flow reads at a glance.
 - Update check: System > Status shows when a new Camilla Studio release is available on GitHub, with a link to

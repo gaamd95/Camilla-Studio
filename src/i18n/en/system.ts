@@ -1,5 +1,13 @@
 // Sistema, Config, Dispositivi, Ascolto, barra di stato, dialoghi.
 const en: Record<string, string> = {
+  // Ascolto: brano in riproduzione
+  "Brano in riproduzione": "Now playing",
+  "Brano precedente": "Previous track",
+  "Brano successivo": "Next track",
+  "Riproduci": "Play",
+  "Pausa": "Pause",
+  "Posizione nel brano": "Track position",
+  "{pos} di {total}": "{pos} of {total}",
   "{d} g {h} h": "{d} d {h} h",
   "{h} h {m} min": "{h} h {m} min",
   "{m} min {s} s": "{m} min {s} s",

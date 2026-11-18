@@ -9,6 +9,7 @@ import { camilla } from "../state/session.ts";
 import { useStudio } from "../state/store.ts";
 import { FADER_NAMES } from "../types/camilla.ts";
 import { Help } from "../components/Help.tsx";
+import { NowPlayingBar } from "../components/NowPlaying.tsx";
 import { PhoneListen, usePhoneLayout } from "./PhoneListen.tsx";
 import { useEffect, useState } from "react";
 import { systemApi } from "../api/system.ts";
@@ -162,6 +163,7 @@ export function MetersView() {
           ))}
         </div>
         {!WRITES_ENABLED && <p className="panel-note">{t("Fader e mute in sola lettura in questa versione.")}</p>}
+        <NowPlayingBar />
       </section>
     </div>
   );

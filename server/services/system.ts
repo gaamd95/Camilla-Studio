@@ -16,6 +16,9 @@ import { tailFile } from "./logFiles.ts";
 import { StateStore } from "./stateStore.ts";
 import { UpdateCheck } from "./updateCheck.ts";
 import type { UpdateCheckOptions } from "./updateCheck.ts";
+import { NowPlaying } from "./nowPlaying.ts";
+import type { NowPlayingOptions } from "./nowPlaying.ts";
+import { registerNowPlaying } from "./nowPlayingRoutes.ts";
 import { VolumeSync, VolumeSyncError } from "./volumeSync.ts";
 import type { VolumeSyncOptions } from "./volumeSync.ts";
 import { msg } from "../i18n.ts";
@@ -35,6 +38,7 @@ export interface SystemOptions {
   /** Solo per i test. */
   platform?: NodeJS.Platform;
   volumeSync?: Partial<VolumeSyncOptions>;
+  nowPlaying?: Partial<NowPlayingOptions>;
   camillaProcess?: Partial<CamillaProcessOptions>;
   autostart?: AutostartEnv;
   /**
@@ -52,6 +56,7 @@ export interface SystemOptions {
 
 export interface SystemServices {
   volumeSync: VolumeSync;
+  nowPlaying: NowPlaying;
   camillaProcess: CamillaProcess;
   updateCheck: UpdateCheck;
   dataDir: string;
@@ -84,6 +89,8 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
     log,
     ...options.volumeSync,
   });
+  const nowPlaying = new NowPlaying({ platform, log, ...options.nowPlaying });
+  registerNowPlaying(app, nowPlaying);
   const camillaProcess = new CamillaProcess({
     settings: loaded.settings.camilladsp,
     camillaUrl: upstream,
@@ -116,12 +123,14 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
   const startServices = async () => {
     volumeSync.start();
     updateCheck.start();
+    nowPlaying.start();
     await camillaProcess.init();
   };
   if (options.autoStart !== false) app.addHook("onReady", startServices);
   app.addHook("onClose", async () => {
     volumeSync.stop();
     updateCheck.stop();
+    nowPlaying.stop();
     await camillaProcess.shutdown(stopCamillaOnClose);
   });
 
@@ -263,5 +272,5 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
     },
   );
 
-  return { volumeSync, camillaProcess, updateCheck, dataDir, startServices };
+  return { volumeSync, nowPlaying, camillaProcess, updateCheck, dataDir, startServices };
 }
