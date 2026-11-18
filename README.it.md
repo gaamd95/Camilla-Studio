@@ -92,6 +92,24 @@ quella cartella (`-InstallDir C:\camilladsp`). L'installer ne fa una copia di si
 statefile esistenti (non crea config nuove) e configura Studio perché avvii lui CamillaDSP e sincronizzi il
 volume di Windows al posto di `volume_sync.py`.
 
+- **Quale config viene usata.** L'installer cerca le config nello statefile (`config_path`), nella
+  cartella di CamillaDSP e in `configs\`: file `.yml`, `.yaml` e file senza estensione che contengono
+  una sezione `devices:`. Se ne trova più di una le elenca e chiede quale usare, proponendo quella
+  dello statefile (con `-Unattended` prende quella, altrimenti la prima dell'elenco). Poi controlla che
+  i dispositivi di cattura e riproduzione della config esistano su questo PC: se uno manca (per esempio
+  un driver ASIO di un altro PC) avvisa e propone di sceglierne un altro (cambia solo la riga
+  `device:`, dopo una copia `.bak`) oppure di generare una nuova config minima. Sulla config scelta
+  esegue anche `camilladsp --check`. La scelta viene salvata in `statefile.yml` (`config_path`); mute,
+  volume e il resto dello statefile restano com'erano.
+- **Cambiarla in seguito.** Scegli un'altra config in Studio > Config: CamillaDSP la carica e la salva
+  nello statefile, quindi è anche quella usata al prossimo avvio.
+- **File senza estensione.** CamillaGUI salva le config esattamente con il nome digitato (per esempio
+  `myconfig` invece di `myconfig.yml`). L'installer le trova comunque e propone di aggiungere `.yml`
+  (con `-Unattended` avvisa soltanto, non rinomina nulla).
+- **Vecchi avvii automatici.** Se CamillaGUI, uno script di sincronizzazione del volume o un `.bat` che
+  avvia CamillaDSP partono ancora all'accesso (cartella Esecuzione automatica o chiavi Run del
+  registro), il riepilogo lo segnala: toglili a mano. L'installer non li modifica mai.
+
 ### Linux, Raspberry Pi e macOS (anteprima)
 > Scritto e provato nella CI, **non ancora provato su hardware vero**: i riscontri sono benvenuti.
 

@@ -7,7 +7,8 @@
 # a minimal passthrough config, writes studio.yml, builds Studio and, on request, enables the
 # autostart and starts everything.
 # It can be run again at any time: it never overwrites existing configs, coeffs, statefile.yml
-# or studio.yml (it makes a backup first).
+# or studio.yml (it makes a backup first). Of the statefile it only updates config_path when the
+# chosen config is a different one; a config's device changes only if you ask (.bak copy first).
 #
 # Usage:
 #   ./install.sh                                   guided, asks questions
@@ -276,25 +277,250 @@ install_camilla() {
 }
 
 # ---------------------------------------------------------------- 4. config, statefile, devices
-existing_config() {
+# One-line YAML scalar: strips single/double quotes or a trailing comment.
+yaml_unquote() {
+  local v
+  v=$(printf '%s' "$1" | tr -d '\r' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+  case "$v" in
+    \'*) v=$(printf '%s' "$v" | sed "s/^'//; s/'[[:space:]]*\(#.*\)\{0,1\}$//; s/''/'/g") ;;
+    \"*) v=$(printf '%s' "$v" | sed 's/^"//; s/"[[:space:]]*\(#.*\)\{0,1\}$//; s/\\"/"/g; s/\\\\/\\/g') ;;
+    *) v=$(printf '%s' "$v" | sed 's/[[:space:]]#.*$//; s/[[:space:]]*$//') ;;
+  esac
+  printf '%s' "$v"
+}
+
+# config_path of the statefile, or nothing.
+statefile_config_path() {
   local state=$INSTALL_DIR/statefile.yml p
-  if [ -f "$state" ]; then
-    p=$(sed -n 's/^config_path:[[:space:]]*//p' "$state" | head -n 1 | sed "s/[[:space:]]*$//; s/^['\"]//; s/['\"]$//")
-    if [ -n "$p" ] && [ "$p" != null ] && [ -f "$p" ]; then printf '%s' "$p"; return; fi
+  [ -f "$state" ] || return 0
+  p=$(sed -n 's/^config_path:\(.*\)$/\1/p' "$state" | head -n 1)
+  p=$(yaml_unquote "$p")
+  case "$p" in ''|null|'~') return 0 ;; esac
+  printf '%s' "$p"
+}
+
+# Canonical path (symlinks resolved) only to compare two paths.
+canon_path() {
+  local d b
+  d=$(dirname -- "$1"); b=$(basename -- "$1")
+  (cd -- "$d" 2>/dev/null && printf '%s/%s' "$(pwd -P)" "$b") || printf '%s' "$1"
+}
+same_path() { [ "$(canon_path "$1")" = "$(canon_path "$2")" ]; }
+
+# File name that may be a config: yaml (.yml/.yaml), noext (no .yml extension, e.g. saved by
+# CamillaGUI with exactly the typed name) or nothing (ignore).
+config_file_kind() {
+  local name=$1 ext
+  case "$name" in statefile.yml|studio.yml|studio.example.yml|.*) return 0 ;; esac
+  case "$name" in *.yml|*.yaml|*.YML|*.YAML) echo yaml; return 0 ;; esac
+  case "$name" in
+    *.*) ext=$(printf '%s' "${name##*.}" | tr '[:upper:]' '[:lower:]')
+      case "$ext" in
+        exe|dll|bat|cmd|ps1|psm1|vbs|py|pyc|sh|lnk|log|txt|md|json|xml|ini|csv|wav|raw|dbl|pcm|flac|mp3|zip|gz|tar|7z|part|orig|swp|tmp*|bak*|old*|service|plist|desktop) return 0 ;;
+      esac ;;
+  esac
+  echo noext
+}
+
+# Quick check: a CamillaDSP config has a "devices:" key in the first column.
+is_camilla_config() {
+  local size
+  [ -f "$1" ] || return 1
+  size=$(wc -c < "$1" 2>/dev/null | tr -d ' ')
+  [ "${size:-0}" -le 1048576 ] || return 1
+  grep -q '^devices:' "$1" 2>/dev/null
+}
+
+# Candidate configs: the statefile one (if the file exists), then the configs in the CamillaDSP
+# folder and in configs/ (.yml, .yaml and extensionless files that are valid configs).
+CAND_PATH=(); CAND_STATE=(); CAND_NOEXT=()
+cand_seen() {
+  local c
+  for c in ${CAND_PATH[@]+"${CAND_PATH[@]}"}; do same_path "$c" "$1" && return 0; done
+  return 1
+}
+find_config_candidates() {
+  CAND_PATH=(); CAND_STATE=(); CAND_NOEXT=()
+  local p d f kind name noext
+  p=$(statefile_config_path)
+  if [ -n "$p" ] && [ -f "$p" ]; then
+    noext=1; [ "$(config_file_kind "$(basename -- "$p")")" = yaml ] && noext=0
+    CAND_PATH+=("$p"); CAND_STATE+=(1); CAND_NOEXT+=("$noext")
   fi
-  if [ -d "$INSTALL_DIR/configs" ]; then
-    p=$(find "$INSTALL_DIR/configs" -maxdepth 1 -type f -name '*.yml' ! -name default.yml | LC_ALL=C sort | head -n 1)
-    [ -n "$p" ] && printf '%s' "$p"
-  fi
+  for d in "$INSTALL_DIR" "$INSTALL_DIR/configs"; do
+    [ -d "$d" ] || continue
+    # default.yml last, the others in name order
+    while IFS= read -r f; do
+      [ -n "$f" ] || continue
+      name=$(basename -- "$f")
+      kind=$(config_file_kind "$name")
+      [ -n "$kind" ] || continue
+      is_camilla_config "$f" || continue
+      cand_seen "$f" && continue
+      noext=0; [ "$kind" = noext ] && noext=1
+      CAND_PATH+=("$f"); CAND_STATE+=(0); CAND_NOEXT+=("$noext")
+    done < <(find "$d" -maxdepth 1 -type f ! -name default.yml | LC_ALL=C sort; [ -f "$d/default.yml" ] && echo "$d/default.yml")
+  done
   return 0
 }
 
+# Devices of a config (devices: > capture/playback > type/device, block style), as
+# cap_type US cap_device US cap_line US play_type US play_device US play_line (US = \037;
+# line = number of the "device:" line, 0 if missing).
+config_devices() {
+  awk '
+    function unq(v) {
+      sub(/^[ \t]+/, "", v); sub(/[ \t]+$/, "", v)
+      if (v ~ /^\047/) { v = substr(v, 2); sub(/\047[ \t]*(#.*)?$/, "", v); gsub(/\047\047/, "\047", v); return v }
+      if (v ~ /^"/) { v = substr(v, 2); sub(/"[ \t]*(#.*)?$/, "", v); gsub(/\\"/, "\"", v); gsub(/\\\\/, "\\", v); return v }
+      sub(/[ \t]+#.*$/, "", v); return v
+    }
+    { sub(/\r$/, "") }
+    /^[ \t]*(#.*)?$/ { next }
+    { match($0, /^ */); ind = RLENGTH }
+    ind == 0 { indev = ($0 ~ /^devices:[ \t]*(#.*)?$/); sec = ""; next }
+    !indev { next }
+    $0 ~ /^ +(capture|playback):[ \t]*(#.*)?$/ { s = $0; sub(/^ +/, "", s); sub(/:.*/, "", s); sec = s; secind = ind; child = -1; next }
+    sec != "" && ind <= secind { sec = "" }
+    sec == "" { next }
+    { if (child < 0) child = ind }
+    ind == child && $0 ~ /^ +(type|device):/ {
+      k = $0; sub(/^ +/, "", k); v = k; sub(/:.*/, "", k); sub(/^[a-z]+:/, "", v); v = unq(v)
+      if (k == "device") { if (v == "null" || v == "~") v = ""; line[sec] = NR }
+      val[sec "," k] = v
+    }
+    END {
+      printf "%s\037%s\037%d\037%s\037%s\037%d\n", val["capture,type"], val["capture,device"], line["capture"], val["playback,type"], val["playback,device"], line["playback"]
+    }
+  ' "$1"
+}
+
+fmt_device() { # $1 type, $2 device
+  if [ -n "$2" ]; then printf "%s '%s'" "$1" "$2"; else printf '%s %s' "$1" "$(t '(predefinito)' '(default)')"; fi
+}
+fmt_config_devices() {
+  local ct cd cl pt pd pl
+  IFS=$'\037' read -r ct cd cl pt pd pl < <(config_devices "$1" 2>/dev/null) || return 0
+  [ -n "$ct$pt" ] || return 0
+  printf '%s -> %s' "$(fmt_device "$ct" "$cd")" "$(fmt_device "$pt" "$pd")"
+}
+
+# Atomic replacement of a file with the text on stdin (temporary file in the same folder).
+write_atomic() {
+  local tmp=$1.tmp-$STAMP
+  cat > "$tmp" && mv -f "$tmp" "$1"
+}
+
+# Rewrites ONLY the config_path line of the statefile (mute, volume and the rest unchanged).
+set_statefile_config_path() {
+  local state=$INSTALL_DIR/statefile.yml line
+  line="config_path: $(yq "$1")"
+  if grep -q '^config_path:' "$state"; then
+    LINE=$line awk '!done && /^config_path:/ { cr = ($0 ~ /\r$/) ? "\r" : ""; print ENVIRON["LINE"] cr; done = 1; next } { print }' "$state" | write_atomic "$state"
+  else
+    { printf '%s\n' "$line"; cat "$state"; } | write_atomic "$state"
+  fi
+}
+
 write_statefile() {
-  local state=$INSTALL_DIR/statefile.yml
-  if [ -f "$state" ]; then say "$(t "statefile.yml esiste già: lo lascio com'è." 'statefile.yml already exists: leaving it as is.')"; return; fi
+  local state=$INSTALL_DIR/statefile.yml current was
+  if [ -f "$state" ]; then
+    current=$(statefile_config_path)
+    if [ -n "$current" ] && same_path "$current" "$1"; then
+      say "$(t "statefile.yml esiste già e punta a questa config: lo lascio com'è." 'statefile.yml already exists and points to this config: leaving it as is.')"
+      return
+    fi
+    was=${current:-$(t '(nessuna)' '(none)')}
+    if [ "$DRY" = 1 ]; then plan "$(t "aggiorna config_path in statefile.yml: $was -> $1 (mute, volume e il resto invariati)" "update config_path in statefile.yml: $was -> $1 (mute, volume and the rest unchanged)")"; return; fi
+    set_statefile_config_path "$1"
+    say "$(t "statefile.yml: config_path aggiornato a $1 (era: $was; mute e volume invariati)." "statefile.yml: config_path updated to $1 (was: $was; mute and volume unchanged).")" "$C_GRN"
+    add_summary "$(t "statefile.yml: config attiva -> $1" "statefile.yml: active config -> $1")"
+    return
+  fi
   if [ "$DRY" = 1 ]; then plan "$(t "crea statefile.yml (muto, -30 dB) con config_path = $1" "create statefile.yml (muted, -30 dB) with config_path = $1")"; return; fi
   printf 'config_path: %s\nmute:\n- true\n- true\n- true\n- true\n- true\nvolume:\n- -30.0\n- 0.0\n- 0.0\n- 0.0\n- 0.0\n' "$(yq "$1")" > "$state"
   say "$(t 'statefile.yml creato (tutto in mute, volume -30 dB: sicuro).' 'statefile.yml created (everything muted, volume -30 dB: safe).')" "$C_GRN"
+}
+
+# Files without a .yml extension (CamillaGUI saves exactly the typed name): offer to rename them.
+rename_extensionless_configs() {
+  local i n=0 new
+  for i in ${CAND_NOEXT[@]+"${!CAND_NOEXT[@]}"}; do [ "${CAND_NOEXT[$i]}" = 1 ] && n=$((n + 1)); done
+  [ "$n" -gt 0 ] || return 0
+  say "$(t 'Config senza estensione .yml (CamillaGUI salva esattamente il nome digitato):' 'Configs without a .yml extension (CamillaGUI saves exactly the name you type):')" "$C_YEL"
+  for i in "${!CAND_PATH[@]}"; do [ "${CAND_NOEXT[$i]}" = 1 ] && say "  ${CAND_PATH[$i]}" "$C_YEL"; done
+  local warn
+  warn=$(t "ATTENZIONE: $n config senza estensione .yml (non rinominate)" "WARNING: $n config(s) without a .yml extension (not renamed)")
+  if [ "$UNATTENDED" = 1 ]; then
+    say "$(t "Modalità non presidiata: non le rinomino. Aggiungi .yml a mano per vederle bene in Studio." 'Unattended mode: not renaming them. Add .yml by hand so that Studio lists them properly.')" "$C_YEL"
+    add_summary "$warn"; return 0
+  fi
+  if ! ask_yes_no "$(t 'Rinominarle aggiungendo .yml?' 'Rename them by adding .yml?')" 1; then add_summary "$warn"; return 0; fi
+  for i in "${!CAND_PATH[@]}"; do
+    [ "${CAND_NOEXT[$i]}" = 1 ] || continue
+    new=${CAND_PATH[$i]}.yml
+    if [ -e "$new" ]; then say "$(t "Esiste già $new: lascio ${CAND_PATH[$i]} com'è." "$new already exists: leaving ${CAND_PATH[$i]} as is.")" "$C_YEL"; continue; fi
+    if [ "$DRY" = 1 ]; then
+      plan "$(t "rinomina ${CAND_PATH[$i]} -> $new" "rename ${CAND_PATH[$i]} -> $new")"
+      [ "${CAND_STATE[$i]}" = 1 ] && plan "$(t "aggiorna config_path in statefile.yml -> $new" "update config_path in statefile.yml -> $new")"
+      continue
+    fi
+    mv -- "${CAND_PATH[$i]}" "$new"
+    [ "${CAND_STATE[$i]}" = 1 ] && set_statefile_config_path "$new"
+    say "$(t "Rinominata: $new" "Renamed: $new")" "$C_GRN"
+    add_summary "$(t "Config rinominata: $new" "Config renamed: $new")"
+    CAND_PATH[$i]=$new; CAND_NOEXT[$i]=0
+  done
+}
+
+# Several candidates: numbered list, default = the statefile one. Sets CHOSEN.
+CHOSEN=
+select_config_candidate() {
+  local i def=0 n=${#CAND_PATH[@]} tag devs color a
+  for i in "${!CAND_PATH[@]}"; do if [ "${CAND_STATE[$i]}" = 1 ]; then def=$i; break; fi; done
+  if [ "$n" = 1 ]; then
+    CHOSEN=${CAND_PATH[0]}
+    say "$(t "Config esistente trovata: $CHOSEN" "Existing config found: $CHOSEN")" "$C_GRN"
+    return
+  fi
+  say "$(t "Trovate $n config esistenti:" "Found $n existing configs:")"
+  for i in "${!CAND_PATH[@]}"; do
+    tag=; [ "${CAND_STATE[$i]}" = 1 ] && tag=$(t '  <- statefile (config attiva)' '  <- statefile (active config)')
+    color=; [ "$i" = "$def" ] && color=$C_GRN
+    say "  [$((i + 1))] ${CAND_PATH[$i]}$tag" "$color"
+    devs=$(fmt_config_devices "${CAND_PATH[$i]}")
+    [ -n "$devs" ] && say "      $devs" "$C_DIM"
+  done
+  if [ "$UNATTENDED" = 1 ]; then
+    CHOSEN=${CAND_PATH[$def]}
+    local why; if [ "${CAND_STATE[$def]}" = 1 ]; then why=$(t 'quella dello statefile' 'the one in the statefile'); else why=$(t "la prima dell'elenco" 'the first in the list'); fi
+    say "$(t "Modalità non presidiata: uso $why ($CHOSEN)." "Unattended mode: using $why ($CHOSEN).")" "$C_YEL"
+    return
+  fi
+  while true; do
+    read -r -p "$(t "Quale config deve usare Studio? [$((def + 1))] " "Which config should Studio use? [$((def + 1))] ")" a </dev/tty || a=
+    if [ -z "$a" ]; then CHOSEN=${CAND_PATH[$def]}; return; fi
+    if is_uint "$a" && [ "$a" -ge 1 ] && [ "$a" -le "$n" ]; then CHOSEN=${CAND_PATH[$((a - 1))]}; return; fi
+  done
+}
+
+# camilladsp --check on a config (generated or existing); problems go to the summary.
+check_config() { # $1 file, $2 generated (1/0)
+  [ -f "$1" ] || return 0
+  if [ ! -x "$CAMILLA_EXE" ]; then
+    say "$(t 'camilladsp non presente: config non verificata con --check.' 'camilladsp not present: config not verified with --check.')" "$C_YEL"
+    return 0
+  fi
+  local chk
+  if chk=$("$CAMILLA_EXE" --check "$1" 2>&1); then
+    say "$(t 'Verifica della config (camilladsp --check): OK' 'Config check (camilladsp --check): OK')" "$C_GRN"
+    return 0
+  fi
+  say "$(t 'camilladsp --check ha segnalato problemi:' 'camilladsp --check reported problems:')" "$C_RED"
+  say "${chk:-?}" "$C_RED"
+  say "$(t "Correggi $1 (a mano o da Studio) e rilancia, oppure continua: Studio si apre comunque." "Fix $1 (by hand or from Studio) and run again, or carry on: Studio opens anyway.")" "$C_YEL"
+  if [ "$2" = 1 ]; then add_summary "$(t 'ATTENZIONE: la config generata non ha passato --check' 'WARNING: the generated config did not pass --check')"
+  else add_summary "$(t "ATTENZIONE: la config $1 non ha passato camilladsp --check" "WARNING: the config $1 did not pass camilladsp --check")"; fi
 }
 
 default_type() {
@@ -380,22 +606,172 @@ EOF
   fi
 }
 
+# Is the device in CamillaDSP's list? 0 yes (or default device), 1 no, 2 cannot tell.
+# Only CoreAudio (exact name) and Alsa hw:/plughw: devices (card name) are compared: for the
+# other types and Alsa plugins the names in the list do not match the config reliably.
+device_listed() { # $1 kind, $2 type, $3 device
+  local card= list
+  case "$3" in ''|default) return 0 ;; esac
+  case "$2" in
+    CoreAudio) ;;
+    Alsa)
+      case "$3" in hw:*|plughw:*) card=${3#plug}; card=${card#hw:}; card=${card#CARD=}; card=${card%%,*} ;; *) return 2 ;; esac
+      [ -n "$card" ] && ! is_uint "$card" || return 2 ;;
+    *) return 2 ;;
+  esac
+  { [ "$NO_SCAN" = 0 ] && [ -x "$CAMILLA_EXE" ]; } || return 2
+  list=$(node "$HELPERS" devices "$CAMILLA_EXE" "$1" "$2" 2>/dev/null) || return 2
+  if [ "$2" = Alsa ]; then
+    printf '%s\n' "$list" | grep -qiF -- "$card" && return 0
+    return 1
+  fi
+  printf '%s\n' "$list" | cut -f1 | grep -qxF -- "$3" && return 0
+  return 1
+}
+
+# Minimal edit: rewrites only the value of the given "device:" lines (a .bak copy first).
+set_config_device_lines() { # $1 file, $2 line, $3 value, [$4 line, $5 value]
+  local f=$1 backup=$1.bak-$STAMP q1=null q2=null
+  [ -n "${3-}" ] && q1=$(yq "$3")
+  [ -n "${5-}" ] && q2=$(yq "$5")
+  if [ "$DRY" = 1 ]; then
+    plan "$(t "copia $f in $backup e cambia solo la riga device:" "copy $f to $backup and change only the device: line(s)")"
+    say "    device: $q1" "$C_DIM"; [ -n "${4-}" ] && say "    device: $q2" "$C_DIM"
+    return 0
+  fi
+  cp -p "$f" "$backup"
+  L1=$2 V1=$q1 L2=${4:-0} V2=$q2 awk '
+    function fix(v,   cr) { cr = ($0 ~ /\r$/) ? "\r" : ""; match($0, /^ *device:/); return substr($0, 1, RLENGTH) " " v cr }
+    NR == ENVIRON["L1"] + 0 { print fix(ENVIRON["V1"]); next }
+    NR == ENVIRON["L2"] + 0 { print fix(ENVIRON["V2"]); next }
+    { print }
+  ' "$backup" | write_atomic "$f"
+  say "$(t "Config aggiornata: $f (copia dell'originale: $backup)" "Config updated: $f (copy of the original: $backup)")" "$C_GRN"
+  add_summary "$(t "Config: dispositivo cambiato in $f (originale in $backup)" "Config: device changed in $f (original in $backup)")"
+}
+
+# Compares the devices of CHOSEN with the ones present; if one is missing, warns and offers to
+# pick another one. CHOSEN may become a newly generated config.
+GENERATED=0
+confirm_config_devices() {
+  local ct= cd= cl=0 pt= pd= pl=0
+  IFS=$'\037' read -r ct cd cl pt pd pl < <(config_devices "$CHOSEN" 2>/dev/null) || true
+  if [ -z "$ct$pt" ]; then
+    say "$(t 'Non riesco a leggere i dispositivi di questa config: non li verifico.' 'I cannot read the devices of this config: not checking them.')" "$C_YEL"
+    return 0
+  fi
+  say "$(t "Dispositivi: cattura $(fmt_device "$ct" "$cd"), riproduzione $(fmt_device "$pt" "$pd")" "Devices: capture $(fmt_device "$ct" "$cd"), playback $(fmt_device "$pt" "$pd")")"
+  local miss_cap=0 miss_play=0 unverified=0 rc
+  rc=0; device_listed Capture "$ct" "$cd" || rc=$?
+  case $rc in 1) miss_cap=1 ;; 2) unverified=1 ;; esac
+  rc=0; device_listed Playback "$pt" "$pd" || rc=$?
+  case $rc in 1) miss_play=1 ;; 2) unverified=1 ;; esac
+  if [ "$miss_cap$miss_play" = 00 ]; then
+    if [ "$unverified" = 1 ]; then say "$(t 'Dispositivi non verificati (elenco non disponibile o tipo non confrontabile).' 'Devices not verified (list not available or type not comparable).')" "$C_YEL"
+    else say "$(t 'Dispositivi presenti su questo computer: OK' 'Devices present on this computer: OK')" "$C_GRN"; fi
+    return 0
+  fi
+  local cap_label play_label
+  cap_label=$(t cattura capture); play_label=$(t riproduzione playback)
+  [ "$miss_cap" = 1 ] && say "$(t "ATTENZIONE: il dispositivo di $cap_label $(fmt_device "$ct" "$cd") non c'è su questo computer." "WARNING: the $cap_label device $(fmt_device "$ct" "$cd") is not present on this computer.")" "$C_RED"
+  [ "$miss_play" = 1 ] && say "$(t "ATTENZIONE: il dispositivo di $play_label $(fmt_device "$pt" "$pd") non c'è su questo computer." "WARNING: the $play_label device $(fmt_device "$pt" "$pd") is not present on this computer.")" "$C_RED"
+  say "$(t 'Con questa config CamillaDSP si fermerebbe subito (dispositivo non trovato).' 'With this config CamillaDSP would stop right away (device not found).')" "$C_RED"
+  local warn
+  warn=$(t "ATTENZIONE: dispositivo audio mancante in $CHOSEN (sceglilo in Studio o rilancia l'installer)" "WARNING: audio device missing in $CHOSEN (pick it in Studio or run the installer again)")
+  if [ "$UNATTENDED" = 1 ]; then
+    say "$(t "Modalità non presidiata: lascio la config com'è." 'Unattended mode: leaving the config as it is.')" "$C_YEL"
+    add_summary "$warn"; return 0
+  fi
+  local editable=1 def=2 a
+  { [ "$miss_cap" = 1 ] && [ "$cl" = 0 ]; } && editable=0
+  { [ "$miss_play" = 1 ] && [ "$pl" = 0 ]; } && editable=0
+  if [ "$editable" = 1 ]; then
+    def=1
+    say "$(t '  [1] scegli un altro dispositivo dello stesso tipo (cambia solo la riga device:, prima una copia .bak)' '  [1] pick another device of the same type (only the device: line changes, a .bak copy first)')"
+  fi
+  say "$(t "  [2] genera una nuova config minima e usa quella (questa resta com'è)" '  [2] generate a new minimal config and use it (this one stays as it is)')"
+  say "$(t "  [3] lascia la config com'è" '  [3] leave the config as it is')"
+  while true; do
+    read -r -p "$(t "Scelta [$def] " "Choice [$def] ")" a </dev/tty || a=
+    [ -z "$a" ] && a=$def
+    case "$a" in
+      1) [ "$editable" = 1 ] || continue
+        local args=() new
+        if [ "$miss_cap" = 1 ]; then
+          new=$(select_device Capture "$ct" 0 "" "$cap_label")
+          if device_required "$ct" && [ -z "$new" ]; then say "$(t 'Nome del dispositivo obbligatorio: lascio questo com'"'"'è.' 'A device name is required: leaving this one as it is.')" "$C_YEL"
+          else args+=("$cl" "$new"); fi
+        fi
+        if [ "$miss_play" = 1 ]; then
+          new=$(select_device Playback "$pt" 0 "" "$play_label")
+          if device_required "$pt" && [ -z "$new" ]; then say "$(t 'Nome del dispositivo obbligatorio: lascio questo com'"'"'è.' 'A device name is required: leaving this one as it is.')" "$C_YEL"
+          else args+=("$pl" "$new"); fi
+        fi
+        [ ${#args[@]} -gt 0 ] && set_config_device_lines "$CHOSEN" "${args[@]}"
+        [ $(( ${#args[@]} / 2 )) -lt $((miss_cap + miss_play)) ] && add_summary "$warn"
+        return 0 ;;
+      2) local target=$INSTALL_DIR/configs/default.yml
+        [ -e "$target" ] && target=$INSTALL_DIR/configs/default-$STAMP.yml
+        generate_config "$target"; CHOSEN=$target; GENERATED=1
+        return 0 ;;
+      3) add_summary "$warn"; return 0 ;;
+    esac
+  done
+}
+
 CONFIG_PATH=
 prepare_config() {
   title "$(t '4. Config e dispositivi' '4. Config and devices')"
-  local existing; existing=$(existing_config)
-  if [ -n "$existing" ]; then
-    say "$(t "Config esistente trovata: $existing" "Existing config found: $existing")" "$C_GRN"
-    say "$(t 'Salto la configurazione dei dispositivi e non genero nessuna config.' 'Skipping device setup; no config will be generated.')"
-    add_summary "$(t "Config: esistente ($existing)" "Config: existing ($existing)")"
-    write_statefile "$existing"; CONFIG_PATH=$existing; return
+  find_config_candidates
+  if [ ${#CAND_PATH[@]} -gt 0 ]; then
+    rename_extensionless_configs
+    select_config_candidate
+    GENERATED=0
+    confirm_config_devices
+    if [ "$GENERATED" = 0 ]; then
+      say "$(t 'Non genero nessuna config nuova.' 'No new config will be generated.')"
+      check_config "$CHOSEN" 0
+      add_summary "$(t "Config: esistente ($CHOSEN)" "Config: existing ($CHOSEN)")"
+    fi
+    write_statefile "$CHOSEN"; CONFIG_PATH=$CHOSEN; return
   fi
   local target=$INSTALL_DIR/configs/default.yml
   if [ -f "$target" ]; then
     say "$(t "configs/default.yml esiste già: lo lascio com'è." 'configs/default.yml already exists: leaving it as is.')"
     write_statefile "$target"; CONFIG_PATH=$target; return
   fi
+  generate_config "$target"
+  write_statefile "$target"
+  CONFIG_PATH=$target
+}
 
+# Old autostart entries from a manual setup (CamillaGUI, volume_sync, camilladsp launchers).
+# READ ONLY: changes nothing, warns in the summary.
+find_old_autostart() {
+  local dirs=() d f name found=0
+  if [ "$OS" = macos ]; then dirs=("$HOME/Library/LaunchAgents")
+  else dirs=("${XDG_CONFIG_HOME:-$HOME/.config}/autostart" "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"); fi
+  for d in "${dirs[@]}"; do
+    [ -d "$d" ] || continue
+    for f in "$d"/*; do
+      [ -f "$f" ] || continue
+      name=$(basename -- "$f")
+      case "$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')" in *camilla-studio*|*camilla_studio*) continue ;; esac
+      if printf '%s\n' "$name" | grep -qiE 'camillagui|camilladsp|volume_sync' || grep -qiE 'camillagui|camilladsp|volume_sync' "$f" 2>/dev/null; then
+        if [ "$found" = 0 ]; then say "$(t "ATTENZIONE: questi programmi della vecchia configurazione partono ancora da soli:" 'WARNING: these programs from the old setup still start automatically:')" "$C_YEL"; fi
+        found=1
+        say "  $f" "$C_YEL"
+        add_summary "$(t "ATTENZIONE: avvio automatico della vecchia configurazione ancora attivo: $f" "WARNING: autostart from the old setup still active: $f")"
+      fi
+    done
+  done
+  [ "$found" = 1 ] && say "$(t "  Toglili a mano: girerebbero insieme a Studio. L'installer non li modifica." '  Remove them by hand: they would run alongside Studio. The installer does not change them.')" "$C_YEL"
+  return 0
+}
+
+# Generates a minimal (passthrough) config choosing types and devices; leaves the statefile alone.
+generate_config() { # $1 target
+  local target=$1
   local cap_label play_label cap_type cap_dev play_type play_dev
   cap_label=$(t 'cattura (ingresso)' 'capture (input)')
   play_label=$(t 'riproduzione (uscita)' 'playback (output)')
@@ -420,22 +796,12 @@ prepare_config() {
   if [ "$DRY" = 1 ]; then
     plan "$(t "scrivi $target:" "write $target:")"
     printf '%s\n' "$text" | sed "s/^/    /" | while IFS= read -r l; do say "$l" "$C_DIM"; done
-    write_statefile "$target"; CONFIG_PATH=$target; return
+    return 0
   fi
   printf '%s\n' "$text" > "$target"
   say "$(t "Config scritta: $target" "Config written: $target")" "$C_GRN"
-  local chk
-  if [ -x "$CAMILLA_EXE" ] && chk=$("$CAMILLA_EXE" --check "$target" 2>&1); then
-    say "$(t 'Verifica della config (camilladsp --check): OK' 'Config check (camilladsp --check): OK')" "$C_GRN"
-  else
-    say "$(t 'camilladsp --check ha segnalato problemi:' 'camilladsp --check reported problems:')" "$C_RED"
-    say "${chk:-?}" "$C_RED"
-    say "$(t "Correggi $target (a mano o da Studio) e rilancia, oppure continua: Studio si apre comunque." "Fix $target (by hand or from Studio) and run again, or carry on: Studio opens anyway.")" "$C_YEL"
-    add_summary "$(t 'ATTENZIONE: la config generata non ha passato --check' 'WARNING: the generated config did not pass --check')"
-  fi
-  write_statefile "$target"
+  check_config "$target" 1
   add_summary "$(t "Config generata: $target ($cap_type '$cap_dev' -> $play_type '$play_dev')" "Config generated: $target ($cap_type '$cap_dev' -> $play_type '$play_dev')")"
-  CONFIG_PATH=$target
 }
 
 # ---------------------------------------------------------------- 5. studio.yml
@@ -547,6 +913,7 @@ check_prerequisites
 prepare_dir
 install_camilla
 prepare_config
+find_old_autostart
 write_studio_yml
 build_studio
 finish_setup

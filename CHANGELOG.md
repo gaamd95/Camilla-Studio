@@ -13,6 +13,15 @@ above it. The section text becomes the GitHub release notes.
 
 ### Fixed
 
+- Installers (`install.ps1`, `install.sh`) migrating a manual setup no longer pick a wrong config
+  without asking: they look for configs in the statefile, in the CamillaDSP folder and in `configs`
+  (`.yml`, `.yaml` and extensionless files saved by CamillaGUI, with an offer to add `.yml`), ask
+  which one to use when there are several (default: the statefile one), warn when the config's audio
+  device is not present on this computer and offer to pick another one or generate a new config, run
+  `camilladsp --check` on existing configs too, and save the chosen config in the statefile
+  `config_path` (mute and volume are kept). The summary also warns about CamillaGUI, volume sync or
+  CamillaDSP launchers that still start automatically (they are never changed). On Windows the device
+  picker was skipped by mistake and now appears again (#2).
 - Managed CamillaDSP no longer goes back to an old config after a restart: the active config now
   comes from the statefile, and a config path left at the end of `camilladsp.args` is only used
   when the statefile has none. System > Startup shows which config will load at the next start (#5).

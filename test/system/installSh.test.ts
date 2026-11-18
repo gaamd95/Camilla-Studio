@@ -79,11 +79,95 @@ describe.skipIf(process.platform === "win32")("install.sh (installazione non pre
     );
     const archive = path.join(dir, "camilladsp-linux-amd64.tar.gz");
     execFileSync("tar", ["-czf", archive, "-C", path.join(dir, "pkg"), "camilladsp"]);
-    const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, LANG: "C", LC_ALL: "" };
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, LANG: "C", LC_ALL: "", XDG_CONFIG_HOME: "" };
     const run = (...args: string[]) => execFileSync("bash", [path.join(repo, "install.sh"), ...args], { env, encoding: "utf8" });
     const calls = () => readFileSync(path.join(home, "calls"), "utf8").trim().split("\n");
-    return { repo, home, archive, run, calls };
+    // Finto camilladsp gia' installato (manual setup): --check registra la chiamata, -w elenca
+    // i dispositivi di FAKE_DEVICES.
+    const fakeExe = (dsp: string, devices: [string, string][] = []) => {
+      mkdirSync(path.join(dsp, "configs"), { recursive: true });
+      env.FAKE_DEVICES = JSON.stringify(devices);
+      script(
+        path.join(dsp, "camilladsp"),
+        `case "$1" in --version) echo "CamillaDSP 4.1.3" ;; --check) echo "checked $2" >> "$HOME/calls" ;; -w) exec "${process.execPath}" "${FAKE_DEVICES_JS}" "$@" ;; esac`,
+      );
+    };
+    return { repo, home, archive, run, calls, fakeExe };
   }
+
+  const FAKE_DEVICES_JS = path.join(ROOT, "test", "system", "fakeCamillaDevices.mjs");
+  const alsa = (device: string) =>
+    `devices:\n  samplerate: 48000\n  chunksize: 1024\n  capture:\n    type: Alsa\n    channels: 2\n    device: ${device}\n  playback:\n    type: Alsa\n    channels: 2\n    device: ${device} # comment\nfilters: {}\n`;
+  const stateText = (configPath: string) => `config_path: '${configPath}'\nmute:\n- false\n- true\n- true\n- true\n- true\nvolume:\n- -12.5\n- 0.0\n- 0.0\n- 0.0\n- 0.0\n`;
+
+  it("migrazione: config dello statefile scelta, file senza estensione segnalati, dispositivo mancante avvisato", () => {
+    const { repo, home, run, calls, fakeExe } = sandbox();
+    const dsp = path.join(home, "dsp");
+    fakeExe(dsp, [["hw:Other,0,0", "Other card"]]);
+    const wrong = path.join(dsp, "configs", "copied.yml");
+    writeFileSync(wrong, alsa("'hw:Example,0'"));
+    writeFileSync(path.join(dsp, "config.yml"), alsa("default"));
+    writeFileSync(path.join(dsp, "configs", "myconfig"), alsa("default")); // salvata da CamillaGUI
+    writeFileSync(path.join(dsp, "configs", "notes"), "not a config\n");
+    writeFileSync(path.join(dsp, "configs", "old.yml.bak-1"), alsa("default"));
+    writeFileSync(path.join(dsp, "statefile.yml"), stateText(wrong));
+    mkdirSync(path.join(home, ".config", "autostart"), { recursive: true });
+    writeFileSync(path.join(home, ".config", "autostart", "camillagui.desktop"), "[Desktop Entry]\nExec=python3 main.py\n");
+    writeFileSync(path.join(home, ".config", "autostart", "camilla-studio.desktop"), "Exec=camilladsp\n"); // il nostro: ignorato
+
+    const out = run("--unattended", "--skip-download", "--dir", dsp);
+    expect(out).toContain("Found 3 existing configs:");
+    expect(out).toContain(`[1] ${wrong}  <- statefile (active config)`);
+    expect(out).toContain(`[3] ${path.join(dsp, "configs", "myconfig")}`);
+    expect(out).not.toContain("notes");
+    expect(out).not.toContain("old.yml.bak-1");
+    expect(out).toContain(`Unattended mode: using the one in the statefile (${wrong}).`);
+    expect(out).toContain("Unattended mode: not renaming them.");
+    expect(out).toContain("WARNING: the capture device Alsa 'hw:Example,0' is not present on this computer.");
+    expect(out).toContain(`WARNING: audio device missing in ${wrong}`);
+    expect(out).toContain("WARNING: 1 config(s) without a .yml extension (not renamed)");
+    expect(out).toContain(`WARNING: autostart from the old setup still active: ${path.join(home, ".config", "autostart", "camillagui.desktop")}`);
+    expect(out).not.toContain("camilla-studio.desktop");
+    expect(out).toContain("statefile.yml already exists and points to this config");
+    expect(calls()[0]).toBe(`checked ${wrong}`); // --check anche sulle config esistenti
+    // niente modificato, niente rinominato
+    expect(readFileSync(path.join(dsp, "statefile.yml"), "utf8")).toBe(stateText(wrong));
+    expect(readFileSync(wrong, "utf8")).toBe(alsa("'hw:Example,0'"));
+    expect(existsSync(path.join(dsp, "configs", "myconfig"))).toBe(true);
+    const settings = parseSettings(readFileSync(path.join(repo, "studio.yml"), "utf8"));
+    expect(settings.camilladsp.args.at(-1)).toBe(wrong);
+  });
+
+  it("statefile verso un file sparito: prima candidata, aggiornato solo config_path", () => {
+    const { repo, home, run, fakeExe } = sandbox();
+    const dsp = path.join(home, "dsp");
+    fakeExe(dsp);
+    const root = path.join(dsp, "config.yml");
+    writeFileSync(root, alsa("default"));
+    writeFileSync(path.join(dsp, "configs", "zeta.yaml"), alsa("default"));
+    writeFileSync(path.join(dsp, "statefile.yml"), stateText(path.join(dsp, "configs", "gone.yml")).replace(/\n/g, "\r\n"));
+
+    const out = run("--unattended", "--skip-download", "--dir", dsp);
+    expect(out).toContain(`Unattended mode: using the first in the list (${root}).`);
+    expect(out).toContain(`statefile.yml: config_path updated to ${root}`);
+    const state = readFileSync(path.join(dsp, "statefile.yml"), "utf8");
+    expect(state).toBe(stateText(root).replace(/\n/g, "\r\n"));
+    expect(parse(state)).toEqual({ config_path: root, mute: [false, true, true, true, true], volume: [-12.5, 0, 0, 0, 0] });
+    expect(parseSettings(readFileSync(path.join(repo, "studio.yml"), "utf8")).camilladsp.args.at(-1)).toBe(root);
+  });
+
+  it("--dry-run su una migrazione: piano per config_path, statefile intatto", () => {
+    const { home, run, fakeExe } = sandbox();
+    const dsp = path.join(home, "dsp");
+    fakeExe(dsp);
+    const only = path.join(dsp, "configs", "myconfig");
+    writeFileSync(only, alsa("default"));
+    writeFileSync(path.join(dsp, "statefile.yml"), stateText("/nowhere/x.yml"));
+    const out = run("--dry-run", "--unattended", "--skip-download", "--dir", dsp);
+    expect(out).toContain(`Existing config found: ${only}`);
+    expect(out).toContain(`[DRY RUN] update config_path in statefile.yml: /nowhere/x.yml -> ${only} (mute, volume and the rest unchanged)`);
+    expect(readFileSync(path.join(dsp, "statefile.yml"), "utf8")).toBe(stateText("/nowhere/x.yml"));
+  });
 
   it("prima installazione: binario, config, statefile muto, studio.yml valido; la seconda non tocca nulla", () => {
     const { repo, home, archive, run, calls } = sandbox();
