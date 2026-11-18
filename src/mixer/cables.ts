@@ -70,7 +70,7 @@ export function cableList(mixer: Mixer): CableInfo[] {
         inverted: c.inverted,
         mute: c.mute,
         rowMute: c.rowMute,
-        muted: c.mute || c.rowMute,
+        muted: c.muted,
       });
     }
   }

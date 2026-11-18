@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useEqInteraction } from "./eqInteraction.ts";
 import { NumberField } from "./NumberField.tsx";
@@ -72,14 +72,46 @@ function ChainStrip({ items, views }: { items: ChainItem[]; views: NodeView[] })
   );
 }
 
-export function NodeTable({ views, labels, onGoMain }: { views: NodeView[]; labels: string[]; onGoMain: () => void }) {
+/** Selezione condivisa tra grafico, pannello del nodo e tabella dei filtri. */
+export interface NodeSelection {
+  selected: string | null;
+  select: (name: string) => void;
+}
+
+export interface NodeTableProps {
+  views: NodeView[];
+  labels: string[];
+  onGoMain: () => void;
+  /** Con la selezione, ogni riga (condivisa o no) apre l'editor del filtro. */
+  selection?: NodeSelection;
+}
+
+export function NodeTable({ views, labels, onGoMain, selection }: NodeTableProps) {
   if (views.length === 0) {
     return <p className="panel-note">{t("Su questo canale non ci sono filtri parametrici.")}</p>;
   }
   return (
     <div className="eq-rows">
       {views.map((view) => (
-        <div key={view.node.name} className="eq-row" data-bypassed={view.bypassed}>
+        <div
+          key={view.node.name}
+          className="eq-row"
+          data-bypassed={view.bypassed}
+          data-selected={selection?.selected === view.node.name}
+          data-selectable={selection !== undefined}
+          role={selection ? "button" : undefined}
+          tabIndex={selection ? 0 : undefined}
+          aria-pressed={selection ? selection.selected === view.node.name : undefined}
+          title={selection ? t("Clic per modificare il filtro") : undefined}
+          onClick={() => selection?.select(view.node.name)}
+          onKeyDown={(e) => {
+            if (!selection || e.target !== e.currentTarget) return;
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              selection.select(view.node.name);
+            }
+          }}
+        >
           <span className="eq-dot" style={{ background: view.color }}>
             {view.index + 1}
           </span>
@@ -88,7 +120,14 @@ export function NodeTable({ views, labels, onGoMain }: { views: NodeView[]; labe
             {view.locked ? (
               <small>
                 {t("filtro del Main")} ·{" "}
-                <button type="button" className="link-button" onClick={onGoMain}>
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onGoMain();
+                  }}
+                >
                   {t("modifica nel Main")}
                 </button>
               </small>
@@ -129,7 +168,7 @@ function toggleBypass(config: CamillaConfig, view: NodeView): void {
   if (next) applyStructural(next);
 }
 
-function NodePanel({ view, config, params }: { view: NodeView; config: CamillaConfig; params: FilterParameters }) {
+function NodePanel({ view, config, params, labels }: { view: NodeView; config: CamillaConfig; params: FilterParameters; labels: readonly string[] }) {
   const { node } = view;
   const name = node.name;
   const samplerate = config.devices.samplerate;
@@ -141,6 +180,12 @@ function NodePanel({ view, config, params }: { view: NodeView; config: CamillaCo
         {view.index + 1}
       </span>
       <b className="eq-node-name">{name}</b>
+      {view.shared && (
+        <small className="eq-node-shared" title={t("Modificarlo cambia anche gli altri canali che lo usano")}>
+          {view.locked ? `${t("filtro del Main")} · ` : ""}
+          {t("condiviso")} · {outputsLabel(view.usedByOutputs, labels)} · {t("la modifica vale per tutti questi canali")}
+        </small>
+      )}
       <label className="eq-field">
         <span>{t("Tipo")}</span>
         <select className="select" value={typeId} onChange={(e) => changeType(config, view, e.currentTarget.value)}>
@@ -279,7 +324,7 @@ export interface EqEditorProps {
   /** Chiamata quando una modifica viene rifiutata per la sola lettura. */
   onRefuse?: () => void;
   /** Contenuto extra dopo il pannello (la pagina EQ ci mette la tabella dei filtri). */
-  renderAside?: (views: NodeView[], shownChannel: number) => ReactNode;
+  renderAside?: (views: NodeView[], shownChannel: number, selection: NodeSelection) => ReactNode;
 }
 
 export function EqEditor({ channel, onChannelChange, initialSelected = null, showChannels = true, onEscape, renderAside, readOnly = false, onRefuse }: EqEditorProps) {
@@ -316,6 +361,17 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
   const error = useEq((s) => s.error);
   const [selected, setSelected] = useState<string | null>(initialSelected);
   useEffect(() => setSelected(initialSelected), [initialSelected]);
+  const panelRef = useRef<HTMLFieldSetElement>(null);
+  const scrollToPanel = useRef(false);
+  const selectFromTable = useCallback((name: string) => {
+    setSelected(name);
+    scrollToPanel.current = true;
+  }, []);
+  useEffect(() => {
+    if (!scrollToPanel.current) return;
+    scrollToPanel.current = false;
+    panelRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [selected]);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
 
@@ -519,8 +575,8 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
         </div>
 
         {selectedView && selectedParams ? (
-          <fieldset className="eq-readonly-fs" disabled={readOnly}>
-            <NodePanel view={selectedView} config={config} params={selectedParams} />
+          <fieldset className="eq-readonly-fs" disabled={readOnly} ref={panelRef}>
+            <NodePanel view={selectedView} config={config} params={selectedParams} labels={labels} />
           </fieldset>
         ) : null}
         {menu && (
@@ -538,7 +594,7 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
         )}
       </section>
 
-      {renderAside?.(views, shownChannel)}
+      {renderAside?.(views, shownChannel, { selected, select: selectFromTable })}
     </>
   );
 }

@@ -193,7 +193,7 @@ function drawNode(f: Frame, view: NodeView, selected: boolean, active: boolean):
   const y = yOfDb(scale, nodeDb(view.node, scale));
   const r = selected || active ? NODE_RADIUS + 2 : NODE_RADIUS;
   ctx.save();
-  if (view.locked) ctx.globalAlpha = 0.35;
+  if (view.locked) ctx.globalAlpha = 0.5;
   if (selected || active) {
     ctx.beginPath();
     ctx.arc(x, y, r + 5, 0, Math.PI * 2);

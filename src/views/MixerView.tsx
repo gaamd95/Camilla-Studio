@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { NumberField } from "../components/NumberField.tsx";
-import { PATCH_MAX_DB, PATCH_MIN_DB, formatGain, patchCells } from "../mixer/patch.ts";
+import { PATCH_MAX_DB, PATCH_MIN_DB, formatGain, mutedOutputs, patchCells } from "../mixer/patch.ts";
 import type { PatchCell } from "../mixer/patch.ts";
 import {
   clampMixerDb,
@@ -53,7 +53,7 @@ function Dot({ cell, db }: { cell: PatchCell; db: number }) {
   if (!cell.connected) {
     return <span className="mx-none" aria-hidden="true">—</span>;
   }
-  const muted = cell.mute || cell.rowMute;
+  const muted = cell.muted;
   return (
     <span className="mx-num" data-muted={muted} aria-hidden="true">
       <b>{readableDb(db)}</b>
@@ -73,13 +73,15 @@ interface InspectorProps {
   name: string;
   cell: PatchCell;
   label: string;
+  /** Nome dell'uscita, per il mute dell'uscita. */
+  outName: string;
   liveDb: number | null;
   onPreview: (db: number | null) => void;
   onSet: (db: number) => void;
   onClose: () => void;
 }
 
-function Inspector({ config, name, cell, label, liveDb, onPreview, onSet, onClose }: InspectorProps) {
+function Inspector({ config, name, cell, label, outName, liveDb, onPreview, onSet, onClose }: InspectorProps) {
   const num = finiteDb(liveDb ?? cell.db);
   const apply = (next: CamillaConfig) => applyStructural(next);
   const commitSlider = (el: HTMLInputElement) => {
@@ -135,6 +137,15 @@ function Inspector({ config, name, cell, label, liveDb, onPreview, onSet, onClos
         </button>
         <button
           type="button"
+          className="mx-btn mx-btn-mute"
+          aria-pressed={cell.rowMute}
+          title={t("Silenzia l'uscita {name}", { name: outName })}
+          onClick={() => apply(setMixerDestMute(config, name, cell.dest, !cell.rowMute))}
+        >
+          {t("Mute uscita")}
+        </button>
+        <button
+          type="button"
           className="mx-btn"
           onClick={() => apply(toggleMixerSource(config, name, cell.dest, cell.channel))}
         >
@@ -169,6 +180,7 @@ function MixerMatrix({ name, mixer, config, mode }: { name: string; mixer: Mixer
   };
 
   const cells = useMemo(() => patchCells(mixer), [mixer]);
+  const outMuted = useMemo(() => mutedOutputs(mixer), [mixer]);
   const [sel, setSel] = useState<Sel | null>(null);
   const [preview, setPreview] = useState<{ key: string; db: number } | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -339,7 +351,7 @@ function MixerMatrix({ name, mixer, config, mode }: { name: string; mixer: Mixer
           ))}
           <div className="mx-headcap" />
           {cells.map((row, dest) => {
-            const rowMuted = row[0]?.rowMute === true;
+            const rowMuted = outMuted[dest] === true;
             return (
               <div key={dest} className="mx-row" role="row">
                 <div className="mx-rowhead" role="rowheader" data-muted={rowMuted} title={outLabel(dest)}>
@@ -397,6 +409,7 @@ function MixerMatrix({ name, mixer, config, mode }: { name: string; mixer: Mixer
           name={name}
           cell={selCell}
           label={`${inLabel(sel.channel)} → ${outLabel(sel.dest)}`}
+          outName={outLabel(sel.dest)}
           liveDb={preview && preview.key === selKey ? preview.db : null}
           onPreview={(db) => setPreview(db === null || !selKey ? null : { key: selKey, db })}
           onSet={(db) => sendGain(sel.dest, sel.channel, db)}

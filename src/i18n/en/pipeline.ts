@@ -9,6 +9,8 @@ const en: Record<string, string> = {
   "Collega {label}": "Connect {label}",
   "{label}: trascina in verticale per il guadagno, doppio clic = 0 dB": "{label}: drag vertically for gain, double-click = 0 dB",
   "Silenzia l'uscita {name}": "Mute output {name}",
+  "Mute uscita": "Mute output",
+  "Uscite mute": "Muted outputs",
   "In attesa della configurazione di CamillaDSP…": "Waiting for the CamillaDSP configuration…",
   "Vista": "View",
   "Cavi": "Cables",

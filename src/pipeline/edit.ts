@@ -35,8 +35,56 @@ export function gainFromDb(db: number, scale: GainScale | null | undefined): num
 // Mixer
 // ---------------------------------------------------------------------------
 
+/**
+ * Tutte le voci di `mapping` per l'uscita `dest`. CamillaDSP accetta la stessa
+ * uscita in più voci e somma le loro sorgenti: ogni voce ha il suo `mute`.
+ */
+export function mappingsFor(mixer: Mixer, dest: number): MixerMapping[] {
+  return mixer.mapping.filter((m) => m.dest === dest);
+}
+
+/** La voce di `mapping` (per `dest`) che contiene l'ingresso `channel`, con la sorgente. */
+export function findSourceEntry(
+  mixer: Mixer,
+  dest: number,
+  channel: number,
+): { mapping: MixerMapping; source: MixerSource } | undefined {
+  for (const mapping of mappingsFor(mixer, dest)) {
+    const source = mapping.sources.find((s) => s.channel === channel);
+    if (source) return { mapping, source };
+  }
+  return undefined;
+}
+
 export function findSource(mixer: Mixer, dest: number, channel: number): MixerSource | undefined {
-  return mixer.mapping.find((m) => m.dest === dest)?.sources.find((s) => s.channel === channel);
+  return findSourceEntry(mixer, dest, channel)?.source;
+}
+
+/**
+ * Uscita muta a livello di destinazione: tutte le sue voci di `mapping` hanno
+ * `mute: true` (almeno una). Con una voce sola è semplicemente il suo `mute`.
+ */
+export function isDestMuted(mixer: Mixer, dest: number): boolean {
+  const entries = mappingsFor(mixer, dest);
+  return entries.length > 0 && entries.every((m) => m.mute === true);
+}
+
+/**
+ * Stato di mute di un incrocio ingresso → uscita, uguale per Matrice e Pipeline:
+ * `source` = mute della sorgente, `dest` = mute della voce di `mapping` che la contiene
+ * (o dell'uscita, se l'ingresso non è collegato), `muted` = l'incrocio non suona.
+ */
+export interface MixerMuteState {
+  source: boolean;
+  dest: boolean;
+  muted: boolean;
+}
+
+export function mixerMuteState(mixer: Mixer, dest: number, channel: number): MixerMuteState {
+  const entry = findSourceEntry(mixer, dest, channel);
+  const source = entry?.source.mute === true;
+  const destMute = entry ? entry.mapping.mute === true : isDestMuted(mixer, dest);
+  return { source, dest: destMute, muted: source || destMute };
 }
 
 function withMixer(config: CamillaConfig, name: string, mixer: Mixer): CamillaConfig {
@@ -73,10 +121,15 @@ export function toggleMixerSource(
 ): CamillaConfig {
   const mixer = config.mixers?.[mixerName];
   if (!mixer || channel < 0 || channel >= mixer.channels.in) return config;
+  const entry = findSourceEntry(mixer, dest, channel);
+  if (entry) {
+    // scollega dalla voce che contiene davvero la sorgente; una voce vuota e non muta sparisce
+    const updated = { ...entry.mapping, sources: entry.mapping.sources.filter((s) => s !== entry.source) };
+    const keep = updated.sources.length > 0 || updated.mute === true;
+    const mapping = mixer.mapping.flatMap((m) => (m !== entry.mapping ? [m] : keep ? [updated] : []));
+    return withMixer(config, mixerName, { ...mixer, mapping });
+  }
   return editMapping(config, mixerName, dest, (mapping) => {
-    if (mapping.sources.some((s) => s.channel === channel)) {
-      return { ...mapping, sources: mapping.sources.filter((s) => s.channel !== channel) };
-    }
     const source: MixerSource = { channel, gain: 0, inverted: false, mute: false, scale: "dB" };
     return { ...mapping, sources: [...mapping.sources, source].sort((a, b) => a.channel - b.channel) };
   });
@@ -90,11 +143,13 @@ function editSource(
   change: (source: MixerSource) => MixerSource,
 ): CamillaConfig {
   const mixer = config.mixers?.[mixerName];
-  if (!mixer || !findSource(mixer, dest, channel)) return config;
-  return editMapping(config, mixerName, dest, (mapping) => ({
-    ...mapping,
-    sources: mapping.sources.map((s) => (s.channel === channel ? change(s) : s)),
-  }));
+  const entry = mixer ? findSourceEntry(mixer, dest, channel) : undefined;
+  if (!mixer || !entry) return config;
+  // la voce giusta anche quando l'uscita compare in più voci di `mapping`
+  const mapping = mixer.mapping.map((m) =>
+    m === entry.mapping ? { ...m, sources: m.sources.map((s) => (s === entry.source ? change(s) : s)) } : m,
+  );
+  return withMixer(config, mixerName, { ...mixer, mapping });
 }
 
 /** Imposta il guadagno in dB (limitato a -60…+20, passo 0,1), rispettando la scala della sorgente. */
@@ -135,7 +190,13 @@ export function setMixerDestMute(
   dest: number,
   mute: boolean,
 ): CamillaConfig {
-  return editMapping(config, mixerName, dest, (mapping) => ({ ...mapping, mute }));
+  const mixer = config.mixers?.[mixerName];
+  if (!mixer) return config;
+  const entries = mappingsFor(mixer, dest);
+  if (entries.length <= 1) return editMapping(config, mixerName, dest, (mapping) => ({ ...mapping, mute }));
+  // uscita in più voci: il mute dell'uscita vale per tutte
+  const mapping = mixer.mapping.map((m) => (m.dest === dest ? { ...m, mute } : m));
+  return withMixer(config, mixerName, { ...mixer, mapping });
 }
 
 // ---------------------------------------------------------------------------

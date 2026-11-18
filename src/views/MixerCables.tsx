@@ -4,6 +4,7 @@ import { nodeColor } from "../eq/plot.ts";
 import { cablePath } from "../graph/model.ts";
 import { CABLE_OPTS, activeCables, cableLayout, hitOutput } from "../mixer/cables.ts";
 import type { Hover, Pt } from "../mixer/cables.ts";
+import { isDestMuted } from "../pipeline/edit.ts";
 import type { Mixer } from "../types/camilla.ts";
 import { dec, t } from "../i18n/index.ts";
 
@@ -145,9 +146,7 @@ export function MixerCables(p: MixerCablesProps) {
       ))}
 
       {layout.outputs.map((n, i) => {
-        const rowMuted = layout.cables.some((c) => c.dest === i && c.rowMute);
-        const mapMuted = mixer.mapping.find((m) => m.dest === i)?.mute === true;
-        const muted = rowMuted || mapMuted;
+        const muted = isDestMuted(mixer, i);
         return (
           <g
             key={`o${i}`}

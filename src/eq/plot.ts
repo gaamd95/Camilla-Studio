@@ -1,7 +1,7 @@
 // Camilla Studio - geometria del grafico EQ (assi, tacche) e nodi da disegnare.
 
 import type { CamillaConfig } from "../types/camilla.ts";
-import { computeChannelChain, outputChannelCount } from "./chain.ts";
+import { computeChannelChain, filterOutputs, outputChannelCount } from "./chain.ts";
 import type { ChainOptions, ChannelChain } from "./chain.ts";
 import { bypassState, parkedStudioFilters, parseStudioName } from "./edit.ts";
 import type { BypassState } from "./edit.ts";
@@ -133,7 +133,10 @@ export interface NodeView {
   studio: boolean;
   /** Id dell'elemento della catena, null per i filtri parcheggiati. */
   itemId: string | null;
-  /** Filtro del Main (agisce su tutte le uscite): nelle viste Out si vede ma si modifica solo dal Main. */
+  /**
+   * Filtro del Main (agisce su tutte le uscite): nelle viste Out si disegna attenuato,
+   * ma resta modificabile (la modifica vale per tutte le uscite, come dal Main).
+   */
   locked: boolean;
 }
 
@@ -216,17 +219,34 @@ export function nodeAt(
   y: number,
   radius: number,
 ): NodeView | null {
-  let best: NodeView | null = null;
-  let bestDistance = radius;
-  for (const view of views) {
-    if (view.locked) continue;
-    const d = Math.hypot(xOfFreq(scale, view.node.freq) - x, yOfDb(scale, nodeDb(view.node, scale)) - y);
-    if (d <= bestDistance) {
-      best = view;
-      bestDistance = d;
+  // i filtri del Main (attenuati) si prendono solo se non c'è un nodo proprio del canale lì vicino
+  const nearest = (locked: boolean): NodeView | null => {
+    let best: NodeView | null = null;
+    let bestDistance = radius;
+    for (const view of views) {
+      if (view.locked !== locked) continue;
+      const d = Math.hypot(xOfFreq(scale, view.node.freq) - x, yOfDb(scale, nodeDb(view.node, scale)) - y);
+      if (d <= bestDistance) {
+        best = view;
+        bestDistance = d;
+      }
     }
-  }
-  return best;
+    return best;
+  };
+  return nearest(false) ?? nearest(true);
+}
+
+/**
+ * Vista dell'EQ in cui un filtro compare (e quindi si modifica): `preferred` se lo
+ * contiene, altrimenti il Main (se agisce su tutte le uscite) o la prima uscita che lo usa.
+ */
+export function eqChannelFor(config: CamillaConfig, filterName: string, preferred: number): number {
+  const outputs = filterOutputs(config, filterName);
+  if (outputs.length === 0) return preferred;
+  const all = coversAllOutputs(outputs, outputChannelCount(config));
+  if (preferred !== MAIN_CHANNEL && outputs.includes(preferred)) return preferred;
+  if (all) return MAIN_CHANNEL;
+  return outputs[0];
 }
 
 /** Altezza a cui si disegna un nodo: il suo guadagno (0 dB se non ne ha), dentro il grafico. */

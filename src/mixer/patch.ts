@@ -1,4 +1,4 @@
-import { findSource, sourceDb } from "../pipeline/edit.ts";
+import { findSource, isDestMuted, mixerMuteState, sourceDb } from "../pipeline/edit.ts";
 import type { Mixer } from "../types/camilla.ts";
 
 /** Estremi della scala visiva dei punti (dB). */
@@ -14,27 +14,35 @@ export interface PatchCell {
   inverted: boolean;
   /** Mute della sorgente. */
   mute: boolean;
-  /** Mute dell'intera uscita. */
+  /** Mute dell'uscita (della voce di `mapping` che contiene la sorgente). */
   rowMute: boolean;
+  /** L'incrocio non suona: mute della sorgente o dell'uscita. */
+  muted: boolean;
 }
 
 /** Modello righe (uscite) x colonne (ingressi) del mixer. */
 export function patchCells(mixer: Mixer): PatchCell[][] {
   return Array.from({ length: mixer.channels.out }, (_, dest) => {
-    const mapping = mixer.mapping.find((m) => m.dest === dest);
     return Array.from({ length: mixer.channels.in }, (_, channel) => {
       const source = findSource(mixer, dest, channel);
+      const mute = mixerMuteState(mixer, dest, channel);
       return {
         dest,
         channel,
         connected: source !== undefined,
         db: source ? sourceDb(source) : 0,
         inverted: source?.inverted === true,
-        mute: source?.mute === true,
-        rowMute: mapping?.mute === true,
+        mute: mute.source,
+        rowMute: mute.dest,
+        muted: mute.muted,
       };
     });
   });
+}
+
+/** Uscite del mixer mute a livello di destinazione (stesso criterio in Matrice e Pipeline). */
+export function mutedOutputs(mixer: Mixer): boolean[] {
+  return Array.from({ length: mixer.channels.out }, (_, dest) => isDestMuted(mixer, dest));
 }
 
 /** Da dB a 0..1 sulla scala -60..+12 (anche per -Infinity). */
