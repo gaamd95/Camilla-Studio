@@ -160,6 +160,11 @@ It opens http://localhost:5010 by itself (change the port in `studio.yml`).
 **Autostart:** `powershell -ExecutionPolicy Bypass -File scripts\install-autostart.ps1`
 (option `-OpenBrowser`); remove it with `scripts\uninstall-autostart.ps1`.
 
+**Desktop shortcut:** `powershell -ExecutionPolicy Bypass -File scripts\install-desktop-shortcut.ps1`
+(option `-StartMenu` to add it to the Start menu too; `-Remove` takes it away). Double-click it to
+reopen Studio after closing it: it starts Studio if it is not running, then opens the browser. The
+installer offers it at the end.
+
 **Notification area icon:** double-click opens Studio; the menu lets you sync the volume,
 restart CamillaDSP or quit.
 
@@ -171,7 +176,7 @@ npm.cmd run build
 ```
 
 ## Uninstalling
-- Autostart: `scripts\uninstall-autostart.ps1`; then "Spegni Studio" (Shut down Studio) from the System view.
+- Autostart: `scripts\uninstall-autostart.ps1`; desktop shortcut: `scripts\install-desktop-shortcut.ps1 -Remove`; then "Spegni Studio" (Shut down Studio) from the System view.
 - Delete the repository folder (it also holds `studio.yml` and `data\`).
 - The CamillaDSP folder (`C:\camilladsp`) and its `_backup_*` copies are never touched by the
   installer: delete them by hand only if you no longer need them.

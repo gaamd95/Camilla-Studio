@@ -39,6 +39,7 @@ param(
   [int]$CamillaPort = 1234,
   [switch]$NoDeviceScan,                   # non interrogare CamillaDSP per l'elenco dispositivi
   [switch]$Autostart,                      # attiva l'avvio automatico (con -Unattended)
+  [switch]$DesktopShortcut,                # crea il collegamento sul desktop (con -Unattended)
   [switch]$StartNow,                       # avvia Studio alla fine (con -Unattended)
   [ValidateSet('it', 'en')][string]$Lang   # lingua dei messaggi (default: lingua di Windows)
 )
@@ -837,6 +838,13 @@ function Finish-Setup {
     if ($DryRun) { Plan 'scripts\install-autostart.ps1' }
     else { & (Join-Path $Repo 'scripts\install-autostart.ps1'); Add-Summary (T 'Avvio automatico: attivo (disattiva con scripts\uninstall-autostart.ps1)' 'Autostart: on (turn off with scripts\uninstall-autostart.ps1)') }
   } else { Add-Summary (T 'Avvio automatico: non attivato' 'Autostart: not enabled') }
+
+  # Collegamento sul desktop: per riaprire Studio dopo averlo chiuso (si', di norma; senza domande solo con -DesktopShortcut)
+  $forcedDesk = if ($DesktopShortcut) { $true } elseif ($Unattended) { $false } else { $null }
+  if (AskYesNo (T 'Mettere il collegamento "Camilla Studio" sul desktop (per riaprirlo dopo averlo chiuso)?' 'Put a "Camilla Studio" shortcut on the desktop (to reopen it after closing it)?') $true $forcedDesk) {
+    if ($DryRun) { Plan 'scripts\install-desktop-shortcut.ps1' }
+    else { & (Join-Path $Repo 'scripts\install-desktop-shortcut.ps1'); Add-Summary (T 'Collegamento sul desktop: "Camilla Studio"' 'Desktop shortcut: "Camilla Studio"') }
+  }
 
   $forcedStart = if ($StartNow) { $true } else { $null }
   if (AskYesNo (T 'Avviare Camilla Studio adesso?' 'Start Camilla Studio now?') $true $forcedStart) {

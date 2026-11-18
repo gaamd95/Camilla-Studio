@@ -37,6 +37,8 @@ $shortcut.TargetPath = Join-Path $env:SystemRoot 'System32\wscript.exe'
 $shortcut.Arguments = $arguments
 $shortcut.WorkingDirectory = $root
 $shortcut.Description = T 'Avvia Camilla Studio senza finestre' 'Starts Camilla Studio without windows'
+$icon = Join-Path $PSScriptRoot 'camilla-studio.ico'
+if (Test-Path -LiteralPath $icon) { $shortcut.IconLocation = "$icon,0" }
 $shortcut.Save()
 
 Write-Host (T 'Avvio automatico attivato:' 'Autostart enabled:')

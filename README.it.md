@@ -159,6 +159,11 @@ Si apre da solo http://localhost:5010 (la porta si cambia in `studio.yml`).
 **Avvio automatico:** `powershell -ExecutionPolicy Bypass -File scripts\install-autostart.ps1`
 (opzione `-OpenBrowser`); si toglie con `scripts\uninstall-autostart.ps1`.
 
+**Collegamento sul desktop:** `powershell -ExecutionPolicy Bypass -File scripts\install-desktop-shortcut.ps1`
+(opzione `-StartMenu` per metterlo anche nel menu Start; `-Remove` lo toglie). Doppio clic per
+riaprire Studio dopo averlo chiuso: se è spento lo avvia, poi apre il browser. L'installer lo
+propone alla fine.
+
 **Icona nell'area di notifica:** doppio clic apre Studio; il menu permette di sincronizzare il volume,
 riavviare CamillaDSP o uscire.
 
@@ -170,7 +175,7 @@ npm.cmd run build
 ```
 
 ## Disinstallazione
-- Avvio automatico: `scripts\uninstall-autostart.ps1`; poi "Spegni Studio" dalla vista Sistema.
+- Avvio automatico: `scripts\uninstall-autostart.ps1`; collegamento sul desktop: `scripts\install-desktop-shortcut.ps1 -Remove`; poi "Spegni Studio" dalla vista Sistema.
 - Cancella la cartella del repository (contiene anche `studio.yml` e `data\`).
 - La cartella di CamillaDSP (`C:\camilladsp`) e le sue copie `_backup_*` non vengono mai toccate
   dall'installer: cancellale a mano solo se non ti servono più.

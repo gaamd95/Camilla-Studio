@@ -11,6 +11,13 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+
+- Windows: "Camilla Studio" desktop shortcut with the app icon, to reopen Studio after closing it
+  (starts it if it is not running, then opens the browser). The installer offers it at the end, or
+  run `scripts\install-desktop-shortcut.ps1` (`-StartMenu`, `-Remove`). The autostart shortcut
+  now shows the app icon too.
+
 ## [0.9.1] - 2026-11-18
 
 ### Fixed
