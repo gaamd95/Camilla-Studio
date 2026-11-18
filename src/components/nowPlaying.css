@@ -343,15 +343,74 @@
 }
 
 .np-compact .np-grid {
-  --np-art: 84px;
-  --np-btn: 40px;
-  --np-play: 44px;
+  /* mini player, like the bar of music apps: one row (cover, title and artist, buttons) and the
+     progress as a thin line along the bottom edge, without times */
+  --np-art: 44px;
+  --np-btn: 36px;
+  --np-play: 38px;
+  grid-template-columns: var(--np-art) minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  grid-template-areas:
+    "art meta ctrl"
+    "time time time";
   column-gap: 10px;
-  padding: 0 4px 10px;
+  row-gap: 8px;
+  padding: 0 2px 0;
   background: transparent;
   border: 0;
-  border-bottom: 1px solid var(--line);
   border-radius: 0;
+}
+
+.np-compact .np-grid:not(:has(.np-time)) {
+  grid-template-areas: "art meta ctrl";
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.np-compact .np-meta,
+.np-compact .np-controls {
+  align-self: center;
+}
+
+.np-compact .np-controls {
+  gap: 0;
+}
+
+.np-compact .np-app {
+  display: none;
+}
+
+.np-compact .np-title {
+  font-size: 14px;
+}
+
+.np-compact .np-sub {
+  font-size: 12.5px;
+}
+
+.np-compact .np-time {
+  align-self: end;
+  gap: 0;
+  margin: 0 -2px;
+}
+
+.np-compact .np-clock,
+.np-compact .np-knob {
+  display: none;
+}
+
+.np-compact .np-rail {
+  height: 2px;
+}
+
+.np-compact .np-rail::before,
+.np-compact .np-level {
+  height: 2px;
+  border-radius: 0;
+}
+
+.np-compact .np-input {
+  pointer-events: none;
 }
 
 /* dita: binario più alto e pallino sempre visibile mentre si può trascinare */

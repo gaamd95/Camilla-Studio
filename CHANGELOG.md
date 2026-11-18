@@ -11,6 +11,12 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+### Changed
+
+- Now playing on phones is a compact mini player, like the bar of music apps: one row with a small
+  cover, title and artist (scrolling when too long) and smaller buttons, and the progress as a thin
+  line along the bottom edge.
+
 ## [0.9.2] - 2026-11-19
 
 ### Added
