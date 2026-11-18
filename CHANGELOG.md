@@ -11,6 +11,8 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-18
+
 ### Fixed
 
 - Installers (`install.ps1`, `install.sh`) migrating a manual setup no longer pick a wrong config
@@ -113,6 +115,7 @@ First published version. In daily use on Windows with CamillaDSP 4.x.
 - Italian and English
 - Windows installer (`install.ps1`) that downloads and configures CamillaDSP, tray icon, autostart
 
-[Unreleased]: https://github.com/gaamd95/Camilla-Studio/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/gaamd95/Camilla-Studio/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/gaamd95/Camilla-Studio/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/gaamd95/Camilla-Studio/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/gaamd95/Camilla-Studio/releases/tag/v0.7.0

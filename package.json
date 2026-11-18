@@ -1,6 +1,6 @@
 {
   "name": "camilla-studio",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Interfaccia web moderna per CamillaDSP 4.x",
   "license": "GPL-3.0-or-later",
   "private": true,

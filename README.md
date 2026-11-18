@@ -12,7 +12,7 @@ It also works on tablets/iPads.
 > **Security:** Camilla Studio is designed for your home LAN. Never expose it to the Internet
 > (no port forwarding on your router).
 
-> Status: **v0.8**, ready for daily use: listening (meters and faders), channels, EQ, matrix, block pipeline,
+> Status: **v0.9**, ready for daily use: listening (meters and faders), channels, EQ, matrix, block pipeline,
 > devices, config management and the System section (managed CamillaDSP, two-way system volume).
 
 The interface is available in English and Italian: it follows the browser language and can be changed in System > Preferences.
