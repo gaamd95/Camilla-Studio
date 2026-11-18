@@ -1,0 +1,98 @@
+name: Bug report
+description: Something in Camilla Studio doesn't work as expected
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug! For security problems, please don't use this
+        form: see the Security policy instead.
+
+  - type: input
+    id: studio-version
+    attributes:
+      label: Camilla Studio version
+      description: Shown in System > Status, or the release you downloaded.
+      placeholder: "e.g. 0.8.0"
+    validations:
+      required: true
+
+  - type: input
+    id: camilladsp-version
+    attributes:
+      label: CamillaDSP version
+      placeholder: "e.g. 4.1.3"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - Linux
+        - Raspberry Pi OS
+        - macOS
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: os-version
+    attributes:
+      label: OS version
+      placeholder: "e.g. Windows 11 24H2, Ubuntu 24.04, macOS 15"
+    validations:
+      required: true
+
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      description: Where you opened Studio.
+      placeholder: "e.g. Chrome on the same PC, Safari on iPad"
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: A clear description of the problem. Screenshots are welcome.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Go to ...
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What you expected to happen instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        Relevant lines from the logs (System > Status, or `data/studio.log` and `data/camilladsp.log`).
+        Please remove personal paths, usernames and IP addresses before pasting.
+      render: text
+
+  - type: checkboxes
+    id: searched
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and this hasn't been reported yet.
+          required: true

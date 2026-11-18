@@ -13,9 +13,47 @@ It also works on tablets/iPads.
 > (no port forwarding on your router).
 
 > Status: **v0.8**, ready for daily use: listening (meters and faders), channels, EQ, matrix, block pipeline,
-> devices, config management and the System section (managed CamillaDSP, two-way Windows volume).
+> devices, config management and the System section (managed CamillaDSP, two-way system volume).
 
 The interface is available in English and Italian: it follows the browser language and can be changed in System > Preferences.
+
+<p align="center">
+  <img src="docs/screenshots/eq.png" alt="Camilla Studio: parametric EQ with draggable nodes on the response graph" width="100%">
+</p>
+
+## Features
+
+- **Parametric EQ on the graph**: drag the nodes to change frequency and gain, mouse wheel for Q; every
+  filter type of CamillaDSP (bells, shelves, Linkwitz-Riley crossovers…), individual curves, phase,
+  FIR response, undo/redo. Changes are applied live.
+- **Listen**: real-time input and output meters with peak indicator and clip counter, Main and Aux faders
+  with mute.
+- **Channels**: every input and output as a mixer strip, with its EQ, delay, gain and phase at a glance.
+- **Block pipeline**: the whole processing chain as a graph, with mixers, filters and cables you can
+  move, connect and edit; Fit / Fill / 1:1 zoom, trackpad pan and pinch.
+- **Matrix**: input/output routing as a table of crosspoints or as draggable cables.
+- **Devices**: sample rate, chunk size, capture and playback devices picked from the list CamillaDSP finds.
+- **Config**: save, duplicate, download and switch configs; automatic backups before every overwrite;
+  upload FIR coefficient files.
+- **System**: Studio can start CamillaDSP hidden and restart it if it stops; two-way sync with the
+  system volume (Windows, Linux with PipeWire/PulseAudio) with a mute-at-startup safety; remote access
+  from phones and tablets with a PIN, an allow-list and a QR code; edit lock; autostart.
+- **Phone and tablet layouts**: not a shrunk desktop page, but views designed for touch.
+- English and Italian interface.
+
+| Listen | Block pipeline |
+|---|---|
+| ![Listen view: meters and faders](docs/screenshots/listen.png) | ![Pipeline view: the processing chain as a graph](docs/screenshots/pipeline.png) |
+| **Channels** | **Devices** |
+| ![Channels view: mixer strips](docs/screenshots/channels.png) | ![Devices view](docs/screenshots/devices.png) |
+| **Config** | **System** |
+| ![Config view: saved configs and backups](docs/screenshots/config.png) | ![System view: status](docs/screenshots/system.png) |
+
+**On the phone**
+
+![Listen, EQ and Channels on a phone](docs/screenshots/phone.png)
+
+<sub>Screenshots taken with a demo configuration (a 2.1 system with an 80 Hz crossover and room correction).</sub>
 
 ## Requirements
 - Windows, with [Node.js](https://nodejs.org) 22.18 or newer (24+ recommended); the installer can install it via winget.
@@ -133,7 +171,7 @@ npm.cmd run build
 | Pipeline | The block-based processing chain |
 | Dispositivi (Devices) | Audio devices, sample rate, buffer |
 | Config | Saving, backups and switching configuration |
-| Sistema (System) | Status, Windows volume, remote access, startup, preferences |
+| Sistema (System) | Status, system volume, remote access, startup, preferences |
 
 ### Pipeline
 - **Left click** on a block: if it contains an EQ the EQ window opens; single-value filters

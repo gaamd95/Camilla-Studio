@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: CamillaDSP questions
+    url: https://github.com/HEnquist/camilladsp
+    about: For questions about the DSP engine itself (filters, devices, config format), see the CamillaDSP project. Camilla Studio is an independent project, not affiliated with CamillaDSP.
+  - name: Report a security vulnerability
+    url: https://github.com/gaamd95/Camilla-Studio/security/policy
+    about: Please report security problems privately, not as a public issue.

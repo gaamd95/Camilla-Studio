@@ -13,7 +13,46 @@ Funziona anche da tablet/iPad.
 > (niente port forwarding sul router).
 
 > Stato: **v0.8**, uso quotidiano: ascolto (meter e fader), canali, EQ, matrice, pipeline a blocchi,
-> dispositivi, gestione config e sezione Sistema (CamillaDSP gestito, volume di Windows bidirezionale).
+> dispositivi, gestione config e sezione Sistema (CamillaDSP gestito, volume di sistema bidirezionale).
+
+<p align="center">
+  <img src="docs/screenshots/eq.png" alt="Camilla Studio: EQ parametrico con nodi trascinabili sul grafico di risposta" width="100%">
+</p>
+
+## Funzioni
+
+- **EQ parametrico sul grafico**: trascini i nodi per cambiare frequenza e guadagno, la rotella per il
+  Q; tutti i tipi di filtro di CamillaDSP (campane, shelf, crossover Linkwitz-Riley…), curve singole,
+  fase, risposta dei FIR, annulla/ripeti. Le modifiche si sentono subito.
+- **Ascolto**: meter di ingressi e uscite in tempo reale con indicatore di picco e contatore di clip, fader Main e Aux
+  con mute.
+- **Canali**: ogni ingresso e uscita come un canale di mixer, con EQ, ritardo, guadagno e fase a colpo d'occhio.
+- **Pipeline a blocchi**: tutta la catena di elaborazione come un grafo, con mixer, filtri e cavi da
+  spostare, collegare e modificare; zoom Adatta / Riempi / 1:1, pan e pinch col trackpad.
+- **Matrice**: il routing ingressi/uscite come tabella di incroci o come cavi trascinabili.
+- **Dispositivi**: frequenza di campionamento, chunksize, dispositivi di cattura e riproduzione scelti
+  dall'elenco trovato da CamillaDSP.
+- **Config**: salva, duplica, scarica e cambia config; copie di sicurezza automatiche prima di ogni
+  sovrascrittura; caricamento dei file di coefficienti FIR.
+- **Sistema**: Studio può avviare CamillaDSP nascosto e riavviarlo se si ferma; sincronizzazione nei due
+  sensi con il volume di sistema (Windows, Linux con PipeWire/PulseAudio) con mute di sicurezza all'avvio;
+  accesso da telefono e tablet con PIN, elenco di indirizzi ammessi e QR code; blocco modifiche; avvio automatico.
+- **Layout per telefono e tablet**: non la pagina desktop rimpicciolita, ma viste pensate per il touch.
+- Interfaccia in italiano e in inglese.
+
+| Ascolto | Pipeline a blocchi |
+|---|---|
+| ![Vista Ascolto: meter e fader](docs/screenshots/listen.png) | ![Vista Pipeline: la catena di elaborazione come grafo](docs/screenshots/pipeline.png) |
+| **Canali** | **Dispositivi** |
+| ![Vista Canali](docs/screenshots/channels.png) | ![Vista Dispositivi](docs/screenshots/devices.png) |
+| **Config** | **Sistema** |
+| ![Vista Config: config salvate e copie](docs/screenshots/config.png) | ![Vista Sistema: stato](docs/screenshots/system.png) |
+
+**Da telefono**
+
+![Ascolto, EQ e Canali da telefono](docs/screenshots/phone.png)
+
+<sub>Screenshot fatti con una configurazione dimostrativa (un 2.1 con crossover a 80 Hz e correzione ambientale), con l'interfaccia in inglese.</sub>
 
 ## Requisiti
 - Windows, con [Node.js](https://nodejs.org) 22.18 o superiore (consigliato 24+); l'installer può installarlo con winget.
