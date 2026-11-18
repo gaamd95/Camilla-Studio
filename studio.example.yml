@@ -36,6 +36,9 @@ volume_sync:
 # Gestione del processo CamillaDSP.
 # manage: true = e' Studio ad avviare camilladsp.exe (nascosto, senza finestre) e a
 # riavviarlo se cade. Se CamillaDSP e' gia' in esecuzione Studio non ne avvia un secondo.
+# La config attiva e' quella dello statefile (config_path), che CamillaDSP aggiorna da se'
+# quando cambi config in Studio. L'ultimo argomento di args serve solo se lo statefile manca
+# o indica un file che non esiste: altrimenti Studio lo ignora all'avvio.
 camilladsp:
   manage: false
   exe: "C:/camilladsp/camilladsp.exe"

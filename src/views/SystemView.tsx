@@ -804,9 +804,27 @@ function StartupTab({ status }: { status: SystemStatus }) {
             <p className="panel-note">{t("Studio avvia CamillaDSP nascosto e lo riavvia da sé se cade. Comando:")}</p>
             <p className="sys-command">
               <code>
-                {proc.exe} {proc.args.join(" ")}
+                {proc.exe} {(proc.launch_args ?? proc.args).join(" ")}
               </code>
             </p>
+            {proc.next_config && (
+              <p className="panel-note">
+                {proc.next_config.path ? (
+                  <>
+                    {t("Config al prossimo avvio:")} <code>{proc.next_config.path}</code>{" "}
+                    {proc.next_config.source === "statefile" ? t("(dallo statefile)") : t("(da camilladsp.args)")}
+                  </>
+                ) : (
+                  t("Nessuna config indicata: né lo statefile né camilladsp.args ne contengono una.")
+                )}
+                {proc.next_config.warning === "state_config_missing" && (
+                  <>
+                    {" "}
+                    {t("Attenzione: lo statefile indica una config che non esiste:")} <code>{proc.next_config.statefile_config}</code>
+                  </>
+                )}
+              </p>
+            )}
             <p className="panel-note">
               {t("Per cambiarlo modifica")} <code>camilladsp</code> {t("in")} <code>studio.yml</code> {t("e riavvia Studio.")}
             </p>

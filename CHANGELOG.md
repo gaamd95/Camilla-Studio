@@ -11,6 +11,16 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- Managed CamillaDSP no longer goes back to an old config after a restart: the active config now
+  comes from the statefile, and a config path left at the end of `camilladsp.args` is only used
+  when the statefile has none. System > Startup shows which config will load at the next start (#5).
+- Remote access no longer shows link-local 169.254.x.x addresses as phone/tablet links, and lists
+  home-network addresses first, virtual adapters last (#6).
+- Pipeline list view: step headers stay on one line (long channel lists are shortened, full list in
+  the tooltip) and steps are centred vertically on each row (#7).
+
 ### Added
 - Update check: System > Status shows when a new Camilla Studio release is available on GitHub, with a link to
   the release notes and how to update; a dot on the System menu item flags it. Checked once a day, no personal

@@ -73,3 +73,19 @@ export function muteInStatefile(
   }
   return missing ? "created" : "written";
 }
+
+/**
+ * config_path scritto nello statefile di CamillaDSP. undefined se il file manca o non si legge,
+ * null se il file c'è ma non indica una config.
+ */
+export function readStatefileConfigPath(file: string): string | null | undefined {
+  if (!existsSync(file)) return undefined;
+  try {
+    const parsed: unknown = parse(readFileSync(file, "utf8"));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
+    const value = (parsed as Record<string, unknown>).config_path;
+    return typeof value === "string" && value.trim() !== "" ? value : null;
+  } catch {
+    return undefined;
+  }
+}

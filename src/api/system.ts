@@ -36,6 +36,15 @@ export interface CamillaProcessStatus {
   retry_at: number | null;
   exe: string;
   args: string[];
+  /** Argomenti con cui camilladsp viene davvero avviato (senza la config se vale lo statefile). */
+  launch_args: string[];
+  /** Config che verrà caricata al prossimo avvio (solo con manage: true). */
+  next_config: {
+    path: string | null;
+    source: "statefile" | "args" | null;
+    warning: "state_config_missing" | "no_config" | null;
+    statefile_config: string | null;
+  } | null;
   error: string | null;
 }
 

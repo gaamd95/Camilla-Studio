@@ -1,11 +1,11 @@
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
-import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
 import WebSocket from "ws";
 import { rotateIfLarge } from "./logFiles.ts";
 import { processImageName } from "./procUtil.ts";
-import { muteInStatefile } from "./statefile.ts";
+import { muteInStatefile, readStatefileConfigPath } from "./statefile.ts";
 import type { CamillaProcessSettings } from "./systemSettings.ts";
 
 /**
@@ -30,6 +30,10 @@ export interface CamillaProcessStatus {
   retry_at: number | null;
   exe: string;
   args: string[];
+  /** Argomenti con cui camilladsp viene davvero avviato (senza la config se vale lo statefile). */
+  launch_args: string[];
+  /** Config che verrà caricata al prossimo avvio (solo con manage: true). */
+  next_config: NextConfig | null;
   error: string | null;
 }
 
@@ -123,6 +127,62 @@ export function configFromArgs(args: string[]): string | null {
   if (last.startsWith("-")) return null;
   if (args.length >= 2 && VALUE_FLAGS.has(args[args.length - 2])) return null;
   return last;
+}
+
+/** Config che CamillaDSP caricherà al prossimo avvio e da dove arriva. */
+export interface NextConfig {
+  path: string | null;
+  /** statefile: config_path dello statefile; args: ultimo argomento di camilladsp.args. */
+  source: "statefile" | "args" | null;
+  /** state_config_missing: lo statefile indica un file che non c'è; no_config: nessuna config. */
+  warning: "state_config_missing" | "no_config" | null;
+  /** config_path dello statefile, anche se il file non esiste. */
+  statefile_config: string | null;
+}
+
+export interface LaunchPlan {
+  args: string[];
+  next: NextConfig;
+}
+
+/**
+ * Argomenti con cui avviare davvero camilladsp. La config attiva ha una sola fonte: il
+ * config_path dello statefile, che CamillaDSP aggiorna da sé a ogni cambio di config. Se gli
+ * argomenti finiscono con una config (installazioni precedenti) e lo statefile indica una config
+ * che esiste, quella degli argomenti viene tolta: sulla riga di comando avrebbe la precedenza e
+ * al riavvio riporterebbe CamillaDSP alla config vecchia (issue #5).
+ * Se lo statefile manca, o indica un file che non c'è, si usa la config degli argomenti.
+ */
+export function planLaunch(
+  args: string[],
+  statefile: string | null,
+  baseDir: string,
+  deps: { exists?: (p: string) => boolean; readConfig?: (file: string) => string | null | undefined } = {},
+): LaunchPlan {
+  const exists = deps.exists ?? existsSync;
+  const readConfig = deps.readConfig ?? readStatefileConfigPath;
+  const argConfig = configFromArgs(args);
+  const stateConfig = statefile ? readConfig(path.resolve(baseDir, statefile)) : undefined;
+  if (stateConfig && exists(path.resolve(baseDir, stateConfig))) {
+    return {
+      args: argConfig ? args.slice(0, -1) : args,
+      next: { path: stateConfig, source: "statefile", warning: null, statefile_config: stateConfig },
+    };
+  }
+  const statefileConfig = stateConfig ?? null;
+  const stateMissing = statefileConfig ? ("state_config_missing" as const) : null;
+  if (argConfig) {
+    return { args, next: { path: argConfig, source: "args", warning: stateMissing, statefile_config: statefileConfig } };
+  }
+  return {
+    args,
+    next: {
+      path: statefileConfig,
+      source: statefileConfig ? "statefile" : null,
+      warning: stateMissing ?? "no_config",
+      statefile_config: statefileConfig,
+    },
+  };
 }
 
 /**
@@ -316,8 +376,19 @@ export class CamillaProcess {
       retry_at: state === "waiting" ? this.retryAt : null,
       exe: this.settings.exe,
       args: this.settings.args,
+      launch_args: this.settings.manage ? this.launchPlan().args : this.settings.args,
+      next_config: this.settings.manage ? this.launchPlan().next : null,
       error: this.error,
     };
+  }
+
+  /** Statefile letto da CamillaDSP: quello di -s negli argomenti, se c'è, altrimenti quello di studio.yml. */
+  private statefileTarget(): string | null {
+    return statefileFromArgs(this.settings.args) ?? this.statefilePath ?? null;
+  }
+
+  private launchPlan(): LaunchPlan {
+    return planLaunch(this.settings.args, this.statefileTarget(), path.dirname(this.settings.exe));
   }
 
   private requireManage(): void {
@@ -485,6 +556,17 @@ export class CamillaProcess {
         configPath: configFromArgs(this.settings.args),
       });
     }
+    const plan = this.launchPlan();
+    if (plan.args.length < this.settings.args.length) {
+      this.log.info(
+        `Config dallo statefile (${plan.next.path}): ignoro la config in fondo a camilladsp.args ` +
+          `(${configFromArgs(this.settings.args)}), puoi toglierla da studio.yml`,
+      );
+    } else if (plan.next.warning === "state_config_missing") {
+      this.log.warn(
+        `La config indicata nello statefile non esiste (${plan.next.statefile_config}): uso quella di camilladsp.args (${plan.next.path})`,
+      );
+    }
     let child: ChildProcess;
     let fd: number | null = null;
     try {
@@ -493,9 +575,9 @@ export class CamillaProcess {
       fd = openSync(this.logFile, "a");
       writeSync(
         fd,
-        `\n===== ${new Date().toISOString()} Camilla Studio avvia: ${this.settings.exe} ${this.settings.args.join(" ")}\n`,
+        `\n===== ${new Date().toISOString()} Camilla Studio avvia: ${this.settings.exe} ${plan.args.join(" ")}\n`,
       );
-      child = this.spawnChild(this.settings.exe, this.settings.args, fd);
+      child = this.spawnChild(this.settings.exe, plan.args, fd);
     } catch (err) {
       this.failed(`Avvio di CamillaDSP non riuscito: ${(err as Error).message}`);
       return;
