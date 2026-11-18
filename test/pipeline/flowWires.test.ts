@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { wirePaths } from "../../src/views/PipelineFlowWires.tsx";
+import { wirePaths } from "../../src/pipeline/flowWires.ts";
 
 const box = (left: number, top: number, w = 100, h = 60) => ({ left, top, right: left + w, bottom: top + h });
 
