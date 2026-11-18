@@ -319,6 +319,17 @@ function filterUsage(config: CamillaConfig): Map<string, { uses: number; outputs
   return usage;
 }
 
+/** Canali di uscita (in ordine) attraversati da un filtro; vuoto se non è nella pipeline. */
+export function filterOutputs(config: CamillaConfig, name: string): number[] {
+  const used = filterUsage(config).get(name);
+  return used ? [...used.outputs].sort((a, b) => a - b) : [];
+}
+
+/** In quanti punti della pipeline (step × canale) è usato un filtro. */
+export function filterUseCount(config: CamillaConfig, name: string): number {
+  return filterUsage(config).get(name)?.uses ?? 0;
+}
+
 // ---------------------------------------------------------------------------
 // Risposta dei singoli filtri
 // ---------------------------------------------------------------------------

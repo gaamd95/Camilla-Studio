@@ -1204,6 +1204,19 @@ code {
   background: rgba(0, 0, 0, 0.18);
 }
 
+.eq-row[data-selectable="true"] {
+  cursor: pointer;
+}
+
+.eq-row[data-selectable="true"]:hover {
+  border-color: rgba(var(--accent-rgb), 0.3);
+}
+
+.eq-row[data-selectable="true"]:focus-visible {
+  outline: 2px solid rgba(var(--accent-rgb), 0.7);
+  outline-offset: 1px;
+}
+
 .eq-row[data-selected="true"] {
   border-color: rgba(var(--accent-rgb), 0.55);
   background: rgba(var(--accent-rgb), 0.06);
@@ -1287,6 +1300,7 @@ code {
   border-radius: 3px;
 }
 .eq-node-name { align-self: center; font-size: 14px; }
+.eq-node-shared { align-self: center; flex-basis: 100%; order: 1; font-size: 11px; color: var(--yellow); }
 .eq-field { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.04em; }
 .eq-input {
   width: 96px;

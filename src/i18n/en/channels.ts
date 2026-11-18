@@ -53,6 +53,8 @@ const en: Record<string, string> = {
   "modifica nel Main": "edit in Main",
   "Modificarlo cambia anche gli altri canali che lo usano": "Editing it also changes the other channels that use it",
   "condiviso": "shared",
+  "la modifica vale per tutti questi canali": "the change applies to all these channels",
+  "Clic per modificare il filtro": "Click to edit the filter",
   "Tipo": "Type",
   "Pendenza": "Slope",
   "ott": "oct",

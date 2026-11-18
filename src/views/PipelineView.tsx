@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
-import { DelayEditor } from "../components/DelayEditor.tsx";
-import { GainEditor } from "../components/GainEditor.tsx";
-import { channelCounts } from "../eq/chain.ts";
+import { FilterForm } from "../components/FilterForm.tsx";
+import { channelCounts, filterOutputs, filterUseCount } from "../eq/chain.ts";
 import {
   addFilterStep,
   addFilterToStep,
@@ -107,13 +106,15 @@ interface BlockProps {
   index: number;
   channelCount: number;
   chLabel: (i: number) => string;
+  /** Nomi delle uscite (per l'avviso dei filtri condivisi). */
+  outLabel: (i: number) => string;
   drag: { from: number; over: number; dx: number; dy: number } | null;
   setBlockRef: (index: number, el: HTMLElement | null) => void;
   onHandleDown: (index: number, event: ReactPointerEvent<HTMLElement>) => void;
   onDelete: (index: number) => void;
 }
 
-function StepBlock({ config, step, index, channelCount, chLabel, drag, setBlockRef, onHandleDown, onDelete }: BlockProps) {
+function StepBlock({ config, step, index, channelCount, chLabel, outLabel, drag, setBlockRef, onHandleDown, onDelete }: BlockProps) {
   const [editing, setEditing] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -175,7 +176,9 @@ function StepBlock({ config, step, index, channelCount, chLabel, drag, setBlockR
           {fs.names.map((name, i) => {
             const filter: Filter | undefined = config.filters?.[name];
             const icon = typeIcon(filter?.type);
-            const editable = filter?.type === "Gain" || filter?.type === "Delay";
+            // ogni filtro definito si modifica qui, con lo stesso form del pannello del grafo
+            const editable = filter !== undefined;
+            const shared = editable && editing === name && filterUseCount(config, name) > 1;
             const key = name;
             return (
               <li key={`${name}-${i}`} className="pl-filter" data-type={filter?.type ?? "missing"} data-open={editing === key}>
@@ -223,11 +226,23 @@ function StepBlock({ config, step, index, channelCount, chLabel, drag, setBlockR
                     ×
                   </button>
                 </span>
-                {editing === key && filter?.type === "Gain" && (
-                  <GainEditor name={name} parameters={filter.parameters} />
-                )}
-                {editing === key && filter?.type === "Delay" && (
-                  <DelayEditor name={name} parameters={filter.parameters} />
+                {editing === key && filter && (
+                  <div className="pl-filter-editor">
+                    {shared && (
+                      <small className="pl-shared" title={t("Modificarlo cambia anche gli altri canali che lo usano")}>
+                        {t("condiviso")}
+                        {filterOutputs(config, name).length > 0 && ` · ${filterOutputs(config, name).map(outLabel).join(", ")}`}
+                        {" · "}
+                        {t("la modifica vale per tutti questi canali")}
+                      </small>
+                    )}
+                    <FilterForm
+                      name={name}
+                      kind="filter"
+                      type={filter.type}
+                      parameters={filter.parameters as unknown as Record<string, unknown>}
+                    />
+                  </div>
                 )}
               </li>
             );
@@ -462,6 +477,7 @@ export function PipelineView() {
               index={i}
               channelCount={counts[i] ?? playbackCount}
               chLabel={labelFor(i)}
+              outLabel={(c) => playbackLabels[c] ?? `Out ${c + 1}`}
               drag={drag}
               setBlockRef={setBlockRef}
               onHandleDown={onHandleDown}

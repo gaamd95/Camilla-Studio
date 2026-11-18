@@ -22,14 +22,14 @@ export function EqView() {
         initialSelected={selected}
         readOnly={locked}
         onRefuse={notifyLocked}
-        renderAside={(views, shown) => (
+        renderAside={(views, shown, selection) => (
           <section className="panel eq-panel">
             <header className="panel-head">
               <h2>{t("Filtri")}</h2>
               <span className="panel-sub">{shown === MAIN_CHANNEL ? t("Main · tutte le uscite") : labels[shown]}</span>
               {!locked && <LabelEditor side="playback" />}
             </header>
-            <NodeTable views={views} labels={labels} onGoMain={() => setEqChannel(MAIN_CHANNEL)} />
+            <NodeTable views={views} labels={labels} onGoMain={() => setEqChannel(MAIN_CHANNEL)} selection={selection} />
           </section>
         )}
       />

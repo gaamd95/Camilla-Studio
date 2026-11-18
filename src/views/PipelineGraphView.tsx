@@ -10,9 +10,9 @@ import { nodeFromFilter, formatFreq, subtypeLabel } from "../eq/nodes.ts";
 import { nodeColor } from "../eq/plot.ts";
 import { EqEditor } from "../components/EqEditor.tsx";
 import { NodeMeter } from "../components/NodeMeter.tsx";
-import { MAIN_CHANNEL } from "../eq/plot.ts";
+import { MAIN_CHANNEL, eqChannelFor } from "../eq/plot.ts";
 import { outputChannelCount } from "../eq/chain.ts";
-import { PATCH_MIN_DB, patchCells } from "../mixer/patch.ts";
+import { PATCH_MIN_DB, mutedOutputs, patchCells } from "../mixer/patch.ts";
 import { EQ_TYPES, glyphFor, parsePrimary, primaryDef, primaryNumber, stepPrimary, typeLabel, withPrimary } from "../filters/catalog.ts";
 import type { PaletteEntry, Params, PrimaryDef } from "../filters/catalog.ts";
 import { readableDb } from "./MixerView.tsx";
@@ -64,9 +64,11 @@ import {
   duplicateFilter,
   duplicateProcessor,
   findSource,
+  mixerMuteState,
   renameFilter,
   renameProcessor,
   setMixerChannelCounts,
+  setMixerDestMute,
   setMixerSourceGain,
   setMixerSourceInverted,
   setMixerSourceMute,
@@ -339,6 +341,24 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
             />
           </div>
         )}
+        {mixer && (
+          <fieldset className="gr-fieldset gr-mx-mutes" disabled={ctx.locked}>
+            <span className="gr-label">{t("Uscite mute")}</span>
+            {mutedOutputs(mixer).map((muted, dest) => {
+              const outName = mixer.labels?.[dest]?.trim() || `Out ${dest + 1}`;
+              return (
+                <label key={dest} className="pl-check" title={t("Silenzia l'uscita {name}", { name: outName })}>
+                  <input
+                    type="checkbox"
+                    checked={muted}
+                    onChange={(e) => applyStructural(setMixerDestMute(config, node.mixer!, dest, e.currentTarget.checked))}
+                  />
+                  {outName}
+                </label>
+              );
+            })}
+          </fieldset>
+        )}
         <Help>
           {t("Il routing interno è la tabella nel nodo (colonne = ingressi, righe = uscite): clic su una casella vuota per collegare a 0 dB, clic sul valore per modificarlo (o la rotella), tasto destro per fase, mute e scollega.")}
         </Help>
@@ -461,7 +481,7 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
         )}
       </div>
       {def && EQ_TYPES.has(def.type) && (
-        <button type="button" className="ghost-button" onClick={() => openEq(channels[0] ?? 0)}>
+        <button type="button" className="ghost-button" onClick={() => openEq(eqChannelFor(config, name, channels[0] ?? 0), name)}>
           {t("Apri nell'EQ")}
         </button>
       )}
@@ -505,9 +525,13 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
 
 function MixCableEditor({ sel, at, config, locked, onClose }: { sel: Extract<Selection, { type: "mix" }>; at: Point; config: CamillaConfig; locked: boolean; onClose: () => void }) {
   const { mixer, dest, channel } = sel;
-  const source = findSource(config.mixers?.[mixer] ?? { channels: { in: 0, out: 0 }, mapping: [] }, dest, channel);
+  const def = config.mixers?.[mixer] ?? { channels: { in: 0, out: 0 }, mapping: [] };
+  const source = findSource(def, dest, channel);
   if (!source) return null;
   const db = gainDb(source);
+  // stesso stato e stessi due livelli di mute della Matrice: sorgente e uscita
+  const mute = mixerMuteState(def, dest, channel);
+  const outName = def.labels?.[dest]?.trim() || `Out ${dest + 1}`;
   return (
     <fieldset className="gr-cable-editor gr-fieldset" disabled={locked} data-ui style={{ left: at.x, top: at.y + 14 }}>
       <NumberField
@@ -522,8 +546,12 @@ function MixCableEditor({ sel, at, config, locked, onClose }: { sel: Extract<Sel
         {t("Inverti (Ø)")}
       </label>
       <label className="pl-check">
-        <input type="checkbox" checked={source.mute === true} onChange={(e) => applyStructural(setMixerSourceMute(config, mixer, dest, channel, e.currentTarget.checked))} />
+        <input type="checkbox" checked={mute.source} onChange={(e) => applyStructural(setMixerSourceMute(config, mixer, dest, channel, e.currentTarget.checked))} />
         {t("Muto")}
+      </label>
+      <label className="pl-check" title={t("Silenzia l'uscita {name}", { name: outName })}>
+        <input type="checkbox" checked={mute.dest} onChange={(e) => applyStructural(setMixerDestMute(config, mixer, dest, e.currentTarget.checked))} />
+        {t("Mute uscita")}
       </label>
       <button
         type="button"
@@ -1332,7 +1360,9 @@ export function PipelineGraphView() {
     if (def?.kind === "filter" && EQ_TYPES.has(def.type)) {
       const chans = channelsInto(graph, node.id);
       const outs = outputChannelCount(config);
-      const channel = afterMixer(graph, node.id) && outs > 1 && chans.length >= outs ? MAIN_CHANNEL : (chans[0] ?? 0);
+      const guess = afterMixer(graph, node.id) && outs > 1 && chans.length >= outs ? MAIN_CHANNEL : (chans[0] ?? 0);
+      // una vista dell'EQ in cui il filtro c'è davvero, così si può modificare (anche se condiviso)
+      const channel = node.filter ? eqChannelFor(config, node.filter, guess) : guess;
       setEqOverlay({ channel, filter: node.filter ?? null });
       return;
     }
@@ -1637,6 +1667,7 @@ export function PipelineGraphView() {
                     {config.mixers?.[n.mixer ?? ""] && (() => {
                       const mixer = config.mixers![n.mixer!];
                       const cells = patchCells(mixer);
+                      const outMuted = mutedOutputs(mixer);
                       return (
                         <div className="gr-mx">
                           {Array.from({ length: mixer.channels.in }, (_, c) => (
@@ -1655,11 +1686,11 @@ export function PipelineGraphView() {
                           {cells.map((row, dest) => {
                             const tp = tracePortChannel(graph, n.id, "out", dest);
                             return (
-                              <div key={`r${dest}`} className="gr-mx-row" data-muted={row[0]?.rowMute === true} style={{ top: MIXER_PAD + dest * MIXER_ROW, height: MIXER_ROW }}>
+                              <div key={`r${dest}`} className="gr-mx-row" data-muted={outMuted[dest] === true} style={{ top: MIXER_PAD + dest * MIXER_ROW, height: MIXER_ROW }}>
                                 {row.map((cell) => {
                                   const key = `m:${n.mixer}|${dest}|${cell.channel}`;
                                   const db = shown(key, cell.db);
-                                  const muted = cell.mute || cell.rowMute;
+                                  const muted = cell.muted;
                                   return (
                                     <span
                                       key={cell.channel}
