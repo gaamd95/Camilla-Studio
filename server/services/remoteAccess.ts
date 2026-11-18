@@ -210,15 +210,35 @@ export class RemoteAccess {
   }
 }
 
-/** Indirizzi IPv4 della LAN (per mostrare gli URL da aprire dal telefono). */
+/** Schede di rete virtuali (WSL, macchine virtuali, VPN): i loro indirizzi vanno in fondo. */
+const VIRTUAL_IFACE = /vethernet|virtualbox|vmware|vmnet|wsl|hyper-v|docker|^br-|^veth|tailscale|zerotier|^u?tun\d|^tap|npcap|loopback/i;
+
+/** Ordine di probabilità che un indirizzo sia quello della rete di casa: più basso = prima. */
+function lanRank(address: string, iface: string): number {
+  const [a, b] = address.split(".").map(Number);
+  let rank: number;
+  if (a === 192 && b === 168) rank = 0;
+  else if (a === 10) rank = 1;
+  else if (a === 172 && b >= 16 && b <= 31) rank = 2;
+  else rank = 3;
+  return VIRTUAL_IFACE.test(iface) ? rank + 10 : rank;
+}
+
+/**
+ * Indirizzi IPv4 della LAN (per mostrare gli URL da aprire dal telefono). Esclude gli indirizzi
+ * link-local 169.254.x.x (scheda senza DHCP, irraggiungibili dal telefono) e mette prima quelli
+ * più probabilmente della rete di casa, in fondo quelli delle schede virtuali.
+ */
 export function lanIPv4(interfaces: () => ReturnType<typeof os.networkInterfaces> = os.networkInterfaces): string[] {
-  const out: string[] = [];
-  for (const list of Object.values(interfaces())) {
+  const found: Array<{ address: string; rank: number; order: number }> = [];
+  for (const [iface, list] of Object.entries(interfaces())) {
     for (const info of list ?? []) {
-      if (info.family === "IPv4" && !info.internal) out.push(info.address);
+      if (info.family !== "IPv4" || info.internal || info.address.startsWith("169.254.")) continue;
+      if (found.some((f) => f.address === info.address)) continue;
+      found.push({ address: info.address, rank: lanRank(info.address, iface), order: found.length });
     }
   }
-  return out;
+  return found.sort((x, y) => x.rank - y.rank || x.order - y.order).map((f) => f.address);
 }
 
 /** Rallenta i tentativi di PIN: massimo 5 errori per indirizzo ogni minuto. */

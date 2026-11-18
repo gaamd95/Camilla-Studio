@@ -11,6 +11,7 @@ import {
   RemoteAccessError,
   checkPinRecord,
   isLoopback,
+  lanIPv4,
   makePinRecord,
   matchesEntry,
   normalizeIp,
@@ -20,6 +21,26 @@ import {
 import { relisten } from "../server/services/relisten.ts";
 import { DEFAULT_SETTINGS } from "../server/settings.ts";
 import { freePort } from "./system/helpers.ts";
+
+describe("lanIPv4", () => {
+  const nic = (address: string, internal = false) =>
+    ({ address, family: "IPv4", internal, netmask: "255.255.255.0", mac: "00:00:00:00:00:00", cidr: null }) as never;
+  it("esclude link-local e loopback e mette prima la rete di casa, in fondo le schede virtuali", () => {
+    const ifaces = () =>
+      ({
+        "vEthernet (WSL)": [nic("172.20.48.1")],
+        Ethernet: [nic("169.254.12.34")],
+        "Wi-Fi": [nic("192.168.1.20")],
+        tailscale0: [nic("100.101.102.103")],
+        Office: [nic("10.0.0.7")],
+        Loopback: [nic("127.0.0.1", true)],
+      }) as never;
+    expect(lanIPv4(ifaces)).toEqual(["192.168.1.20", "10.0.0.7", "172.20.48.1", "100.101.102.103"]);
+  });
+  it("senza rete locale restituisce un elenco vuoto", () => {
+    expect(lanIPv4(() => ({ Ethernet: [nic("169.254.1.1")] }) as never)).toEqual([]);
+  });
+});
 
 describe("helper degli indirizzi", () => {
   it("normalizza ::ffff: e riconosce il loopback", () => {
