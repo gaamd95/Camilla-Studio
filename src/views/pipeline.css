@@ -3,7 +3,12 @@
   padding: 8px 12px; border-radius: 3px; border: 1px solid rgba(242, 201, 76, 0.25);
   background: rgba(242, 201, 76, 0.07); color: #e6cf85; font-size: 12px;
 }
-.pl-flow { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+.pl-flow { position: relative; display: flex; flex-direction: column; gap: 22px; align-items: stretch; }
+/* cavo che collega i moduli in ordine (sotto i moduli, non riceve clic) */
+.pl-wires { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; z-index: 0; }
+.pl-wire { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.55; }
+.pl-wire-head { fill: var(--accent); opacity: 0.8; }
+.pl-flow > .pl-terminal, .pl-flow > .pl-step { position: relative; z-index: 1; }
 .pl-terminal {
   align-self: flex-start; padding: 4px 12px; border-radius: 2px; border: 1px dashed var(--panel-edge);
   color: var(--text-faint); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em;
@@ -81,7 +86,7 @@
 
 @media (min-width: 1000px) {
   /* steps vertically centred on the row, like the Input/Output terminals */
-  .pl-flow { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .pl-flow { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 40px 34px; }
   .pl-terminal { align-self: center; }
   .pl-step { flex: 0 1 300px; min-width: 240px; }
   /* header on one line: the channel badge shrinks (full list in its tooltip), the buttons never wrap */

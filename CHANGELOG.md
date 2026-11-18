@@ -22,6 +22,9 @@ above it. The section text becomes the GitHub release notes.
   the tooltip) and steps are centred vertically on each row (#7).
 
 ### Added
+
+- Pipeline list view: a cable with arrows links the steps in order, zig-zagging from the end of
+  one row to the start of the next, so the signal flow reads at a glance.
 - Update check: System > Status shows when a new Camilla Studio release is available on GitHub, with a link to
   the release notes and how to update; a dot on the System menu item flags it. Checked once a day, no personal
   data sent; turn it off with the switch or `STUDIO_NO_UPDATE_CHECK=1`.

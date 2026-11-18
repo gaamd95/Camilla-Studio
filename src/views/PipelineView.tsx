@@ -28,6 +28,7 @@ import type {
   FilterStep,
   PipelineStep,
 } from "../types/camilla.ts";
+import { PipelineFlowWires } from "./PipelineFlowWires.tsx";
 import "./pipeline.css";
 import { t } from "../i18n/index.ts";
 
@@ -287,6 +288,7 @@ function StepBlock({ config, step, index, channelCount, chLabel, outLabel, drag,
     <article
       ref={(el) => setBlockRef(index, el)}
       className="pl-step"
+      data-wire=""
       data-kind={step.type}
       data-bypassed={bypassed}
       data-dragging={dragging}
@@ -468,7 +470,8 @@ export function PipelineView() {
           </div>
         )}
         <div className="pl-flow" aria-label={t("Pipeline")} data-dragging={drag !== null}>
-          <div className="pl-terminal">{t("Ingresso · {n} canali", { n: config.devices.capture.channels })}</div>
+          <PipelineFlowWires hidden={drag !== null} version={config} />
+          <div className="pl-terminal" data-wire="">{t("Ingresso · {n} canali", { n: config.devices.capture.channels })}</div>
           {pipeline.map((step, i) => (
             <StepBlock
               key={`${i}-${step.type}-${"name" in step ? step.name : ""}`}
@@ -484,7 +487,7 @@ export function PipelineView() {
               onDelete={setConfirm}
             />
           ))}
-          <div className="pl-terminal">{t("Uscita · {n} canali", { n: endCount })}</div>
+          <div className="pl-terminal" data-wire="">{t("Uscita · {n} canali", { n: endCount })}</div>
         </div>
         {pipeline.length === 0 && <p className="eq-hint">{t("La pipeline è vuota.")}</p>}
       </section>
