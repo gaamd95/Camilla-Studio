@@ -498,3 +498,35 @@
   .gr-panel > header .ghost-button {
     font-size: 18px;
   } }
+
+/* ---- blocchi raggruppati (issue #4) ---- */
+.gr-node[data-kind="group"] {
+  --cat: var(--accent);
+  align-items: stretch;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border-left: 4px solid var(--cat);
+  /* più fogli impilati: è un blocco fatto di più filtri */
+  box-shadow: 3px 3px 0 -1px var(--panel), 3px 3px 0 0 var(--panel-edge), 6px 6px 0 -1px var(--panel), 6px 6px 0 0 var(--panel-edge);
+  text-align: left;
+}
+.gr-node[data-kind="group"][data-selected="true"] { box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 1px var(--accent); }
+.gr-node[data-category="eq"] { --cat: #6aa7ff; }
+.gr-node[data-category="crossover"] { --cat: #4fd1c5; }
+.gr-node[data-category="dyn"] { --cat: #f2c94c; }
+.gr-node[data-category="fir"] { --cat: #b583ff; }
+.gr-group-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.gr-group-glyph { color: var(--cat); font-size: 14px; line-height: 1; flex: none; }
+.gr-group-count { margin-left: auto; font-size: 10.5px; color: var(--text-dim); white-space: nowrap; }
+.gr-group-summary { overflow: hidden; text-overflow: ellipsis; }
+.gr-node[data-kind="group"] .mini-curve { display: block; width: 100%; }
+.gr-group-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.gr-group-list li { display: flex; justify-content: space-between; gap: 10px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 3px; font-size: 12px; }
+.gr-group-list li span { color: var(--text-dim); font-family: var(--mono); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* zoom basso: solo icona, nome e curva, testo più grande */
+.gr-canvas[data-lod="low"] .gr-node-detail,
+.gr-canvas[data-lod="low"] .gr-group-count { display: none; }
+.gr-canvas[data-lod="low"] .gr-node-label { font-size: 18px; }
+.gr-canvas[data-lod="low"] .gr-group-glyph { font-size: 20px; }

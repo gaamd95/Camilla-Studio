@@ -21,10 +21,8 @@ import { useChannelLabels } from "../state/labels.ts";
 import { useStudio } from "../state/store.ts";
 import type {
   CamillaConfig,
-  DelayParameters,
   Filter,
   FilterStep,
-  GainParameters,
   PipelineStep,
 } from "../types/camilla.ts";
 import { PipelineFlowWires } from "./PipelineFlowWires.tsx";
@@ -32,6 +30,7 @@ import { FiltersPanel } from "./FiltersPanel.tsx";
 import { GroupEqDialog } from "./GroupEqDialog.tsx";
 import type { GroupEqTarget } from "./GroupEqDialog.tsx";
 import { MiniCurve } from "../components/MiniCurve.tsx";
+import { CATEGORY_GLYPH, groupSummary, groupTitle } from "../pipeline/groupText.ts";
 import {
   EQ_CATEGORIES,
   crossoverFreqs,
@@ -43,7 +42,7 @@ import {
   unitEnd,
   unitStart,
 } from "../pipeline/groups.ts";
-import type { FilterCategory, FilterGroup, FilterRun, PipelineUnit } from "../pipeline/groups.ts";
+import type { FilterGroup, FilterRun, PipelineUnit } from "../pipeline/groups.ts";
 import { regroupFilters, separateFilters, setGroupingEnabled, useGroups, useSeparatedFilters } from "../state/groups.ts";
 import { useEditLock } from "../state/lock.ts";
 import { filterState, unusedFilters } from "../filters/usage.ts";
@@ -422,38 +421,6 @@ function StepBlock({ config, step, index, channelCount, chLabel, outLabel, onDel
   );
 }
 
-const CATEGORY_LABEL: Record<FilterCategory, string> = {
-  crossover: "Crossover",
-  eq: "EQ",
-  dyn: "Ritardo e guadagno",
-  fir: "FIR",
-  other: "Altro",
-};
-const CATEGORY_GLYPH: Record<FilterCategory, string> = { crossover: "⫽", eq: "∿", dyn: "⏱", fir: "▤", other: "•" };
-
-/** Riassunto a parole dei filtri senza curva (ritardi, guadagni, FIR). */
-function groupSummary(config: CamillaConfig, group: FilterGroup): string {
-  const parts: string[] = [];
-  for (const { name } of group.members) {
-    const f = config.filters?.[name];
-    if (f?.type === "Delay") {
-      const p = f.parameters as DelayParameters;
-      parts.push(`${p.delay} ${p.unit ?? "ms"}`);
-    } else if (f?.type === "Gain") {
-      const p = f.parameters as GainParameters;
-      const gain = p.gain ?? 0;
-      let text = (p.scale ?? "dB") === "dB" ? `${gain > 0 ? "+" : gain < 0 ? "−" : ""}${Math.abs(gain).toFixed(1)} dB` : `×${gain}`;
-      if (p.inverted) text += ` · ${t("inv")}`;
-      if (p.mute) text += ` · ${t("muto")}`;
-      parts.push(text);
-    } else if (f?.type === "Conv") {
-      const file = String((f.parameters as { filename?: unknown }).filename ?? "");
-      parts.push(file ? (file.split(/[\\/]/).pop() ?? file) : "FIR");
-    }
-  }
-  return parts.join(" · ");
-}
-
 interface GroupItemProps {
   config: CamillaConfig;
   run: FilterRun;
@@ -472,7 +439,7 @@ function GroupItem({ config, run, group, where, outLabel, editing, setEditing, o
   const names = group.members.map((m) => m.name);
   const isEq = EQ_CATEGORIES.has(group.category);
   const freqs = group.category === "crossover" ? crossoverFreqs(config, names) : [];
-  const summary = isEq ? freqs.map((f) => `${f} Hz`).join(" · ") : groupSummary(config, group);
+  const summary = isEq ? freqs.map((f) => `${f} Hz`).join(" · ") : groupSummary(config, group.members.map((m) => m.name));
   const openEq = () =>
     onOpenEq({ start: run.start, end: run.end, category: group.category, names, where, channel: run.channels?.[0] ?? 0 });
   return (
@@ -483,7 +450,7 @@ function GroupItem({ config, run, group, where, outLabel, editing, setEditing, o
             {CATEGORY_GLYPH[group.category]}
           </span>
           <span className="pl-group-text">
-            <b>{t(CATEGORY_LABEL[group.category])}</b>
+            <b>{groupTitle(config, group.category, group.members.map((m) => m.name))}</b>
             <small>
               {t("{n} filtri", { n: names.length })}
               {summary && ` · ${summary}`}

@@ -134,3 +134,24 @@ describe("anteprima", () => {
     expect(crossoverFreqs(c, ["xo", "b1"])).toEqual([80]);
   });
 });
+
+describe("crossover ed EQ nello stesso blocco", () => {
+  it("un passa-alto seguito da campane forma un solo blocco EQ", () => {
+    const c = issueConfig();
+    c.pipeline = [
+      { type: "Mixer", name: "Mixer", description: null, bypassed: null },
+      fstep([2, 3], ["xo"]),
+      fstep([2, 3], ["b1", "b2"]),
+      fstep([2, 3], ["d3"]),
+    ];
+    const [run] = runs(groupPipeline(c));
+    expect(names(run)).toEqual(["eq:xo+b1+b2", "dyn:d3"]);
+  });
+
+  it("solo crossover: il blocco resta Crossover", () => {
+    const c = issueConfig();
+    c.filters!.lp = { type: "BiquadCombo", description: null, parameters: { type: "LinkwitzRileyLowpass", freq: 2000, order: 4 } } as Filter;
+    c.pipeline = [fstep([2, 3], ["xo", "lp"])];
+    expect(names(runs(groupPipeline(c))[0])).toEqual(["crossover:xo+lp"]);
+  });
+});

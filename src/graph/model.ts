@@ -5,7 +5,11 @@
 
 import type { CamillaConfig } from "../types/camilla.ts";
 
-export type NodeKind = "input" | "mixer" | "block" | "output";
+/**
+ * "group" esiste solo nella vista: più blocchi filtro in catena mostrati come uno
+ * (vedi groups.ts). Non arriva mai a `compileGraph`.
+ */
+export type NodeKind = "input" | "mixer" | "block" | "output" | "group";
 
 export interface GraphNode {
   id: string;
@@ -23,6 +27,8 @@ export interface GraphNode {
   bypassed?: boolean;
   /** Suggerimento per l'ordine degli step a parità di vincoli (posizione nella pipeline originale). */
   order?: number;
+  /** Solo gruppi: id dei blocchi raggruppati, nell'ordine della catena. */
+  members?: string[];
 }
 
 export interface PortRef {
@@ -63,6 +69,7 @@ export function portCounts(node: GraphNode, config: CamillaConfig): { inputs: nu
     case "output":
       return { inputs: 1, outputs: 0 };
     case "block":
+    case "group":
       return { inputs: blockPorts(node), outputs: blockPorts(node) };
     case "mixer": {
       const channels = config.mixers?.[node.mixer ?? ""]?.channels;
@@ -85,6 +92,8 @@ export const NODE_H = 56;
 export const BLOCK_ROW = 22;
 /** Margine sopra la prima e sotto l'ultima porta di un blocco multicanale (porte centrate). */
 export const BLOCK_PAD = 12;
+export const GROUP_W = 204;
+export const GROUP_H = 72;
 export const IO_W = 96;
 export const IO_H = 46;
 /** Nodo Mixer: intestazione (titolo + colonne), corsia delle porte d'ingresso, celle, meter delle uscite. */
@@ -109,6 +118,10 @@ export function nodeSize(node: GraphNode, config: CamillaConfig): { w: number; h
     const n = blockPorts(node);
     return { w: NODE_W, h: n <= 1 ? NODE_H : Math.max(NODE_H, n * BLOCK_ROW + 2 * BLOCK_PAD) };
   }
+  if (node.kind === "group") {
+    const n = blockPorts(node);
+    return { w: GROUP_W, h: Math.max(GROUP_H, n * BLOCK_ROW + 2 * BLOCK_PAD) };
+  }
   if (node.kind === "mixer") {
     const { inputs, outputs } = portCounts(node, config);
     return { w: mixerWidth(inputs), h: MIXER_PAD + Math.max(inputs, outputs, 1) * MIXER_ROW + 8 };
@@ -128,7 +141,7 @@ export function portPoint(
   const x = side === "in" ? at.x : at.x + w;
   if (node.kind === "mixer") return { x, y: at.y + mixerRowY(port) };
   // porte centrate in altezza: stesso margine sopra e sotto, il nome del blocco sta in mezzo
-  if (node.kind === "block" && blockPorts(node) > 1) return { x, y: at.y + (h - blockPorts(node) * BLOCK_ROW) / 2 + (port + 0.5) * BLOCK_ROW };
+  if ((node.kind === "block" || node.kind === "group") && blockPorts(node) > 1) return { x, y: at.y + (h - blockPorts(node) * BLOCK_ROW) / 2 + (port + 0.5) * BLOCK_ROW };
   return { x, y: at.y + h / 2 };
 }
 

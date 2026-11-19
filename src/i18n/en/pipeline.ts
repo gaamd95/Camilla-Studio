@@ -183,5 +183,6 @@ const en: Record<string, string> = {
   "Eliminare gli step?": "Delete the steps?",
   "Gli step {a}–{b} vengono tolti dalla pipeline. I filtri restano definiti nella config.": "Steps {a}–{b} are removed from the pipeline. The filters stay defined in the config.",
   "Ritardo e guadagno": "Delay and gain",
+  "Blocco raggruppato: filtri consecutivi della stessa categoria sugli stessi canali. È solo un modo di vederli: la config non cambia. Il pulsante Raggruppa nella barra lo spegne.": "Grouped block: consecutive filters of the same category on the same channels. It is only a way of showing them: the config does not change. The Group button in the toolbar turns it off.",
 };
 export default en;

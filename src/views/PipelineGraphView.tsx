@@ -85,6 +85,14 @@ import type { CamillaConfig, DelayParameters, Filter, GainParameters } from "../
 import { PipelineView } from "./PipelineView.tsx";
 import { FiltersPanel } from "./FiltersPanel.tsx";
 import { unusedFilters } from "../filters/usage.ts";
+import { MiniCurve } from "../components/MiniCurve.tsx";
+import { GroupEqDialog } from "./GroupEqDialog.tsx";
+import type { GroupEqTarget } from "./GroupEqDialog.tsx";
+import { GROUP_PREFIX, collapseGraph } from "../graph/groups.ts";
+import type { CollapsedGraph, GraphGroup } from "../graph/groups.ts";
+import { EQ_CATEGORIES, groupPipeline } from "../pipeline/groups.ts";
+import { CATEGORY_GLYPH, groupSummary, groupTitle } from "../pipeline/groupText.ts";
+import { regroupFilters, separateFilters, setGroupingEnabled, useGroups, useSeparatedFilters } from "../state/groups.ts";
 import "./graph.css";
 import { dec, t } from "../i18n/index.ts";
 import { createWheelClassifier, wheelDeltaY } from "../lib/wheel.ts";
@@ -96,6 +104,10 @@ const MARGIN = 40;
 const MIN_K = 0.25;
 const MAX_K = 2;
 const RED = "var(--red)";
+/** Sotto questo zoom i blocchi si disegnano semplificati (icona e curva, niente dettagli). */
+const LOD_K = 0.55;
+/** Prefisso delle posizioni della vista raggruppata nel layout salvato. */
+const GROUPED_LAYOUT = "g|";
 
 interface View {
   x: number;
@@ -426,6 +438,8 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
     ctx.select({ type: "node", id: placed.node.id });
   };
 
+  const isSeparated = node.filter !== undefined && useGroups.getState().separated.has(node.filter);
+
   const remove = () => {
     let next = config;
     if (free) next = node.filter !== undefined ? deleteFilterEverywhere(config, name) : deleteProcessorEverywhere(config, name);
@@ -487,6 +501,21 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
           {t("Apri nell'EQ")}
         </button>
       )}
+      {isSeparated && (
+        <button
+          type="button"
+          className="ghost-button"
+          onClick={() => {
+            // come nella vista elenco: tornano insieme tutti i filtri separati della stessa catena
+            const sep = useGroups.getState().separated;
+            const chain = [...collapseGraph(graph, config).groups.values()].find((g) => g.members.includes(node.id));
+            regroupFilters(chain ? chain.names.filter((n) => sep.has(n)) : [name]);
+            onClose();
+          }}
+        >
+          {t("Rimetti nel blocco")}
+        </button>
+      )}
       <fieldset className="gr-fieldset" disabled={ctx.locked}>
       <div className="gr-actions">
         <button
@@ -517,6 +546,69 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
         )}
       </div>
       </fieldset>
+    </aside>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Pannello di un blocco raggruppato
+// ---------------------------------------------------------------------------
+
+function GroupPanel({ group, ctx, onClose, onOpenEq }: { group: GraphGroup; ctx: Ctx; onClose: () => void; onOpenEq: () => void }) {
+  const { graph, config } = ctx;
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const bypassed = group.bypassed;
+  const setBypass = () => {
+    let g = graph;
+    for (const id of group.members) g = updateNode(g, id, { bypassed: !bypassed });
+    ctx.commit(g, config);
+  };
+  return (
+    <aside className="gr-panel" data-ui>
+      <header>
+        <div>
+          <strong>
+            {CATEGORY_GLYPH[group.category]} {groupTitle(config, group.category, group.names)} · {t("{n} filtri", { n: group.members.length })}
+          </strong>
+          <small>{group.channels.map((c) => ctx.playback[c] ?? t("Canale {n}", { n: c + 1 })).join(", ")}</small>
+        </div>
+        <button type="button" className="ghost-button" onClick={onClose} aria-label={t("Chiudi pannello")}>
+          ✕
+        </button>
+      </header>
+      <ol className="gr-group-list">
+        {group.members.map((id) => {
+          const m = byId.get(id);
+          return (
+            <li key={id}>
+              <b>{m?.filter}</b>
+              <span>{m ? blockDetail(config, m) : ""}</span>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="gr-actions">
+        {EQ_CATEGORIES.has(group.category) && (
+          <button type="button" className="ghost-button cfg-primary" onClick={onOpenEq}>
+            {t("Apri EQ del blocco")}
+          </button>
+        )}
+        <button type="button" className="ghost-button" aria-pressed={bypassed} disabled={ctx.locked} onClick={setBypass}>
+          {bypassed ? t("Riattiva") : t("Bypass")}
+        </button>
+        <button
+          type="button"
+          className="ghost-button"
+          title={t("Mostra questi filtri uno per uno")}
+          onClick={() => {
+            separateFilters(group.names);
+            onClose();
+          }}
+        >
+          {t("Separa")}
+        </button>
+      </div>
+      <Help>{t("Blocco raggruppato: filtri consecutivi della stessa categoria sugli stessi canali. È solo un modo di vederli: la config non cambia. Il pulsante Raggruppa nella barra lo spegne.")}</Help>
     </aside>
   );
 }
@@ -621,7 +713,7 @@ export function PipelineGraphView() {
   useEffect(() => {
     // i blocchi cancellati escono dalla selezione multipla
     setMulti((cur) => {
-      const alive = [...cur].filter((id) => graph?.nodes.some((n) => n.id === id));
+      const alive = [...cur].filter((id) => id.startsWith(GROUP_PREFIX) || graph?.nodes.some((n) => n.id === id));
       return alive.length === cur.size ? cur : new Set(alive);
     });
   }, [graph]);
@@ -637,10 +729,13 @@ export function PipelineGraphView() {
   const [preview, setPreview] = useState<{ key: string; value: number } | null>(null);
   const [eqOverlay, setEqOverlay] = useState<{ channel: number; filter: string | null } | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [groupEq, setGroupEq] = useState<GroupEqTarget | null>(null);
+  const grouped = useGroups((s) => s.enabled);
+  const separated = useSeparatedFilters();
   const lockedRef = useRef(false);
   lockedRef.current = locked;
   const eqOpenRef = useRef(false);
-  eqOpenRef.current = eqOverlay !== null || filtersOpen;
+  eqOpenRef.current = eqOverlay !== null || filtersOpen || groupEq !== null;
   const wheelRef = useRef<{ key: string; value: number; timer: number; apply: (v: number) => void } | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
@@ -669,6 +764,32 @@ export function PipelineGraphView() {
 
   const layoutName = activeConfigName(configPath);
 
+  // blocchi raggruppati: solo la vista cambia, `graph` resta quello vero
+  const groupedRef = useRef(grouped);
+  groupedRef.current = grouped;
+  const separatedRef = useRef(separated);
+  separatedRef.current = separated;
+  /**
+   * Disposizioni sistemate dall'utente (o salvate), una per vista: con i gruppi i blocchi sono
+   * altri e stanno in altri posti. null = disposizione automatica. Sul server stanno nella
+   * stessa mappa, quelle della vista raggruppata con il prefisso "g|".
+   */
+  const layoutsRef = useRef<{ flat: Layout | null; grouped: Layout | null }>({ flat: null, grouped: null });
+  const modeOf = (): "flat" | "grouped" => (groupedRef.current ? "grouped" : "flat");
+  const displayOf = (g: Graph, c: CamillaConfig): Graph => (groupedRef.current ? collapseGraph(g, c, separatedRef.current).graph : g);
+  /** Posizioni per la vista: salvate dove ci sono, il gruppo dove stava il suo primo blocco. */
+  const resolveDisplay = (g: Graph, c: CamillaConfig): Layout => {
+    const vg = displayOf(g, c);
+    const saved = layoutsRef.current[modeOf()];
+    if (!saved || Object.keys(saved).length === 0) return autoLayout(vg, c);
+    const base: Layout = { ...saved };
+    for (const n of vg.nodes) {
+      const first = n.members?.[0];
+      if (n.kind === "group" && !base[n.id] && first && base[first]) base[n.id] = base[first];
+    }
+    return { ...base, ...resolveLayout(vg, c, base) };
+  };
+
   // config con i conteggi dei mixer in attesa che il grafo sia valido
   const config = useMemo(() => {
     if (!storeConfig) return null;
@@ -687,21 +808,32 @@ export function PipelineGraphView() {
     appliedSig.current = compiledStructureSig(compileGraph(next, storeConfig));
     setMixerOver({});
     setGraph(next);
-    setPositions(resolveLayout(next, storeConfig, { ...savedLayout.current, ...positionsRef.current }));
+    setPositions(resolveDisplay(next, storeConfig));
   }, [storeConfig]);
 
   // posizioni salvate dal server
   useEffect(() => {
     savedLayout.current = null;
+    layoutsRef.current = { flat: null, grouped: null };
     if (!layoutName) return;
     let alive = true;
     layoutApi.getState(layoutName).then(
       ({ nodes: saved }) => {
         if (!alive || !saved) return;
         savedLayout.current = saved;
+        const flat: Layout = {};
+        const groupedLayout: Layout = {};
+        for (const [id, p] of Object.entries(saved)) {
+          if (id.startsWith(GROUPED_LAYOUT)) groupedLayout[id.slice(GROUPED_LAYOUT.length)] = p;
+          else flat[id] = p;
+        }
+        layoutsRef.current = {
+          flat: Object.keys(flat).length ? flat : null,
+          grouped: Object.keys(groupedLayout).length ? groupedLayout : null,
+        };
         const c = useStudio.getState().config;
         setGraph((g) => {
-          if (g && c) setPositions(resolveLayout(g, c, saved));
+          if (g && c) setPositions(resolveDisplay(g, c));
           return g;
         });
         fitted.current = false;
@@ -714,9 +846,13 @@ export function PipelineGraphView() {
   }, [layoutName]);
 
   const scheduleSave = (next: Layout) => {
+    layoutsRef.current = { ...layoutsRef.current, [modeOf()]: next };
     if (!layoutName) return;
+    const { flat, grouped: groupedLayout } = layoutsRef.current;
+    const all: Layout = { ...flat };
+    for (const [id, p] of Object.entries(groupedLayout ?? {})) all[GROUPED_LAYOUT + id] = p;
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => void layoutApi.save(layoutName, next).catch(() => undefined), 600);
+    saveTimer.current = setTimeout(() => void layoutApi.save(layoutName, all).catch(() => undefined), 600);
   };
   const toggleSnap = () => {
     const next = !snap;
@@ -778,7 +914,19 @@ export function PipelineGraphView() {
     [],
   );
 
-  const auto = useMemo(() => (graph && config ? autoLayout(graph, config) : {}), [graph, config]);
+  const collapsed = useMemo<CollapsedGraph | null>(
+    () => (graph && config && grouped ? collapseGraph(graph, config, separated) : null),
+    [graph, config, grouped, separated],
+  );
+  /** Il grafo che si disegna: con i gruppi al posto dei loro blocchi. */
+  const vgraph = collapsed?.graph ?? graph;
+  // gruppi accesi/spenti o filtri separati: posizioni per i nodi nuovi della vista
+  const groupsKey = collapsed ? [...collapsed.groups.keys()].join("|") : "";
+  useEffect(() => {
+    if (graph && config) setPositions(resolveDisplay(graph, config));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groupsKey, grouped]);
+  const auto = useMemo(() => (vgraph && config ? autoLayout(vgraph, config) : {}), [vgraph, config]);
   const compiled = useMemo(() => (graph && config ? compileGraph(graph, config) : null), [graph, config]);
   const pos = (id: string): Point => positions[id] ?? auto[id] ?? { x: 0, y: 0 };
   const place = (id: string, at: Point) => {
@@ -848,7 +996,7 @@ export function PipelineGraphView() {
     scheduleSave(next);
   };
 
-  const bounds = () => (graph && config ? graphBounds(graph, config, { ...auto, ...positions }) : { x: 0, y: 0, w: 400, h: 300 });
+  const bounds = () => (vgraph && config ? graphBounds(vgraph, config, { ...auto, ...positions }) : { x: 0, y: 0, w: 400, h: 300 });
 
   /**
    * Zoom sul grafo:
@@ -888,8 +1036,8 @@ export function PipelineGraphView() {
   }, [list]);
 
   const rearrange = () => {
-    if (!graph || !config || refuseIfLocked()) return;
-    const next = autoLayout(graph, config);
+    if (!vgraph || !config || refuseIfLocked()) return;
+    const next = { ...positionsRef.current, ...autoLayout(vgraph, config) };
     positionsRef.current = next;
     setPositions(next);
     scheduleSave(next);
@@ -1024,11 +1172,38 @@ export function PipelineGraphView() {
     );
   }
 
-  if (!storeConfig || !config || !graph || !compiled) {
+  if (!storeConfig || !config || !graph || !vgraph || !compiled) {
     return <p className="ch-nodata">{t("Nessuna configurazione: collegati a CamillaDSP per vedere la pipeline.")}</p>;
   }
 
-  const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
+  const nodeById = new Map(vgraph.nodes.map((n) => [n.id, n]));
+  if (collapsed) for (const [member, gid] of collapsed.memberOf) nodeById.set(member, nodeById.get(gid)!);
+  const groupOf = (n: GraphNode | undefined) => (n?.kind === "group" ? collapsed?.groups.get(n.id) : undefined);
+  /** Il blocco vero dietro una porta del gruppo: il primo per gli ingressi, l'ultimo per le uscite. */
+  const portNodeId = (n: GraphNode, side: "in" | "out") => (n.kind === "group" && n.members?.length ? (side === "in" ? n.members[0] : n.members[n.members.length - 1]) : n.id);
+  const openGroupEq = (group: GraphGroup) => {
+    // gli step della config in cui stanno i filtri del blocco (per aggiungere filtri al posto giusto)
+    const key = [...group.channels].sort((a, b) => a - b).join(",");
+    let start = 0;
+    let end = (config.pipeline?.length ?? 1) - 1;
+    for (const u of groupPipeline(config, separated)) {
+      if (u.kind !== "run" || (u.run.channels ?? []).join(",") !== key) continue;
+      if (u.run.groups.some((g) => g.members.some((m) => m.name === group.names[0]))) {
+        start = u.run.start;
+        end = u.run.end;
+        break;
+      }
+    }
+    setPanel(null);
+    setGroupEq({
+      start,
+      end,
+      category: group.category,
+      names: group.names,
+      where: group.channels.map((c) => playback[c] ?? `Out ${c + 1}`).join(", "),
+      channel: group.channels[0] ?? 0,
+    });
+  };
   const portAt = (ref: PortRef, side: "in" | "out"): Point => {
     const n = nodeById.get(ref.node);
     return n ? portPoint(n, config, pos(n.id), side, ref.port) : { x: 0, y: 0 };
@@ -1122,8 +1297,8 @@ export function PipelineGraphView() {
       const n = nodeEl ? nodeById.get(nodeEl.dataset.node!) : undefined;
       if (!n || n.id === exclude) continue;
       const counts = portCounts(n, config);
-      if (want === "in" && counts.inputs === 1) return { node: n.id, port: 0 };
-      if (want === "out" && counts.outputs === 1) return { node: n.id, port: 0 };
+      if (want === "in" && counts.inputs === 1) return { node: portNodeId(n, "in"), port: 0 };
+      if (want === "out" && counts.outputs === 1) return { node: portNodeId(n, "out"), port: 0 };
     }
     return null;
   };
@@ -1290,7 +1465,7 @@ export function PipelineGraphView() {
       let at = { x: g.orig.x + (e.clientX - g.sx) / view.k, y: g.orig.y + (e.clientY - g.sy) / view.k };
       if (snap && !e.altKey && node) {
         const size = nodeSize(node, config);
-        const others = graph.nodes
+        const others = vgraph.nodes
           .filter((n) => n.id !== g.id)
           .map((n) => ({ ...pos(n.id), ...nodeSize(n, config) }));
         const s = snapPosition({ ...at, w: size.w, h: size.h }, others);
@@ -1337,7 +1512,7 @@ export function PipelineGraphView() {
       // collegamento a tocchi: il tocco sul corpo di un blocco con una sola porta utile collega
       const want = pending.side === "out" ? "in" : "out";
       const counts = portCounts(node, config);
-      if ((want === "in" ? counts.inputs : counts.outputs) === 1) tapConnect({ node: id, port: 0, side: want });
+      if ((want === "in" ? counts.inputs : counts.outputs) === 1) tapConnect({ node: portNodeId(node, want), port: 0, side: want });
       else setToast(t("Tocca una porta del blocco"));
       return;
     }
@@ -1357,6 +1532,12 @@ export function PipelineGraphView() {
       } else if (!refuseIfLocked()) {
         applyStructural(toggleMixerSource(config, node.mixer!, cell.dest, cell.channel));
       }
+      return;
+    }
+    const group = groupOf(node);
+    if (group) {
+      if (EQ_CATEGORIES.has(group.category)) openGroupEq(group);
+      else selectAndOpen({ type: "node", id: node.id });
       return;
     }
     if (node.kind !== "block") return;
@@ -1439,7 +1620,7 @@ export function PipelineGraphView() {
       const r = marquee;
       setMarquee(null);
       if (r && g.moved) {
-        const inside = graph.nodes.filter((n) => {
+        const inside = vgraph.nodes.filter((n) => {
           const at = pos(n.id);
           const sz = nodeSize(n, config);
           return at.x < r.x + r.w && at.x + sz.w > r.x && at.y < r.y + r.h && at.y + sz.h > r.y;
@@ -1558,6 +1739,15 @@ export function PipelineGraphView() {
         <button type="button" className="ghost-button" disabled={locked} onClick={rearrange}>
           {t("Disposizione automatica")}
         </button>
+        <button
+          type="button"
+          className="ghost-button"
+          aria-pressed={grouped}
+          onClick={() => setGroupingEnabled(!grouped)}
+          title={t("Unisce gli step consecutivi sugli stessi canali e raggruppa i filtri per categoria (crossover, EQ, ritardo e guadagno, FIR). La config non cambia.")}
+        >
+          {t("Raggruppa")}
+        </button>
         <button type="button" className="ghost-button" onClick={() => setFiltersOpen(true)} title={t("Tutti i filtri definiti: dove sono usati, riusarli, spostarli, eliminarli")}>
           {t("Filtri")}
           {unusedCount > 0 && <span className="fp-open-count" title={t("{n} non usati", { n: unusedCount })}>{unusedCount}</span>}
@@ -1616,12 +1806,12 @@ export function PipelineGraphView() {
         onPointerCancel={onPointerUp}
         onContextMenu={onContextMenu}
       >
-        <div className="gr-canvas" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
+        <div className="gr-canvas" data-lod={view.k < LOD_K ? "low" : undefined} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
           {marquee && <div className="gr-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
           <svg className="gr-cables" aria-hidden="true">
             {guides?.x.map((x) => <line key={`gx${x}`} className="gr-guide" x1={x} x2={x} y1={-4000} y2={4000} />)}
             {guides?.y.map((y) => <line key={`gy${y}`} className="gr-guide" x1={-4000} x2={4000} y1={y} y2={y} />)}
-            {graph.cables.map((c) => {
+            {vgraph.cables.map((c) => {
               if (!nodeById.has(c.from.node) || !nodeById.has(c.to.node)) return null;
               const a = portAt(c.from, "out");
               const b = portAt(c.to, "in");
@@ -1646,12 +1836,15 @@ export function PipelineGraphView() {
             {wireEnds && <path className="gr-cable gr-wire" d={cablePath(wireEnds.a, wireEnds.b)} />}
           </svg>
 
-          {graph.nodes.map((n) => {
+          {vgraph.nodes.map((n) => {
             const at = pos(n.id);
             const size = nodeSize(n, config);
             const selected = (selection?.type === "node" && selection.id === n.id) || multi.has(n.id);
-            const free = n.kind !== "input" && n.kind !== "output" && isFree(graph, n.id);
-            const errs = nodeErrors.get(n.id);
+            const group = groupOf(n);
+            const free = n.kind !== "input" && n.kind !== "output" && !group && isFree(graph, n.id);
+            const errs = group ? group.members.flatMap((m) => nodeErrors.get(m) ?? []) : nodeErrors.get(n.id);
+            const inId = portNodeId(n, "in");
+            const outId = portNodeId(n, "out");
             const style: CSSProperties = { left: at.x, top: at.y, width: size.w, height: size.h };
             const counts = portCounts(n, config);
             const def = n.kind === "block" ? definitionOf(config, n) : null;
@@ -1664,7 +1857,8 @@ export function PipelineGraphView() {
                 data-selected={selected}
                 data-bypassed={n.bypassed === true}
                 data-free={free}
-                data-error={errs !== undefined}
+                data-error={errs !== undefined && errs.length > 0}
+                data-category={group?.category}
                 data-node={n.id}
                 style={style}
                 title={errs?.join("\n")}
@@ -1780,6 +1974,24 @@ export function PipelineGraphView() {
                     </span>
                   </>
                 )}
+                {group && (
+                  <>
+                    <span className="gr-group-head">
+                      <span className="gr-group-glyph" aria-hidden="true">
+                        {CATEGORY_GLYPH[group.category]}
+                      </span>
+                      <span className="gr-node-label">{groupTitle(config, group.category, group.names)}</span>
+                      {EQ_CATEGORIES.has(group.category) && <span className="gr-group-count">{t("{n} filtri", { n: group.members.length })}</span>}
+                    </span>
+                    {EQ_CATEGORIES.has(group.category) ? (
+                      <MiniCurve config={config} names={group.names} width={size.w - 28} height={28} dim={group.bypassed} />
+                    ) : (
+                      <span className="gr-node-detail gr-group-summary">
+                        {t("{n} filtri", { n: group.members.length })} · {groupSummary(config, group.names)}
+                      </span>
+                    )}
+                  </>
+                )}
                 {(n.kind === "input" || n.kind === "output") && (
                   <>
                     <span className="gr-node-label">{labelOf(n)}</span>
@@ -1788,16 +2000,16 @@ export function PipelineGraphView() {
                 )}
                 {Array.from({ length: counts.inputs }, (_, i) => {
                   const p = portPoint(n, config, at, "in", i);
-                  const cable = graph.cables.find((c) => c.to.node === n.id && c.to.port === i);
-                  const perr = portErrors.get(`${n.id}#${i}`);
+                  const cable = graph.cables.find((c) => c.to.node === inId && c.to.port === i);
+                  const perr = portErrors.get(`${inId}#${i}`);
                   return (
                     <i
                       key={`i${i}`}
                       className="gr-port gr-port-in"
                       data-port
                       data-side="in"
-                      data-pending={pending?.node === n.id && pending.side === "in" && pending.port === i}
-                      data-node={n.id}
+                      data-pending={pending?.node === inId && pending.side === "in" && pending.port === i}
+                      data-node={inId}
                       data-index={i}
                       data-filled={cable !== undefined}
                       data-error={perr !== undefined}
@@ -1810,16 +2022,16 @@ export function PipelineGraphView() {
                 })}
                 {Array.from({ length: counts.outputs }, (_, i) => {
                   const p = portPoint(n, config, at, "out", i);
-                  const cable = graph.cables.find((c) => c.from.node === n.id && c.from.port === i);
-                  const perr = portErrors.get(`${n.id}#${i}`);
+                  const cable = graph.cables.find((c) => c.from.node === outId && c.from.port === i);
+                  const perr = portErrors.get(`${outId}#${i}`);
                   return (
                     <i
                       key={`o${i}`}
                       className="gr-port gr-port-out"
                       data-port
                       data-side="out"
-                      data-pending={pending?.node === n.id && pending.side === "out" && pending.port === i}
-                      data-node={n.id}
+                      data-pending={pending?.node === outId && pending.side === "out" && pending.port === i}
+                      data-node={outId}
                       data-index={i}
                       data-filled={cable !== undefined}
                       data-error={perr !== undefined}
@@ -1882,8 +2094,13 @@ export function PipelineGraphView() {
             {pending.side === "out" ? t("Tocca un ingresso per collegare") : t("Tocca un'uscita per collegare")} · {t("tocca il vuoto per annullare")}
           </div>
         )}
-        {selNode && <NodePanel node={selNode} ctx={ctx} onClose={() => setPanel(null)} />}
+        {selNode && groupOf(selNode) ? (
+          <GroupPanel group={groupOf(selNode)!} ctx={ctx} onClose={() => setPanel(null)} onOpenEq={() => openGroupEq(groupOf(selNode)!)} />
+        ) : (
+          selNode && <NodePanel node={selNode} ctx={ctx} onClose={() => setPanel(null)} />
+        )}
       </div>
+      {groupEq && <GroupEqDialog target={groupEq} locked={locked} onLocked={refuseIfLocked} onClose={() => setGroupEq(null)} />}
       {eqOverlay && (
         <div className="gr-eq-backdrop" onPointerDown={(e) => e.target === e.currentTarget && setEqOverlay(null)}>
           <div className="gr-eq-card" role="dialog" aria-label={t("Editor EQ")}>

@@ -37,6 +37,15 @@ export function filterCategory(filter: Filter | undefined): FilterCategory {
   }
 }
 
+/**
+ * Crossover (HP/LP) ed EQ stanno nello stesso blocco: si modificano nella stessa finestra
+ * EQ e il passa-alto di solito apre la catena delle campane.
+ */
+export const groupKind = (category: FilterCategory): string => (category === "crossover" ? "eq" : category);
+
+/** Categoria di un blocco che si allunga con un filtro di `next`: con almeno un EQ diventa EQ. */
+export const mergeCategory = (current: FilterCategory, next: FilterCategory): FilterCategory => (current === "crossover" && next === "eq" ? "eq" : current);
+
 /** Le categorie che si modificano nella finestra EQ. */
 export const EQ_CATEGORIES: ReadonlySet<FilterCategory> = new Set(["eq", "crossover"]);
 
@@ -80,11 +89,12 @@ function groupMembers(config: CamillaConfig, members: GroupMember[], separated: 
   for (const m of members) {
     const category = filterCategory(config.filters?.[m.name]);
     const alone = separated.has(m.name);
-    if (!current || alone || current.category !== category || separated.has(current.members[0].name)) {
-      current = { key: `${category}:${m.name}@${m.step}`, category, members: [m] };
+    if (!current || alone || groupKind(current.category) !== groupKind(category) || separated.has(current.members[0].name)) {
+      current = { key: `${groupKind(category)}:${m.name}@${m.step}`, category, members: [m] };
       groups.push(current);
     } else {
       current.members.push(m);
+      current.category = mergeCategory(current.category, category);
     }
   }
   return groups;
