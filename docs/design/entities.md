@@ -1,6 +1,6 @@
 # Entities, vertical pipeline list, Filters page
 
-Design notes for the next big Pipeline change. Agreed on 2026-11-19 (see the GitHub issue that links here). Supersedes the remaining parts of #3 (copy/paste filters between channels) and finishes #4 (grouped blocks).
+Design notes for the next big Pipeline change (issue #8), agreed on 2026-11-19. Supersedes the remaining parts of #3 (copy/paste filters between channels) and finishes #4 (grouped blocks).
 
 ## Why
 
