@@ -10,7 +10,7 @@ import { chainHasFir, gainFactor, outputChannelCount } from "../eq/chain.ts";
 import type { ChainItem } from "../eq/chain.ts";
 import { linToDb } from "../eq/freq.ts";
 import { formatFreq, formatWidth, subtypeLabel } from "../eq/nodes.ts";
-import { DB_RANGES, MAIN_CHANNEL, buildNodeViews, computeViewChain } from "../eq/plot.ts";
+import { DB_RANGES, MAIN_CHANNEL, buildNodeViews, computeViewChain, focusViews } from "../eq/plot.ts";
 import type { NodeView } from "../eq/plot.ts";
 import { applyStructural, clearError, commitParameters, dismissExternalChange, ensureFirCurves, redo, undo, useEq } from "../state/eq.ts";
 import { useChannelLabels } from "../state/labels.ts";
@@ -168,7 +168,7 @@ function toggleBypass(config: CamillaConfig, view: NodeView): void {
   if (next) applyStructural(next);
 }
 
-function NodePanel({ view, config, params, labels }: { view: NodeView; config: CamillaConfig; params: FilterParameters; labels: readonly string[] }) {
+function NodePanel({ view, config, params, labels, onRemove }: { view: NodeView; config: CamillaConfig; params: FilterParameters; labels: readonly string[]; onRemove: (() => void) | null }) {
   const { node } = view;
   const name = node.name;
   const samplerate = config.devices.samplerate;
@@ -247,8 +247,8 @@ function NodePanel({ view, config, params, labels }: { view: NodeView; config: C
             {view.bypassed ? t("Riattiva") : t("Bypass")}
           </button>
         )}
-        {view.studio && (
-          <button type="button" className="ghost-button danger" onClick={() => applyStructural(removeFilter(config, name))}>
+        {onRemove && (
+          <button type="button" className="ghost-button danger" onClick={onRemove}>
             {t("Elimina")}
           </button>
         )}
@@ -263,7 +263,7 @@ interface MenuState {
   y: number;
 }
 
-function NodeMenu({ menu, view, config, onClose }: { menu: MenuState; view: NodeView | undefined; config: CamillaConfig; onClose: () => void }) {
+function NodeMenu({ menu, view, config, onClose, onRemove }: { menu: MenuState; view: NodeView | undefined; config: CamillaConfig; onClose: () => void; onRemove: (() => void) | null }) {
   useEffect(() => {
     const close = () => onClose();
     window.addEventListener("pointerdown", close);
@@ -301,8 +301,8 @@ function NodeMenu({ menu, view, config, onClose }: { menu: MenuState; view: Node
           {view.bypassed ? t("Riattiva") : t("Bypass")}
         </button>
       )}
-      {view.studio && (
-        <button type="button" role="menuitem" className="danger" onClick={run(() => applyStructural(removeFilter(config, node.name)))}>
+      {onRemove && (
+        <button type="button" role="menuitem" className="danger" onClick={run(onRemove)}>
           {t("Elimina")}
         </button>
       )}
@@ -325,9 +325,19 @@ export interface EqEditorProps {
   onRefuse?: () => void;
   /** Contenuto extra dopo il pannello (la pagina EQ ci mette la tabella dei filtri). */
   renderAside?: (views: NodeView[], shownChannel: number, selection: NodeSelection) => ReactNode;
+  /**
+   * Blocco raggruppato della Pipeline: si vedono e si modificano solo questi filtri;
+   * `onAdd` crea il filtro nuovo dentro il blocco (doppio clic sul grafico).
+   */
+  focus?: {
+    names: readonly string[];
+    onAdd: (config: CamillaConfig, parameters: FilterParameters) => string | null;
+    /** Elimina un filtro del blocco (dalla config e dalla pipeline). */
+    onRemove: (config: CamillaConfig, name: string) => void;
+  };
 }
 
-export function EqEditor({ channel, onChannelChange, initialSelected = null, showChannels = true, onEscape, renderAside, readOnly = false, onRefuse }: EqEditorProps) {
+export function EqEditor({ channel, onChannelChange, initialSelected = null, showChannels = true, onEscape, renderAside, readOnly = false, onRefuse, focus }: EqEditorProps) {
   const chipsRef = useOverflowFade<HTMLDivElement>();
   const connection = useStudio((s) => s.connection);
   const config = useStudio((s) => s.config);
@@ -350,11 +360,21 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
     if (config) ensureFirCurves(config);
   }, [config]);
 
-  const chain = useMemo(
+  const focusNames = focus?.names;
+  const only = useMemo(() => (focusNames ? new Set(focusNames) : null), [focusNames]);
+  const fullChain = useMemo(
     () => (config ? computeViewChain(config, shownChannel, PROBE, { fir }) : null),
     [config, shownChannel, fir],
   );
-  const views = useMemo(() => (config && chain ? buildNodeViews(config, chain) : []), [config, chain]);
+  const chain = useMemo(
+    () => (fullChain && only ? { ...fullChain, items: fullChain.items.filter((item) => only.has(item.name)) } : fullChain),
+    [fullChain, only],
+  );
+  const views = useMemo(() => {
+    if (!config || !fullChain) return [];
+    const all = buildNodeViews(config, fullChain);
+    return only ? focusViews(all, only) : all;
+  }, [config, fullChain, only]);
   const past = useEq((s) => s.past.length);
   const future = useEq((s) => s.future.length);
   const externalChange = useEq((s) => s.externalChange);
@@ -382,6 +402,11 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
     onAdd: (freq, gain) => {
       const cfg = useStudio.getState().config;
       if (!cfg) return;
+      if (focus) {
+        const added = focus.onAdd(cfg, newPeaking(freq, gain, cfg.devices.samplerate));
+        if (added) setSelected(added);
+        return;
+      }
       const channels =
         shownChannel === MAIN_CHANNEL
           ? Array.from({ length: outputChannelCount(cfg) }, (_, i) => i)
@@ -419,8 +444,9 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
       } else if ((e.key === "Delete" || e.key === "Backspace") && selected) {
         const cfg = useStudio.getState().config;
         const v = views.find((x) => x.node.name === selected);
-        if (cfg && v?.studio) {
-          applyStructural(removeFilter(cfg, selected));
+        if (cfg && v && (focus || v.studio)) {
+          if (focus) focus.onRemove(cfg, selected);
+          else applyStructural(removeFilter(cfg, selected));
           setSelected(null);
         }
       } else if (e.key === "Escape") {
@@ -430,7 +456,7 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selected, views, onEscape, readOnly]);
+  }, [selected, views, onEscape, readOnly, focus]);
 
   if (!config || !chain) {
     return (
@@ -444,6 +470,18 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
   }
 
   const selectedView = views.find((v) => v.node.name === selected);
+  /** Chi si può eliminare da qui: nel blocco tutti, altrimenti solo i filtri di Studio. */
+  const removerFor = (view: NodeView | undefined): (() => void) | null => {
+    if (!view || (!focus && !view.studio)) return null;
+    const name = view.node.name;
+    return () => {
+      const cfg = useStudio.getState().config;
+      if (!cfg) return;
+      if (focus) focus.onRemove(cfg, name);
+      else applyStructural(removeFilter(cfg, name));
+      setSelected(null);
+    };
+  };
   const selectedParams = selected ? paramsOf(config, selected) : null;
   const hasFir = chainHasFir(chain);
   const firLoading = chain.items.some(
@@ -548,6 +586,7 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
           showDelay={showDelay}
           selected={selected}
           attach={attach}
+          only={only}
         />
 
         <div className="eq-legend">
@@ -576,11 +615,17 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
 
         {selectedView && selectedParams ? (
           <fieldset className="eq-readonly-fs" disabled={readOnly} ref={panelRef}>
-            <NodePanel view={selectedView} config={config} params={selectedParams} labels={labels} />
+            <NodePanel view={selectedView} config={config} params={selectedParams} labels={labels} onRemove={removerFor(selectedView)} />
           </fieldset>
         ) : null}
         {menu && (
-          <NodeMenu menu={menu} view={views.find((v) => v.node.name === menu.name)} config={config} onClose={closeMenu} />
+          <NodeMenu
+            menu={menu}
+            view={views.find((v) => v.node.name === menu.name)}
+            config={config}
+            onClose={closeMenu}
+            onRemove={removerFor(views.find((v) => v.node.name === menu.name))}
+          />
         )}
 
         <ChainStrip items={chain.items} views={views} />

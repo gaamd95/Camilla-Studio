@@ -119,4 +119,11 @@ export const layoutApi = {
   },
   save: (config: string, nodes: Record<string, { x: number; y: number }>) =>
     call<{ ok: boolean }>("PUT", `/api/layout/${encodeURIComponent(config)}`, { nodes }),
+  /** Filtri separati dai blocchi raggruppati della Pipeline (assente = nessuno). */
+  getSeparated: async (config: string): Promise<string[]> => {
+    const body = await call<{ separated?: string[] }>("GET", `/api/layout/${encodeURIComponent(config)}`);
+    return Array.isArray(body.separated) ? body.separated : [];
+  },
+  saveSeparated: (config: string, separated: readonly string[]) =>
+    call<{ ok: boolean }>("PUT", `/api/layout/${encodeURIComponent(config)}/groups`, { separated }),
 };

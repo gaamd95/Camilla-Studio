@@ -9,6 +9,7 @@ import {
   PLOT_POINTS,
   buildNodeViews,
   computeViewChain,
+  focusViews,
   dbTicks,
   displayFMax,
   freqTicks,
@@ -57,6 +58,11 @@ export interface EqGraphProps {
   attach?: (api: GraphApi) => () => void;
   /** Suggerimento mostrato quando il canale non ha nodi. */
   emptyHint?: string;
+  /**
+   * Solo questi filtri (blocco raggruppato della Pipeline): nodi e curve singole
+   * limitati a loro, e la curva totale è la loro risposta combinata.
+   */
+  only?: ReadonlySet<string> | null;
 }
 
 const COLOR = {
@@ -409,8 +415,10 @@ export function EqGraph(props: EqGraphProps) {
         grid = { samplerate, freqs: logFreqGrid(PLOT_F_MIN, displayFMax(samplerate), PLOT_POINTS) };
       }
       const p = propsRef.current;
-      const chain = computeViewChain(config, p.channel, grid.freqs, { fir: useEq.getState().fir });
-      const views = buildNodeViews(config, chain);
+      const full = computeViewChain(config, p.channel, grid.freqs, { fir: useEq.getState().fir });
+      const only = p.only;
+      const chain = only ? { ...full, items: full.items.filter((item) => only.has(item.name)) } : full;
+      const views = only ? focusViews(buildNodeViews(config, full), only) : buildNodeViews(config, full);
       const scale = draw(canvas, { ...p, config, chain, freqs: grid.freqs, views, ui });
       scene = scale ? { scale, views, config } : null;
     };

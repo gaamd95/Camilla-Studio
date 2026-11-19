@@ -165,5 +165,23 @@ const en: Record<string, string> = {
   "Tutti i filtri definiti: dove sono usati, riusarli, spostarli, eliminarli": "All defined filters: where they are used, reuse, move or delete them",
   "{n} non usati": "{n} unused",
   "\"{name}\" è stato tolto dallo step e ora non è usato: resta definito e lo trovi in Filtri.": "\"{name}\" was removed from the step and is now unused: it stays defined and you can find it in Filters.",
+  // Grouped blocks (issue #4)
+  "EQ del blocco": "Block EQ",
+  "{n} filtri": "{n} filters",
+  "Doppio clic sul grafico per aggiungere un filtro al blocco. La curva è la risposta dei soli filtri del blocco.": "Double-click the graph to add a filter to the block. The curve is the response of the block's filters only.",
+  "inv": "inv",
+  "Clic per vedere i filtri del blocco": "Click to see the block's filters",
+  "Apri l'EQ del blocco: grafico e tabella": "Open the block EQ: graph and table",
+  "Apri EQ del blocco": "Open block EQ",
+  "Mostra questi filtri uno per uno": "Show these filters one by one",
+  "Separa": "Ungroup",
+  "Elimina gli step {a}–{b}": "Delete steps {a}–{b}",
+  "Rimetti nel blocco": "Put back in the block",
+  "Rimetti {name} nel blocco": "Put {name} back in the block",
+  "Unisce gli step consecutivi sugli stessi canali e raggruppa i filtri per categoria (crossover, EQ, ritardo e guadagno, FIR). La config non cambia.": "Merges consecutive steps on the same channels and groups filters by category (crossover, EQ, delay and gain, FIR). The config does not change.",
+  "Raggruppa": "Group",
+  "Eliminare gli step?": "Delete the steps?",
+  "Gli step {a}–{b} vengono tolti dalla pipeline. I filtri restano definiti nella config.": "Steps {a}–{b} are removed from the pipeline. The filters stay defined in the config.",
+  "Ritardo e guadagno": "Delay and gain",
 };
 export default en;

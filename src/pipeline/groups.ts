@@ -1,0 +1,251 @@
+// Camilla Studio - blocchi raggruppati della Pipeline (issue #4).
+// Il raggruppamento è solo di Studio: nella config restano gli step Filter di sempre.
+//
+// Regola:
+// - una "corsa" (run) è una sequenza di step Filter consecutivi con lo stesso insieme
+//   esatto di canali e lo stesso stato di bypass;
+// - dentro una corsa, i filtri consecutivi della stessa categoria formano un gruppo;
+// - un filtro marcato "separato" dall'utente fa gruppo da solo.
+
+import type { CamillaConfig, Filter, FilterStep, PipelineStep } from "../types/camilla.ts";
+import { accumulateBiquadResponse, biquadCoefficients } from "../eq/biquad.ts";
+import type { BiquadCoefficients, BiquadParameters } from "../eq/biquad.ts";
+import { comboCoefficients } from "../eq/biquadcombo.ts";
+import type { BiquadComboParameters } from "../eq/biquadcombo.ts";
+import { linToDb, unityResponse } from "../eq/freq.ts";
+
+export type FilterCategory = "crossover" | "eq" | "dyn" | "fir" | "other";
+
+const CROSSOVER_BIQUAD = new Set(["Highpass", "Lowpass", "HighpassFO", "LowpassFO"]);
+const CROSSOVER_COMBO = new Set(["LinkwitzRileyHighpass", "LinkwitzRileyLowpass", "ButterworthHighpass", "ButterworthLowpass"]);
+
+export function filterCategory(filter: Filter | undefined): FilterCategory {
+  if (!filter) return "other";
+  const sub = (filter.parameters as { type?: unknown } | null)?.type;
+  switch (filter.type) {
+    case "Biquad":
+      return CROSSOVER_BIQUAD.has(String(sub)) ? "crossover" : "eq";
+    case "BiquadCombo":
+      return CROSSOVER_COMBO.has(String(sub)) ? "crossover" : "eq";
+    case "Gain":
+    case "Delay":
+      return "dyn";
+    case "Conv":
+      return "fir";
+    default:
+      return "other";
+  }
+}
+
+/** Le categorie che si modificano nella finestra EQ. */
+export const EQ_CATEGORIES: ReadonlySet<FilterCategory> = new Set(["eq", "crossover"]);
+
+export interface GroupMember {
+  /** Indice dello step nella pipeline. */
+  step: number;
+  /** Posizione del filtro in `names` dello step. */
+  position: number;
+  name: string;
+}
+
+export interface FilterGroup {
+  /** Chiave stabile finché non cambia il primo filtro: categoria + primo nome + step. */
+  key: string;
+  category: FilterCategory;
+  members: GroupMember[];
+}
+
+export interface FilterRun {
+  /** Primo e ultimo step (compresi). */
+  start: number;
+  end: number;
+  channels: number[] | null;
+  bypassed: boolean;
+  groups: FilterGroup[];
+}
+
+export type PipelineUnit = { kind: "step"; index: number } | { kind: "run"; run: FilterRun };
+
+export const unitStart = (u: PipelineUnit) => (u.kind === "step" ? u.index : u.run.start);
+export const unitEnd = (u: PipelineUnit) => (u.kind === "step" ? u.index : u.run.end);
+
+function channelKey(step: FilterStep): string {
+  return step.channels == null ? "*" : [...new Set(step.channels)].sort((a, b) => a - b).join(",");
+}
+
+/** Raggruppa i filtri di una sequenza di step (una corsa). */
+function groupMembers(config: CamillaConfig, members: GroupMember[], separated: ReadonlySet<string>): FilterGroup[] {
+  const groups: FilterGroup[] = [];
+  let current: FilterGroup | null = null;
+  for (const m of members) {
+    const category = filterCategory(config.filters?.[m.name]);
+    const alone = separated.has(m.name);
+    if (!current || alone || current.category !== category || separated.has(current.members[0].name)) {
+      current = { key: `${category}:${m.name}@${m.step}`, category, members: [m] };
+      groups.push(current);
+    } else {
+      current.members.push(m);
+    }
+  }
+  return groups;
+}
+
+/**
+ * La pipeline vista a blocchi: gli step Mixer e Processor restano da soli,
+ * gli step Filter si uniscono in corse con i loro gruppi.
+ */
+export function groupPipeline(config: CamillaConfig, separated: ReadonlySet<string> = new Set()): PipelineUnit[] {
+  const pipeline = config.pipeline ?? [];
+  const units: PipelineUnit[] = [];
+  let i = 0;
+  while (i < pipeline.length) {
+    const step = pipeline[i];
+    if (step.type !== "Filter") {
+      units.push({ kind: "step", index: i });
+      i++;
+      continue;
+    }
+    const key = channelKey(step);
+    const bypassed = step.bypassed === true;
+    let end = i;
+    while (
+      end + 1 < pipeline.length &&
+      pipeline[end + 1].type === "Filter" &&
+      channelKey(pipeline[end + 1] as FilterStep) === key &&
+      (pipeline[end + 1].bypassed === true) === bypassed
+    ) {
+      end++;
+    }
+    const members: GroupMember[] = [];
+    for (let s = i; s <= end; s++) {
+      (pipeline[s] as FilterStep).names.forEach((name, position) => members.push({ step: s, position, name }));
+    }
+    units.push({
+      kind: "run",
+      run: {
+        start: i,
+        end,
+        channels: step.channels == null ? null : [...new Set(step.channels)].sort((a, b) => a - b),
+        bypassed,
+        groups: groupMembers(config, members, separated),
+      },
+    });
+    i = end + 1;
+  }
+  return units;
+}
+
+// ---------------------------------------------------------------------------
+// Modifiche a una corsa (tutte in una sola nuova config: un solo Annulla)
+// ---------------------------------------------------------------------------
+
+function mapRange(config: CamillaConfig, start: number, end: number, change: (s: PipelineStep) => PipelineStep): CamillaConfig {
+  return { ...config, pipeline: (config.pipeline ?? []).map((s, i) => (i >= start && i <= end ? change(s) : s)) };
+}
+
+/** Stessi canali per tutti gli step della corsa (`null` = tutti); un insieme vuoto non è ammesso. */
+export function setRangeChannels(config: CamillaConfig, start: number, end: number, channels: readonly number[] | null): CamillaConfig {
+  const next = channels === null ? null : [...new Set(channels)].sort((a, b) => a - b);
+  if (next !== null && next.length === 0) return config;
+  return mapRange(config, start, end, (s) => (s.type === "Filter" ? { ...s, channels: next } : s));
+}
+
+export function setRangeBypass(config: CamillaConfig, start: number, end: number, bypassed: boolean): CamillaConfig {
+  return mapRange(config, start, end, (s) => ({ ...s, bypassed }));
+}
+
+export function deleteRange(config: CamillaConfig, start: number, end: number): CamillaConfig {
+  return { ...config, pipeline: (config.pipeline ?? []).filter((_, i) => i < start || i > end) };
+}
+
+/**
+ * Sposta gli step start..end in modo che finiscano prima dello step che oggi è
+ * in posizione `insertAt` (0…lunghezza, contata sulla pipeline attuale).
+ * Restituisce la stessa config se `insertAt` cade dentro la corsa.
+ */
+export function moveRange(config: CamillaConfig, start: number, end: number, insertAt: number): CamillaConfig {
+  const pipeline = config.pipeline ?? [];
+  if (start < 0 || end >= pipeline.length || start > end) return config;
+  if (insertAt >= start && insertAt <= end + 1) return config;
+  if (insertAt < 0 || insertAt > pipeline.length) return config;
+  const block = pipeline.slice(start, end + 1);
+  const rest = [...pipeline.slice(0, start), ...pipeline.slice(end + 1)];
+  const at = insertAt > end ? insertAt - block.length : insertAt;
+  rest.splice(at, 0, ...block);
+  return { ...config, pipeline: rest };
+}
+
+/**
+ * Aggiunge al gruppo un filtro nuovo, subito dopo il suo ultimo filtro (stesso step).
+ * Nome `<base>_<n>`: i nomi `eq_<canali>_<n>` restano riservati all'EQ di Studio.
+ */
+export function addFilterToGroup(
+  config: CamillaConfig,
+  group: FilterGroup,
+  filter: Filter,
+  base = "PEQ",
+): { config: CamillaConfig; name: string } | null {
+  const last = group.members[group.members.length - 1];
+  const step = config.pipeline?.[last?.step ?? -1];
+  if (!last || step?.type !== "Filter") return null;
+  const taken = { ...config.filters, ...config.processors };
+  let name = `${base}_1`;
+  for (let n = 2; name in taken; n++) name = `${base}_${n}`;
+  const names = [...step.names];
+  names.splice(last.position + 1, 0, name);
+  return {
+    name,
+    config: {
+      ...config,
+      filters: { ...config.filters, [name]: filter },
+      pipeline: (config.pipeline ?? []).map((s, i) => (i === last.step ? { ...step, names } : s)),
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Anteprima di un gruppo
+// ---------------------------------------------------------------------------
+
+/** Sezioni biquad di un filtro EQ; null per gli altri tipi o parametri non validi. */
+function sectionsOf(filter: Filter | undefined, samplerate: number): BiquadCoefficients[] | null {
+  try {
+    if (filter?.type === "Biquad") return [biquadCoefficients(samplerate, filter.parameters as unknown as BiquadParameters)];
+    if (filter?.type === "BiquadCombo") return comboCoefficients(samplerate, filter.parameters as unknown as BiquadComboParameters);
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/** Modulo in dB della risposta combinata dei filtri EQ del gruppo; null se non ce ne sono. */
+export function groupMagnitudeDb(config: CamillaConfig, names: readonly string[], freqs: ArrayLike<number>): Float64Array | null {
+  const samplerate = config.devices.samplerate;
+  const acc = unityResponse(freqs.length);
+  let any = false;
+  for (const name of names) {
+    const sections = sectionsOf(config.filters?.[name], samplerate);
+    if (!sections) continue;
+    for (const c of sections) accumulateBiquadResponse(acc, c, freqs, samplerate);
+    any = true;
+  }
+  if (!any) return null;
+  const out = new Float64Array(freqs.length);
+  for (let i = 0; i < out.length; i++) {
+    const db = linToDb(Math.hypot(acc.re[i], acc.im[i]));
+    out[i] = Number.isFinite(db) ? db : -120;
+  }
+  return out;
+}
+
+/** Frequenze di taglio dei crossover del gruppo, in ordine. */
+export function crossoverFreqs(config: CamillaConfig, names: readonly string[]): number[] {
+  const out: number[] = [];
+  for (const name of names) {
+    const f = config.filters?.[name];
+    if (filterCategory(f) !== "crossover") continue;
+    const freq = (f!.parameters as { freq?: unknown }).freq;
+    if (typeof freq === "number") out.push(freq);
+  }
+  return out;
+}

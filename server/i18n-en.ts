@@ -51,6 +51,7 @@ export const EN: Record<string, string> = {
   "layout non valido": "invalid layout",
   "troppi nodi nel layout": "too many nodes in the layout",
   "posizione non valida": "invalid position",
+  "elenco non valido": "invalid list",
   // accesso remoto
   '"{raw}" non è un indirizzo valido': '"{raw}" is not a valid address',
   '"{raw}": prefisso di rete non valido (0-32)': '"{raw}": invalid network prefix (0-32)',

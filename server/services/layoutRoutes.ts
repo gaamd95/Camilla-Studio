@@ -28,6 +28,28 @@ export function parseLayout(body: unknown): LayoutNodes {
   return { ...result };
 }
 
+const MAX_SEPARATED = 5000;
+
+/**
+ * Filtri che l'utente ha "separato" dal loro blocco raggruppato (issue #4):
+ * corpo { separated: string[] }, nomi non vuoti e senza doppioni.
+ */
+export function parseSeparated(body: unknown): string[] {
+  const list = (body as { separated?: unknown } | null)?.separated;
+  if (!Array.isArray(list) || list.length > MAX_SEPARATED) throw new FileError("elenco non valido");
+  const out = new Set<string>();
+  for (const name of list) {
+    if (typeof name !== "string" || name === "" || name.length > 300) throw new FileError("elenco non valido");
+    out.add(name);
+  }
+  return [...out].sort();
+}
+
+interface LayoutFile {
+  nodes: LayoutNodes | null;
+  separated: string[];
+}
+
 /**
  * Posizioni dei nodi della vista Pipeline: sono un dato di Studio, non di
  * CamillaDSP. Stanno in data/layout/<nome-config>.json (fuori da Git).
@@ -42,16 +64,53 @@ export function registerLayout(app: FastifyInstance, rootDir: string): void {
     }
   };
 
-  app.get<{ Params: { config: string } }>("/api/layout/:config", async (request) => {
-    const file = fileOf(request.params.config);
-    if (!existsSync(file)) return { nodes: null };
+  const readLayout = (file: string): LayoutFile => {
+    if (!existsSync(file)) return { nodes: null, separated: [] };
+    let raw: unknown;
     try {
-      // il vecchio campo `locked` dei file esistenti è ignorato: il blocco è globale (edit_lock)
-      return { nodes: parseLayout(JSON.parse(readFileSync(file, "utf8"))) };
+      raw = JSON.parse(readFileSync(file, "utf8"));
     } catch {
-      return { nodes: null };
+      return { nodes: null, separated: [] };
     }
+    // il vecchio campo `locked` dei file esistenti è ignorato: il blocco è globale (edit_lock)
+    let nodes: LayoutNodes | null = null;
+    let separated: string[] = [];
+    try {
+      nodes = parseLayout(raw);
+    } catch {
+      nodes = null;
+    }
+    try {
+      separated = parseSeparated(raw);
+    } catch {
+      separated = [];
+    }
+    return { nodes, separated };
+  };
+  const writeLayout = (file: string, data: LayoutFile) => {
+    mkdirSync(dir, { recursive: true });
+    const tmp = `${file}.tmp`;
+    const body: Record<string, unknown> = { nodes: data.nodes ?? {} };
+    if (data.separated.length > 0) body.separated = data.separated;
+    writeFileSync(tmp, JSON.stringify(body), "utf8");
+    renameSync(tmp, file);
+  };
+
+  app.get<{ Params: { config: string } }>("/api/layout/:config", async (request) => {
+    const { nodes, separated } = readLayout(fileOf(request.params.config));
+    return separated.length > 0 ? { nodes, separated } : { nodes };
   });
+
+  app.put<{ Params: { config: string }; Body: unknown }>(
+    "/api/layout/:config/groups",
+    { preHandler: sameOriginOnly },
+    async (request) => {
+      const file = fileOf(request.params.config);
+      const separated = parseSeparated(request.body);
+      writeLayout(file, { nodes: readLayout(file).nodes, separated });
+      return { ok: true };
+    },
+  );
 
   app.put<{ Params: { config: string }; Body: unknown }>(
     "/api/layout/:config",
@@ -59,10 +118,8 @@ export function registerLayout(app: FastifyInstance, rootDir: string): void {
     async (request) => {
       const file = fileOf(request.params.config);
       const nodes = parseLayout(request.body);
-      mkdirSync(dir, { recursive: true });
-      const tmp = `${file}.tmp`;
-      writeFileSync(tmp, JSON.stringify({ nodes }), "utf8");
-      renameSync(tmp, file);
+      // i filtri separati dai blocchi restano com'erano
+      writeLayout(file, { nodes, separated: readLayout(file).separated });
       return { ok: true };
     },
   );

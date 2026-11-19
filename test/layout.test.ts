@@ -79,3 +79,44 @@ describe("layout della Pipeline", () => {
     expect(() => parseLayout({ nodes: [] })).toThrow();
   });
 });
+
+describe("filtri separati dai blocchi", () => {
+  it("si salvano accanto alle posizioni senza toccarle, e viceversa", async () => {
+    const nodes = { "in:0": { x: 1, y: 2 } };
+    await app.inject({ method: "PUT", url: "/api/layout/main.yml", headers: host, payload: { nodes } });
+    let res = await app.inject({ method: "PUT", url: "/api/layout/main.yml/groups", headers: host, payload: { separated: ["b3", "a1", "b3"] } });
+    expect(res.statusCode).toBe(200);
+    res = await app.inject({ method: "GET", url: "/api/layout/main.yml" });
+    expect(res.json()).toEqual({ nodes, separated: ["a1", "b3"] });
+
+    // salvare le posizioni non perde i filtri separati
+    await app.inject({ method: "PUT", url: "/api/layout/main.yml", headers: host, payload: { nodes: { "in:0": { x: 5, y: 5 } } } });
+    res = await app.inject({ method: "GET", url: "/api/layout/main.yml" });
+    expect(res.json()).toEqual({ nodes: { "in:0": { x: 5, y: 5 } }, separated: ["a1", "b3"] });
+
+    // elenco vuoto: il campo sparisce
+    await app.inject({ method: "PUT", url: "/api/layout/main.yml/groups", headers: host, payload: { separated: [] } });
+    res = await app.inject({ method: "GET", url: "/api/layout/main.yml" });
+    expect(res.json()).toEqual({ nodes: { "in:0": { x: 5, y: 5 } } });
+  });
+
+  it("senza posizioni salvate restituisce nodes: null", async () => {
+    await app.inject({ method: "PUT", url: "/api/layout/new.yml/groups", headers: host, payload: { separated: ["x"] } });
+    const res = await app.inject({ method: "GET", url: "/api/layout/new.yml" });
+    expect(res.json()).toEqual({ nodes: {}, separated: ["x"] });
+  });
+
+  it("rifiuta elenchi non validi e origini estranee", async () => {
+    let res = await app.inject({ method: "PUT", url: "/api/layout/a.yml/groups", headers: host, payload: { separated: [1] } });
+    expect(res.statusCode).toBe(400);
+    res = await app.inject({ method: "PUT", url: "/api/layout/a.yml/groups", headers: host, payload: {} });
+    expect(res.statusCode).toBe(400);
+    res = await app.inject({
+      method: "PUT",
+      url: "/api/layout/a.yml/groups",
+      headers: { ...host, origin: "http://evil.example" },
+      payload: { separated: [] },
+    });
+    expect(res.statusCode).toBe(403);
+  });
+});

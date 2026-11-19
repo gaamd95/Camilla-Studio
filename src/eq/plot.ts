@@ -211,6 +211,13 @@ export function buildNodeViews(config: CamillaConfig, chain: ChannelChain): Node
   return views;
 }
 
+/** Solo i nodi di un blocco (Pipeline), numerati e colorati da 1 dentro il blocco. */
+export function focusViews(views: readonly NodeView[], only: ReadonlySet<string>): NodeView[] {
+  return views
+    .filter((v) => only.has(v.node.name))
+    .map((v, index) => ({ ...v, index, color: nodeColor(index) }));
+}
+
 /** Il nodo più vicino a un punto, entro `radius` pixel. */
 export function nodeAt(
   views: readonly NodeView[],
