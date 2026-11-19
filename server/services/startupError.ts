@@ -46,8 +46,17 @@ export function linesSinceLastStart(text: string): string[] {
       break;
     }
   }
-  return lines.slice(start).map((l) => l.trim()).filter((l) => l !== "");
+  return lines
+    .slice(start)
+    .map((l) => l.replace(ANSI, "").trim())
+    .filter((l) => l !== "");
 }
+
+/** Codici colore ANSI: CamillaDSP colora "ERROR" anche quando scrive su file. */
+const ANSI = /\x1b\[[0-9;]*[A-Za-z]/g;
+
+/** Riga con il motivo preciso di una config non valida (CamillaDSP la scrive dopo "Invalid config file!"). */
+const CONFIG_REASON = /missing field|unknown field|unknown variant|invalid type|invalid value|duplicate field|at line \d+ column \d+/i;
 
 const quoted = (line: string, after?: RegExp): string | undefined => {
   const source = after ? line.slice((after.exec(line)?.index ?? 0)) : line;
@@ -110,7 +119,12 @@ const ERROR_LINE = /\b(error|failed|panicked|fatal)\b/i;
 export function parseStartupError(lines: string[]): StartupError | null {
   const candidates = lines.filter((l) => !START_MARKER.test(l));
   for (const rule of RULES) {
-    const line = candidates.find((l) => rule.test.test(l));
+    let line = candidates.find((l) => rule.test.test(l));
+    if (line && rule.kind === "config_invalid" && !CONFIG_REASON.test(line)) {
+      // "Invalid config file!" da solo non dice niente: si mostra anche la riga col motivo.
+      const reason = candidates.find((l) => CONFIG_REASON.test(l));
+      if (reason) line = `${line} ${reason}`;
+    }
     if (line) {
       const extra = rule.extract?.(line) ?? {};
       const out: StartupError = { kind: rule.kind, detail: line };

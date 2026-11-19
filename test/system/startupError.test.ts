@@ -107,6 +107,27 @@ describe("startupErrorFromLog", () => {
     writeFileSync(file, `===== x Camilla Studio avvia: a\n${TS} Invalid config file! missing field \`devices\`\n`);
     expect(startupErrorFromLog(file)?.kind).toBe("config_invalid");
   });
+
+  it("log reale di CamillaDSP 4.1.3: niente codici colore, motivo dalla riga dopo", () => {
+    const file = path.join(dir, "camilladsp.log");
+    writeFileSync(
+      file,
+      [
+        "===== x Camilla Studio avvia: a",
+        "2026-11-19 22:48:51.638624 INFO [camilladsp] <src\\bin.rs:847> CamillaDSP version 4.1.3 (05e9cfc)",
+        "2026-11-19 22:48:51.639743 \x1b[38;5;196mERROR\x1b[0m [camilladsp] <src\\bin.rs:1010> Invalid config file!",
+        "devices: unknown variant `S32`, expected one of `S16_LE`, `S32_LE` at line 2 column 3",
+        "",
+      ].join("\n"),
+    );
+    const found = startupErrorFromLog(file);
+    expect(found?.kind).toBe("config_invalid");
+    expect(found?.detail).not.toContain("\x1b");
+    expect(found?.detail).toBe(
+      "2026-11-19 22:48:51.639743 ERROR [camilladsp] <src\\bin.rs:1010> Invalid config file! " +
+        "devices: unknown variant `S32`, expected one of `S16_LE`, `S32_LE` at line 2 column 3",
+    );
+  });
 });
 
 const DUMMY = path.join(path.dirname(fileURLToPath(import.meta.url)), "dummyCamilla.mjs");
