@@ -3,6 +3,13 @@ const en: Record<string, string> = {
   // Ascolto: brano in riproduzione
   "Brano in riproduzione": "Now playing",
   "Brano precedente": "Previous track",
+  "Ricarica Camilla Studio": "Reload Camilla Studio",
+  "{n} in mute": "{n} muted",
+  "Mostra i dettagli": "Show details",
+  "Nascondi i dettagli": "Hide details",
+  "Apri il brano a schermo intero": "Open the track full screen",
+  "Togli il mute a {name}": "Unmute {name}",
+  "Mute {name}": "Mute {name}",
   "Brano successivo": "Next track",
   "Riproduci": "Play",
   "Pausa": "Pause",

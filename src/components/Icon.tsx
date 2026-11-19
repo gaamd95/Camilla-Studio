@@ -1,4 +1,4 @@
-export type IconName = "meters" | "channels" | "eq" | "mixer" | "pipeline" | "configs" | "devices" | "system" | "lock" | "sync" | "sync-in" | "play" | "pause" | "next" | "previous" | "note";
+export type IconName = "meters" | "channels" | "eq" | "mixer" | "pipeline" | "configs" | "devices" | "system" | "lock" | "sync" | "sync-in" | "play" | "pause" | "next" | "previous" | "note" | "chevron-down" | "volume-low" | "volume-high";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   meters: (
@@ -92,6 +92,16 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <>
       <path d="M19 6.3v11.4a.7.7 0 0 1-1.1.6l-8.4-5.7a.7.7 0 0 1 0-1.2l8.4-5.7a.7.7 0 0 1 1.1.6z" fill="currentColor" />
       <path d="M5.5 5.5v13" strokeWidth="2.2" />
+    </>
+  ),
+  /** chiude la vista espansa del brano (scende verso il basso) */
+  "chevron-down": <path d="M6 9l6 6 6-6" />,
+  /** volume nella vista espansa del brano */
+  "volume-low": <path d="M4 9.5h3l4-3.5v12l-4-3.5H4z" fill="currentColor" />,
+  "volume-high": (
+    <>
+      <path d="M3 9.5h3l4-3.5v12l-4-3.5H3z" fill="currentColor" />
+      <path d="M14 9a4 4 0 0 1 0 6M16.8 6.5a7.5 7.5 0 0 1 0 11" />
     </>
   ),
   /** segnaposto della copertina */

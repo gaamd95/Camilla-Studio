@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { activeConfigName, refreshLists, switchConfig, useConfigFiles, useUnsaved } from "../state/configFiles.ts";
 import { locale, t } from "../i18n/index.ts";
 import { UNLOCK_HINT, useEditLock } from "../state/lock.ts";
 import { useStudio } from "../state/store.ts";
+import { useCamillaStatus } from "../state/camillaStatus.ts";
 import type { StopReason } from "../types/camilla.ts";
 
 const STATE_TEXT: Record<string, string> = {
@@ -98,23 +100,54 @@ function ConfigSwitcher({ path }: { path: string | null }) {
 const DASH = "—";
 const percent = (value: number | null) => (value === null ? DASH : `${value.toFixed(1)} %`);
 
-export function StatusBar() {
+/**
+ * Barra di stato in fondo. Sul telefono è un'isola di vetro galleggiante: `trailing` sono i
+ * comandi che lì prendono il posto della barra in alto (lucchetto, connessione), `notice` una riga
+ * sopra (modifiche non salvate).
+ */
+export function StatusBar({ trailing, notice }: { trailing?: ReactNode; notice?: ReactNode } = {}) {
   const s = useStudio();
   const stop = stopReasonText(s.stopReason);
   const nominalRate = s.config?.devices.capture_samplerate ?? s.config?.devices.samplerate ?? null;
   const config = fileName(s.configPath);
   // sul telefono si vedono solo stato e config; il resto si apre a richiesta
   const [details, setDetails] = useState(false);
+  const startupError = useCamillaStatus((c) => c.startupError);
+  // un solo stato: senza connessione a CamillaDSP lo dice qui (il pallino di connessione era un doppione)
+  const stateKey =
+    s.connection === "open" ? (s.state ?? "unknown") : s.connection === "connecting" ? "Connecting" : "Disconnected";
+  const stateText =
+    s.connection === "open"
+      ? s.state
+        ? STATE_TEXT[s.state]
+          ? t(STATE_TEXT[s.state])
+          : s.state
+        : DASH
+      : s.connection === "connecting"
+        ? t("Connessione…")
+        : startupError
+          ? t("CamillaDSP non parte")
+          : t("Non connesso");
 
   return (
     <footer className="statusbar" data-details={details}>
-      <div className="status-item status-state" data-state={s.state ?? "unknown"}>
+      {notice && <div className="status-notice">{notice}</div>}
+      <button
+        type="button"
+        className="status-item status-state"
+        data-state={stateKey}
+        aria-expanded={details}
+        title={details ? t("Nascondi i dettagli") : t("Mostra i dettagli")}
+        onClick={() => setDetails((v) => !v)}
+      >
         <span className="led" />
-        <span className="status-value">{s.state ? (STATE_TEXT[s.state] ? t(STATE_TEXT[s.state]) : s.state) : DASH}</span>
-      </div>
+        <span className="status-value">{stateText}</span>
+      </button>
       <button type="button" className="status-more" aria-expanded={details} onClick={() => setDetails((v) => !v)}>
         {details ? t("Meno") : t("Dettagli")}
       </button>
+      {/* sul telefono: config e comandi restano nella prima riga, i dettagli vanno a capo */}
+      <div className="status-break" aria-hidden="true" />
       {stop && <Item className="status-stop" label={t("Motivo dello stop")} value={stop} />}
       <Item
         label={t("Capture rate")}
@@ -139,6 +172,7 @@ export function StatusBar() {
       <Item label={t("Resampler")} value={percent(s.resamplerLoad)} title={t("Carico del resampler")} />
       <div className="status-spacer" />
       {config && <ConfigSwitcher path={s.configPath} />}
+      {trailing && <div className="status-trailing">{trailing}</div>}
       <Item label="CamillaDSP" value={s.version ? `v${s.version}` : DASH} />
     </footer>
   );

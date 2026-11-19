@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { t } from "../i18n/index.ts";
 import { FADER_MAX_DB, FADER_MIN_DB } from "../components/FaderStrip.tsx";
@@ -30,6 +30,7 @@ function HFader({
   mute,
   enabled,
   big = false,
+  card = false,
   badge,
   extra,
   onVolume,
@@ -40,6 +41,8 @@ function HFader({
   mute: boolean;
   enabled: boolean;
   big?: boolean;
+  /** Scheda del telefono: cursore a tutta larghezza, Mute e `extra` in una riga sotto. */
+  card?: boolean;
   badge?: ReactNode;
   /** Elemento in più nella riga del titolo (es. il pulsante Aux). */
   extra?: ReactNode;
@@ -49,8 +52,19 @@ function HFader({
   const [drag, setDrag] = useState<number | null>(null);
   const shown = drag ?? volume;
   const fraction = shown === null ? 0 : toFraction(shown);
+  const muteButton = (
+    <button
+      type="button"
+      className="mute-button"
+      aria-pressed={mute}
+      disabled={!enabled || shown === null}
+      onClick={() => onMute(!mute)}
+    >
+      {t("Mute")}
+    </button>
+  );
   return (
-    <div className={big ? "hfader hfader-big" : "hfader"} data-muted={mute}>
+    <div className={`hfader${big ? " hfader-big" : ""}${card ? " hfader-card" : ""}`} data-muted={mute}>
       <div className="hfader-head">
         <span className="hfader-name">{name}</span>
         {badge}
@@ -58,7 +72,7 @@ function HFader({
           {shown === null ? "—" : formatDb(shown)}
           <small>dB</small>
         </span>
-        {extra}
+        {!card && extra}
       </div>
       <div className="hfader-row">
         <div className="hfader-rail" style={{ ["--f" as string]: fraction }}>
@@ -84,16 +98,14 @@ function HFader({
             onBlur={() => setDrag(null)}
           />
         </div>
-        <button
-          type="button"
-          className="mute-button"
-          aria-pressed={mute}
-          disabled={!enabled || shown === null}
-          onClick={() => onMute(!mute)}
-        >
-          {t("Mute")}
-        </button>
+        {!card && muteButton}
       </div>
+      {card && (
+        <div className="hfader-actions">
+          {muteButton}
+          {extra}
+        </div>
+      )}
     </div>
   );
 }
@@ -144,9 +156,42 @@ export function PhoneListen({ faders, enabled, capture, playback, clipped, syncI
   );
   const auxMuted = [1, 2, 3, 4].filter((i) => faders[i]?.mute).length;
 
+  // lo stesso blocco del Main nella scheda in basso e nella vista espansa del brano
+  const mainFader = (
+  <HFader
+    big
+    card
+    name={FADER_NAMES[0]}
+    volume={faders[0]?.volume ?? null}
+    mute={faders[0]?.mute ?? false}
+    enabled={enabled}
+    badge={syncIndex === 0 ? syncBadge : undefined}
+    onVolume={(db) => onVolume(0, db)}
+    onMute={(m) => onMute(0, m)}
+    extra={
+      <button type="button" className="pl-aux-open" aria-haspopup="dialog" onClick={() => setAuxOpen(true)}>
+        Aux
+        {auxMuted > 0 && <span className="pl-aux-note">{t("{n} in mute", { n: auxMuted })}</span>}
+      </button>
+    }
+  />
+  );
+
+  // i meter verticali prendono tutta l'altezza della scheda (che dipende dallo schermo)
+  const metersRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const el = metersRef.current;
+    if (!el) return;
+    const measure = () => el.style.setProperty("--meter-height", `${Math.max(80, el.clientHeight - 58)}px`);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   return (
     <div className="phone-listen">
-      <div className="pl-levels">
+      <section className="pl-levels pl-card">
         <header className="pl-meters-head">
           <h2 className="pl-label">{t("Livelli")}</h2>
           <span className="pl-count">
@@ -158,34 +203,29 @@ export function PhoneListen({ faders, enabled, capture, playback, clipped, syncI
             </button>
           )}
         </header>
-        <div className="pl-group">
-          <h3 className="pl-sublabel">{t("Ingressi")}</h3>
-          <MeterBank horizontal side="capture" labels={capture} />
+        <div className="pl-vmeters" ref={metersRef}>
+          <MeterBank side="capture" labels={capture} />
+          <span className="pl-vsep" aria-hidden="true" />
+          <MeterBank side="playback" labels={playback} />
         </div>
-        <div className="pl-group">
-          <h3 className="pl-sublabel">{t("Uscite")}</h3>
-          <MeterBank horizontal side="playback" labels={playback} />
-        </div>
-      </div>
+      </section>
 
-      <div className="pl-dock">
-        <NowPlayingBar compact />
-        <HFader
-          big
-          name={FADER_NAMES[0]}
-          volume={faders[0]?.volume ?? null}
-          mute={faders[0]?.mute ?? false}
-          enabled={enabled}
-          badge={syncIndex === 0 ? syncBadge : undefined}
-          onVolume={(db) => onVolume(0, db)}
-          onMute={(m) => onMute(0, m)}
-          extra={
-            <button type="button" className="pl-aux-open" aria-haspopup="dialog" onClick={() => setAuxOpen(true)}>
-              Aux
-              {auxMuted > 0 && <span className="pl-aux-dot" title={t("{n} Aux in mute", { n: auxMuted })} />}
-            </button>
-          }
+      <div className="pl-dock pl-card">
+        <NowPlayingBar
+          compact
+          volumeControls={mainFader}
+          volume={{
+            name: FADER_NAMES[0],
+            db: faders[0]?.volume ?? null,
+            mute: faders[0]?.mute ?? false,
+            enabled,
+            min: FADER_MIN_DB,
+            max: FADER_MAX_DB,
+            onVolume: (db) => onVolume(0, db),
+            onMute: (m) => onMute(0, m),
+          }}
         />
+        {mainFader}
       </div>
 
       {auxOpen && (

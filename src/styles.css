@@ -114,7 +114,7 @@ code {
 .app {
   display: grid;
   grid-template-columns: 216px minmax(0, 1fr);
-  grid-template-rows: 56px minmax(0, 1fr) auto;
+  grid-template-rows: calc(56px + env(safe-area-inset-top)) minmax(0, 1fr) auto;
   grid-template-areas:
     "side top"
     "side main"
@@ -344,6 +344,13 @@ code {
 
 .status-state {
   align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .status-state .status-value {
@@ -357,12 +364,14 @@ code {
 }
 
 .status-state[data-state="Paused"] .led,
-.status-state[data-state="Starting"] .led {
+.status-state[data-state="Starting"] .led,
+.status-state[data-state="Connecting"] .led {
   background: var(--yellow);
 }
 
 .status-state[data-state="Inactive"] .led,
-.status-state[data-state="Stalled"] .led {
+.status-state[data-state="Stalled"] .led,
+.status-state[data-state="Disconnected"] .led {
   background: var(--red);
 }
 
@@ -900,8 +909,9 @@ code {
   }
 
   .topbar {
-    height: 48px;
-    padding: 0 14px;
+    /* + barra di stato di iOS quando l'app parte dalla schermata Home (tablet.css: padding-top) */
+    height: calc(48px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 14px 0;
   }
 
   .conn-target {

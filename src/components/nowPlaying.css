@@ -444,3 +444,306 @@
     transition: none;
   }
 }
+
+/* ---------- vista espansa (NowPlayingFull): si apre toccando copertina o titolo ---------- */
+
+.np-open {
+  cursor: pointer;
+}
+
+.np-meta.np-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.np-full-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(5, 3, 10, 0.62);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.np-full {
+  --np-btn: 64px;
+  --np-play: 76px;
+  position: relative;
+  /* clip, non solo hidden: lo sfondo sfocato sporge e con hidden la vista diventerebbe scorrevole
+     (iOS la faceva scorrere, nascondendo la parte alta) */
+  overflow: hidden;
+  overflow: clip;
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 10px 28px 26px;
+  border-radius: 14px;
+  background: #140e1f;
+  color: #fff;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
+  animation: np-full-in 220ms ease-out;
+  transition: transform 200ms ease-out;
+  touch-action: pan-x;
+}
+
+@keyframes np-full-in {
+  from { transform: translateY(40px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+/* sfondo: la copertina sfocata, come nelle app di musica */
+.np-full-bg {
+  position: absolute;
+  inset: -60px;
+  width: calc(100% + 120px);
+  height: calc(100% + 120px);
+  object-fit: cover;
+  filter: blur(48px) saturate(1.3) brightness(0.5);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.np-full > :not(.np-full-bg) {
+  position: relative;
+  z-index: 1;
+}
+
+.np-full-head {
+  display: flex;
+  justify-content: center;
+  min-height: 20px;
+}
+
+/* maniglia: si tocca per chiudere (o si trascina giù la vista) */
+.np-full-grip {
+  display: block;
+  width: 64px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.np-full-grip::before {
+  content: "";
+  display: block;
+  width: 40px;
+  height: 5px;
+  margin: 0 auto;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.4);
+}
+
+/* nella vista espansa tempo e comandi occupano tutta la larghezza (la striscia li allinea in fondo) */
+.np-full .np-time,
+.np-full .np-controls {
+  align-self: stretch;
+}
+
+.np-full .np-full-meta .np-app {
+  display: block;
+  margin-top: 6px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.np-full-art {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.4);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+
+.np-full-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.np-full-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.np-full .np-title {
+  font-size: 21px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.np-full .np-sub {
+  font-size: 16px;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+/* tempo: barra larga, trascorso a sinistra e mancante a destra sotto la barra */
+.np-full .np-time {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-areas:
+    "rail rail"
+    "from to";
+  row-gap: 4px;
+  column-gap: 0;
+}
+
+.np-full .np-time .np-rail {
+  grid-area: rail;
+}
+
+.np-full .np-time .np-clock:first-child {
+  grid-area: from;
+}
+
+.np-full .np-time .np-clock:last-child {
+  grid-area: to;
+  text-align: right;
+}
+
+.np-full .np-clock {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.np-full .np-rail {
+  height: 28px;
+}
+
+.np-full .np-rail::before,
+.np-full .np-level {
+  height: 6px;
+  border-radius: 3px;
+}
+
+.np-full .np-rail::before {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.np-full .np-level,
+.np-full[data-state="paused"] .np-level,
+.np-full[data-state="stopped"] .np-level {
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.np-full .np-knob {
+  width: 14px;
+  height: 14px;
+}
+
+/* comandi grandi, bianchi */
+.np-full .np-controls {
+  justify-content: space-evenly;
+  gap: 0;
+}
+
+.np-full .np-btn {
+  color: #fff;
+}
+
+.np-full .np-play {
+  background: transparent;
+  color: #fff;
+}
+
+.np-full .np-play:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+/* volume del Main */
+.np-vol {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.np-vol .np-vol-mute {
+  width: 36px;
+  height: 36px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.np-vol[data-muted="true"] .np-vol-mute {
+  color: var(--accent);
+}
+
+.np-vol .np-vol-rail {
+  flex: 1;
+}
+
+/* come il volume della scheda in basso: arancione con pomello tondo, si riconosce subito */
+.np-full .np-vol .np-level {
+  background: var(--accent);
+}
+
+.np-full .np-vol .np-knob {
+  width: 22px;
+  height: 22px;
+  opacity: 1;
+  background: #f1ecf8;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+.np-vol[data-muted="true"] .np-level {
+  background: var(--red);
+  opacity: 0.6;
+}
+
+.np-vol-db {
+  min-width: 62px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  text-align: right;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+/* telefono: a tutto schermo, con la maniglia in alto */
+@media (max-width: 700px) {
+  .np-full-backdrop {
+    align-items: stretch;
+  }
+
+  .np-full {
+    width: 100vw;
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+    justify-content: space-between;
+    gap: 12px;
+    padding: max(12px, env(safe-area-inset-top)) 26px max(22px, env(safe-area-inset-bottom));
+  }
+
+  /* la copertina prende lo spazio che resta: il resto entra sempre, su ogni altezza */
+  .np-full-art {
+    flex: none;
+    width: min(100%, calc(100dvh - 560px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+    min-width: 120px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .np-full {
+    animation: none;
+  }
+}

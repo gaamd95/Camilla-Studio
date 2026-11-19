@@ -11,11 +11,36 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-11-19
+
+### Added
+
+- Now playing: tap the cover or the title to open a full-screen player (a centred window on larger
+  screens): large cover on a blurred background taken from it, title, artist and album, progress with
+  elapsed and remaining time (draggable when the playing app allows seeking), large transport buttons
+  and the Main volume with Mute and Aux. Close it with the grip, by swiping down, with Esc or by
+  tapping outside.
+- Phone: the Camilla Studio logo next to the menu reloads the app (handy in the home-screen app,
+  which has no reload button).
+
 ### Changed
 
-- Now playing on phones is a compact mini player, like the bar of music apps: one row with a small
-  cover, title and artist (scrolling when too long) and smaller buttons, and the progress as a thin
-  line along the bottom edge.
+- New phone layout. On top, the logo, the section tabs and the edit lock as floating glass
+  controls; right below, two small tiles on every page: the CamillaDSP state (tap it for the details:
+  capture rate, buffer, DSP load, version) and the active config, which opens the config menu.
+  Nothing sits next to the home indicator any more, and the connection dot that duplicated the state
+  is gone (the state itself says "Not connected" or "CamillaDSP won't start").
+- Phone, Listen view: level meters are vertical, mixer style, filling the card and scrolling
+  sideways when there are more channels than fit; below them one card holds the track playing and the
+  Main volume, with a full-width slider aligned with the text, and Mute and Aux side by side. The
+  Aux button says how many Aux faders are muted instead of showing a red dot.
+- Listen is the default start page (it was Channels).
+
+### Fixed
+
+- iPhone home-screen app: the page now reaches the bottom of the screen (iOS 26+ made the web app
+  one status bar shorter than the screen, leaving an empty band at the bottom), and the controls at
+  the top sit below the blur iOS 27 applies under the status bar, so they are sharp.
 
 ## [0.9.2] - 2026-11-19
 
@@ -146,7 +171,8 @@ First published version. In daily use on Windows with CamillaDSP 4.x.
 - Italian and English
 - Windows installer (`install.ps1`) that downloads and configures CamillaDSP, tray icon, autostart
 
-[Unreleased]: https://github.com/gaamd95/Camilla-Studio/compare/v0.9.2...HEAD
+[Unreleased]: https://github.com/gaamd95/Camilla-Studio/compare/v0.9.3...HEAD
+[0.9.3]: https://github.com/gaamd95/Camilla-Studio/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/gaamd95/Camilla-Studio/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/gaamd95/Camilla-Studio/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/gaamd95/Camilla-Studio/compare/v0.8.0...v0.9.0

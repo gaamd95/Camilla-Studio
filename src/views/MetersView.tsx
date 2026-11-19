@@ -10,6 +10,7 @@ import { useStudio } from "../state/store.ts";
 import { FADER_NAMES } from "../types/camilla.ts";
 import { Help } from "../components/Help.tsx";
 import { NowPlayingBar } from "../components/NowPlaying.tsx";
+import { FADER_MAX_DB, FADER_MIN_DB } from "../components/FaderStrip.tsx";
 import { PhoneListen, usePhoneLayout } from "./PhoneListen.tsx";
 import { useEffect, useState } from "react";
 import { systemApi } from "../api/system.ts";
@@ -163,7 +164,18 @@ export function MetersView() {
           ))}
         </div>
         {!WRITES_ENABLED && <p className="panel-note">{t("Fader e mute in sola lettura in questa versione.")}</p>}
-        <NowPlayingBar />
+        <NowPlayingBar
+          volume={{
+            name: FADER_NAMES[0],
+            db: faders[0]?.volume ?? null,
+            mute: faders[0]?.mute ?? false,
+            enabled: WRITES_ENABLED,
+            min: FADER_MIN_DB,
+            max: FADER_MAX_DB,
+            onVolume: (db) => camilla.setFaderVolume(0, db).catch(swallow),
+            onMute: (mute) => camilla.setFaderMute(0, mute).catch(swallow),
+          }}
+        />
       </section>
     </div>
   );

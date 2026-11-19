@@ -8,9 +8,9 @@ const store = (initial?: string) => {
 
 describe("pagina iniziale", () => {
   it("default Canali se manca o non è valida", () => {
-    expect(readStartView(store())).toBe("channels");
-    expect(readStartView(store("boh"))).toBe("channels");
-    expect(readStartView(null)).toBe("channels");
+    expect(readStartView(store())).toBe("meters");
+    expect(readStartView(store("boh"))).toBe("meters");
+    expect(readStartView(null)).toBe("meters");
   });
   it("legge e scrive una vista valida", () => {
     const s = store();
@@ -19,7 +19,7 @@ describe("pagina iniziale", () => {
   });
   it("tollera uno storage che lancia", () => {
     const bad = { getItem: () => { throw new Error("x"); }, setItem: () => { throw new Error("x"); } };
-    expect(readStartView(bad)).toBe("channels");
+    expect(readStartView(bad)).toBe("meters");
     expect(() => writeStartView("eq", bad)).not.toThrow();
   });
 });

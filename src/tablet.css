@@ -56,7 +56,7 @@ button { touch-action: manipulation; }
   /* a 768 px il menu largo non deve schiacciare il contenuto */
   .app[data-nav="rail"],
   .app[data-nav="full"] {
-    grid-template-rows: 56px minmax(0, 1fr) auto;
+    grid-template-rows: calc(56px + env(safe-area-inset-top)) minmax(0, 1fr) auto;
     grid-template-areas: "side top" "side main" "status status";
   }
   .app[data-nav="rail"] .sidebar,
@@ -72,7 +72,9 @@ button { touch-action: manipulation; }
   .app[data-nav="rail"] .brand,
   .app[data-nav="full"] .brand { display: flex; }
   .app[data-nav="rail"] .topbar,
-  .app[data-nav="full"] .topbar { height: auto; padding: 0 16px; }
+  .app[data-nav="full"] .topbar { height: auto; padding: env(safe-area-inset-top) 16px 0; }
+  .app[data-nav="rail"] .sidebar,
+  .app[data-nav="full"] .sidebar { padding-top: max(14px, env(safe-area-inset-top)); }
 }
 
 /* ---------- barra di stato: mai sovrapposta, a capo ---------- */
@@ -503,4 +505,617 @@ button { touch-action: manipulation; }
 }
 .remote-tips {
   color: var(--text-dim);
+}
+
+/* ---------- app dalla schermata Home, barra di stato trasparente ---------- */
+@media (display-mode: standalone) {
+  /* iOS 26+ (WebKit 301108): con black-translucent la finestra risulta più corta dello schermo
+     dell'altezza della barra di stato (innerHeight, 100% e 100dvh). 100vh vale l'altezza vera e la
+     zona in fondo viene disegnata, quindi la pagina arriva fino al bordo. Su Android 100vh è già
+     l'altezza della finestra. */
+  html,
+  body,
+  #root {
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  .app {
+    height: 100vh;
+  }
+}
+
+/* iOS 27 sfuma la zona sotto la barra di stato (effetto Liquid Glass) per circa 32 punti oltre
+   l'orologio, e non si può evitare: i comandi scendono quanto basta perché il loro testo resti
+   fuori dalla sfumatura; sotto passa solo il contenuto o lo sfondo. Solo dispositivi Apple (-webkit-touch-callout esiste solo lì): su
+   Android sarebbe spazio sprecato. */
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) {
+    .app {
+      /* basta che il testo (a metà della capsula o della riga) cada oltre la sfumatura */
+      --ios-edge: 12px;
+    }
+
+    .topbar {
+      padding-top: calc(env(safe-area-inset-top) + var(--ios-edge));
+    }
+
+    .app,
+    .app[data-nav="rail"],
+    .app[data-nav="full"] {
+      grid-template-rows: calc(56px + env(safe-area-inset-top) + var(--ios-edge)) minmax(0, 1fr) auto;
+    }
+
+    .np.np-full {
+      padding-top: calc(env(safe-area-inset-top) + 20px);
+    }
+  }
+
+  @media (display-mode: standalone) and (min-width: 701px) {
+    .app[data-nav="rail"] .sidebar,
+    .app[data-nav="full"] .sidebar {
+      padding-top: calc(env(safe-area-inset-top) + var(--ios-edge));
+    }
+  }
+}
+
+/* ---------- telefono: contenuto da bordo a bordo, comandi in capsule di vetro sopra ---------- */
+@media (max-width: 700px) {
+  .app,
+  .app[data-nav="rail"],
+  .app[data-nav="full"] {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: "main";
+    --glass-bg: rgba(30, 24, 46, 0.62);
+    --glass-edge: rgba(255, 255, 255, 0.08);
+    --glass-shadow: 0 8px 28px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  }
+
+  /* in alto: logo in un cerchio e schede in una capsula, sotto la barra di stato */
+  .sidebar {
+    position: absolute;
+    z-index: 30;
+    top: 0;
+    left: 0;
+    right: 0;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    padding: calc(env(safe-area-inset-top) + var(--ios-edge, 0px) + 8px) 16px 0;
+    border: 0;
+    background: transparent;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  .sidebar > * {
+    pointer-events: auto;
+  }
+
+  /* logo a sinistra (tocco = ricarica), schede al centro, lucchetto a destra: cerchi e capsula di vetro */
+  .brand,
+  .side-actions .lock-toggle {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid var(--glass-edge);
+    background: var(--glass-bg);
+    box-shadow: var(--glass-shadow);
+    -webkit-backdrop-filter: blur(20px) saturate(1.6);
+    backdrop-filter: blur(20px) saturate(1.6);
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .brand .brand-name,
+  .app[data-nav="rail"] .brand-name {
+    display: none;
+  }
+
+  .brand .brand-mark,
+  .app[data-nav="rail"] .brand-mark {
+    display: block;
+    width: 28px;
+  }
+
+  .side-actions {
+    display: flex;
+    flex: none;
+  }
+
+  .side-actions .lock-toggle.is-locked {
+    border-color: var(--warn, #d9a441);
+    color: var(--warn, #d9a441);
+  }
+
+  .nav {
+    flex: 1;
+    min-width: 0;
+    flex-direction: row;
+    gap: 2px;
+    padding: 4px;
+    border-radius: 26px;
+    border: 1px solid var(--glass-edge);
+    background: var(--glass-bg);
+    box-shadow: var(--glass-shadow);
+    -webkit-backdrop-filter: blur(20px) saturate(1.6);
+    backdrop-filter: blur(20px) saturate(1.6);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .nav .nav-item {
+    flex: none;
+    min-height: 40px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 20px;
+    box-shadow: none;
+    background: none;
+    color: var(--text-dim);
+  }
+
+  /* scheda attiva come nella bozza A: pastiglia viola tenue con filetto sottile, niente barra a sinistra */
+  .nav .nav-item[aria-current="page"] {
+    background: rgba(139, 61, 255, 0.22);
+    box-shadow: inset 0 0 0 1px rgba(139, 61, 255, 0.45);
+    color: var(--text);
+  }
+
+  /* il contenuto passa sotto le capsule: i margini sono le loro altezze (misurate in App.tsx) */
+  .content,
+  .app[data-nav="rail"] .content,
+  .app[data-nav="full"] .content {
+    grid-area: main;
+    padding-top: calc(var(--phone-top, 72px) + 12px);
+    padding-bottom: calc(var(--phone-bottom, 0px) + max(12px, env(safe-area-inset-bottom)));
+    scroll-padding-top: calc(var(--phone-top, 72px) + 10px);
+  }
+
+  /* stato e config: due riquadri piccoli sotto il menu, su tutte le pagine (lontani dalla barretta
+     in basso); toccando lo stato i dettagli si aprono sotto */
+  .statusbar {
+    position: absolute;
+    z-index: 29;
+    top: calc(env(safe-area-inset-top) + var(--ios-edge, 0px) + 8px + 48px + 12px);
+    left: 16px;
+    right: 16px;
+    bottom: auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 12px;
+  }
+
+  .statusbar > .status-more,
+  .statusbar > .status-spacer,
+  .statusbar > .status-trailing {
+    display: none;
+  }
+
+  .statusbar > .status-state,
+  .statusbar > .cfg-switch {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 40px;
+    margin: 0;
+    padding: 0 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    background: rgba(28, 22, 42, 0.7);
+    -webkit-backdrop-filter: blur(20px) saturate(1.5);
+    backdrop-filter: blur(20px) saturate(1.5);
+  }
+
+  .statusbar > .status-state {
+    order: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .statusbar > .cfg-switch {
+    order: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .statusbar .cfg-switch .status-label {
+    display: inline;
+    color: var(--text-faint);
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  /* tutto il riquadro è il pulsante: nessuna scatola interna, si tocca e si apre l'elenco */
+  .statusbar > .cfg-switch {
+    position: relative;
+    cursor: pointer;
+  }
+
+  .statusbar .cfg-switch-btn {
+    flex: 1;
+    min-width: 0;
+    min-height: 38px;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--text);
+  }
+
+  .statusbar .cfg-switch-btn:hover:not(:disabled) {
+    background: none;
+  }
+
+  .statusbar .cfg-switch-btn::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 12px;
+  }
+
+  .statusbar > .cfg-switch .status-value,
+  .statusbar > .status-state .status-value {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .statusbar > .status-state .status-value {
+    font-weight: 500;
+  }
+
+  /* menu delle config: si apre verso il basso */
+  .statusbar .cfg-switch-menu {
+    top: calc(100% + 6px);
+    bottom: auto;
+    border-radius: 12px;
+  }
+
+  .statusbar > .status-notice {
+    order: 3;
+    flex-basis: 100%;
+    display: flex;
+    justify-content: center;
+  }
+
+  .statusbar > .status-break {
+    order: 2;
+    flex-basis: 100%;
+    height: 0;
+  }
+
+  /* dettagli: un pannello sotto i due riquadri */
+  .statusbar > .status-item:not(.status-state):not(.cfg-switch) {
+    order: 4;
+  }
+
+  .statusbar[data-details="true"] {
+    padding-bottom: 10px;
+  }
+
+  .statusbar[data-details="true"]::after {
+    content: "";
+    order: 2;
+    position: absolute;
+    z-index: -1;
+    left: 0;
+    right: 0;
+    top: 48px;
+    bottom: 0;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    background: rgba(20, 14, 32, 0.92);
+    -webkit-backdrop-filter: blur(20px) saturate(1.5);
+    backdrop-filter: blur(20px) saturate(1.5);
+  }
+
+  .statusbar[data-details="true"] > .status-item:not(.status-state):not(.cfg-switch) {
+    padding: 0 12px;
+  }
+
+  .statusbar[data-details="true"] > .status-break {
+    height: 4px;
+  }
+
+  .statusbar[data-details="false"] > .status-break {
+    display: none;
+  }
+}
+
+.status-break,
+.status-trailing:empty {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .statusbar > .status-break {
+    display: block;
+  }
+
+  .statusbar[data-details="false"] > .status-break {
+    display: none;
+  }
+}
+
+/* ---------- telefono, vista Ascolto: scheda dei livelli e scheda in basso ---------- */
+@media (max-width: 700px) {
+  .phone-listen {
+    gap: 12px;
+    padding: 0 16px;
+  }
+
+  /* il Aux si apre anche dalla vista espansa del brano: sopra di essa */
+  .pl-aux-sheet {
+    z-index: 1100;
+  }
+
+  /* stesso blocco del Main dentro la vista espansa */
+  /* nella vista espansa: "MAIN · −18.5 dB" piccolo e tenue sopra il cursore, come "APPLE MUSIC" */
+  .np-full-vol .hfader-card .hfader-head {
+    align-items: baseline;
+    gap: 6px;
+    margin-bottom: -4px;
+  }
+
+  .np-full-vol .hfader-card .hfader-head > :not(.hfader-name):not(.hfader-value) {
+    display: none;
+  }
+
+  .np-full-vol .hfader-card .hfader-name,
+  .np-full-vol .hfader-card .hfader-value {
+    margin: 0;
+    font: 600 11px/1 var(--mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.6);
+  }
+
+  .np-full-vol .hfader-card .hfader-name::after {
+    content: " \00b7";
+  }
+
+  .np-full-vol .hfader-card .hfader-value small {
+    text-transform: none;
+    font-size: 9px;
+    color: rgba(255, 255, 255, 0.45);
+  }
+
+  /* Mute e Aux in vetro trasparente: prendono il colore dello sfondo sfocato (niente viola) */
+  .np-full-vol .hfader-actions .mute-button,
+  .np-full-vol .hfader-actions .pl-aux-open {
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(0, 0, 0, 0.28);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    color: #fff;
+    -webkit-backdrop-filter: blur(16px) saturate(1.4);
+    backdrop-filter: blur(16px) saturate(1.4);
+  }
+
+  /* "N in mute" leggibile su qualsiasi sfondo (il rosso spariva sui toni caldi) */
+  .np-full-vol .pl-aux-note {
+    color: rgba(255, 255, 255, 0.7);
+  }
+
+  .np-full-vol .hfader-actions .mute-button[aria-pressed="true"] {
+    border-color: rgba(255, 77, 79, 0.6);
+    background: rgba(255, 77, 79, 0.22);
+  }
+
+  .phone-listen .pl-card {
+    border-radius: 24px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    background: rgba(28, 22, 42, 0.6);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+
+  /* livelli: meter verticali stile mixer, si scorre di lato se non entrano */
+  .phone-listen .pl-levels {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px 16px 12px;
+    overflow: hidden;
+  }
+
+  .phone-listen .pl-meters-head {
+    flex: none;
+  }
+
+  .pl-vmeters {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: stretch;
+    gap: 12px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .pl-vmeters::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pl-vmeters .meter-bank {
+    flex: none;
+    gap: 10px;
+    padding: 0;
+  }
+
+  .pl-vmeters .meter-bank + .pl-vsep + .meter-bank .meter-scale {
+    display: none;
+  }
+
+  .pl-vmeters .meter {
+    flex: none;
+    width: 40px;
+  }
+
+  .pl-vmeters .meter-readout {
+    font-size: 11px;
+  }
+
+  .pl-vmeters .meter-label {
+    font-size: 11px;
+  }
+
+  .pl-vsep {
+    flex: none;
+    width: 1px;
+    margin: 18px 2px 26px;
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  /* scheda in basso: brano, poi MAIN, cursore a tutta larghezza, Mute e Aux */
+  .phone-listen .pl-dock {
+    margin: 0;
+    padding: 12px 16px 16px;
+    border-top: 0;
+  }
+
+  .phone-listen .pl-dock .np-compact {
+    margin: 0 0 12px;
+  }
+
+  .phone-listen .pl-dock .np-compact .np-grid {
+    --np-art: 44px;
+    --np-btn: 36px;
+    --np-play: 42px;
+    grid-template-rows: auto;
+    grid-template-areas: "art meta ctrl";
+    column-gap: 12px;
+    padding: 0 0 12px;
+    border: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 0;
+    background: none;
+  }
+
+  .phone-listen .pl-dock .np-compact .np-art {
+    border-radius: 8px;
+  }
+
+  .phone-listen .pl-dock .np-compact .np-time {
+    display: none;
+  }
+
+  .hfader-card {
+    gap: 10px;
+  }
+
+  .hfader-card .hfader-head {
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .hfader-card .hfader-name {
+    font-size: 20px;
+  }
+
+  .hfader-card .hfader-value {
+    font-size: 18px;
+    color: var(--text);
+  }
+
+  .hfader-card .hfader-row {
+    gap: 0;
+  }
+
+  /* cursore in stile iOS, a tutta larghezza */
+  /* il binario inizia e finisce a filo del testo: l'area del cursore sborda di 12 punti per lato,
+     quanto serve al pomello per restare dentro */
+  .hfader-card .hfader-rail {
+    height: 40px;
+    margin: 0 -12px;
+    border: 0;
+    background: none;
+  }
+
+  .hfader-card .hfader-rail::before,
+  .hfader-card .hfader-level {
+    left: 12px;
+    height: 5px;
+    border-radius: 3px;
+  }
+
+  .hfader-card .hfader-rail::before {
+    right: 12px;
+    background: rgba(255, 255, 255, 0.16);
+  }
+
+  .hfader-card .hfader-level {
+    width: calc((100% - 24px) * var(--f));
+  }
+
+  .hfader-card .hfader-cap {
+    top: 50%;
+    bottom: auto;
+    left: calc(12px + (100% - 24px) * var(--f) - 12px);
+    width: 24px;
+    height: 24px;
+    margin-top: -12px;
+    border: 0;
+    border-radius: 50%;
+    background: #f1ecf8;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  }
+
+  .hfader-card .hfader-cap::after {
+    display: none;
+  }
+
+  /* Mute e Aux: stessa altezza e stessi margini interni, larghezze uguali */
+  .hfader-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .hfader-actions .mute-button,
+  .hfader-actions .pl-aux-open {
+    width: auto;
+    min-width: 0;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 16px;
+    border-radius: 12px;
+    font-size: 13px;
+  }
+
+  .hfader-actions .pl-aux-open {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .pl-aux-note {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--red);
+  }
 }

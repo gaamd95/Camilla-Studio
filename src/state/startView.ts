@@ -1,7 +1,7 @@
 import type { ViewId } from "./ui.ts";
 
 export const START_VIEW_KEY = "camilla-studio.startView";
-export const DEFAULT_START_VIEW: ViewId = "channels";
+export const DEFAULT_START_VIEW: ViewId = "meters";
 
 /** Tutte le viste della barra laterale, nell'ordine in cui vengono mostrate. */
 export const START_VIEW_OPTIONS: Array<{ id: ViewId; label: string }> = [
@@ -29,7 +29,7 @@ function defaultStorage(): StorageLike | null {
   }
 }
 
-/** Pagina iniziale scelta su questo dispositivo; se manca o non è valida vale Canali. */
+/** Pagina iniziale scelta su questo dispositivo; se manca o non è valida vale Ascolto. */
 export function readStartView(storage: StorageLike | null = defaultStorage()): ViewId {
   try {
     const value = storage?.getItem(START_VIEW_KEY);

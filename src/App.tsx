@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { setView, useUi } from "./state/ui.ts";
 import type { ViewId } from "./state/ui.ts";
 import { ChannelsView } from "./views/ChannelsView.tsx";
@@ -21,6 +21,7 @@ import { MetersView } from "./views/MetersView.tsx";
 import { MixerView } from "./views/MixerView.tsx";
 import { PipelineGraphView } from "./views/PipelineGraphView.tsx";
 import { SystemView } from "./views/SystemView.tsx";
+import { usePhoneLayout } from "./views/PhoneListen.tsx";
 
 interface ViewDef {
   id: ViewId;
@@ -73,6 +74,61 @@ export function App() {
   useUpdatePoll();
   useCamillaStatusPoll();
   const update = useUpdateAvailable();
+  const phone = usePhoneLayout();
+
+  // telefono: menu in alto e isola in basso galleggiano sopra il contenuto; le loro altezze
+  // (che cambiano con i dettagli aperti, l'avviso di modifiche e la zona della barra di stato)
+  // diventano il margine del contenuto
+  const appRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const app = appRef.current;
+    if (!app || !phone) return;
+    const top = app.querySelector<HTMLElement>(".sidebar");
+    const bottom = app.querySelector<HTMLElement>(".statusbar");
+    const measure = () => {
+      const h = app.getBoundingClientRect().height;
+      let topEdge = top ? top.getBoundingClientRect().bottom : 0;
+      let bottomEdge = 0;
+      if (bottom) {
+        const r = bottom.getBoundingClientRect();
+        // la barra di stato può stare sotto il menu (riquadri in alto) o in fondo
+        // (solo i riquadri: i dettagli aperti si sovrappongono al contenuto senza spostarlo)
+        const tiles = bottom.querySelector(".status-state")?.getBoundingClientRect();
+        if (r.top < h / 2) topEdge = Math.max(topEdge, tiles ? tiles.bottom : r.bottom);
+        else bottomEdge = h - r.top;
+      }
+      app.style.setProperty("--phone-top", `${Math.round(topEdge)}px`);
+      app.style.setProperty("--phone-bottom", `${Math.round(bottomEdge)}px`);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (top) ro.observe(top);
+    if (bottom) ro.observe(bottom);
+    ro.observe(app);
+    return () => {
+      ro.disconnect();
+      app.style.removeProperty("--phone-top");
+      app.style.removeProperty("--phone-bottom");
+    };
+  }, [phone]);
+
+  const unsavedPill = unsaved && (
+    <span className="unsaved-pill" role="status">
+      {t("Modifiche non salvate")}
+      <button type="button" className="unsaved-save" onClick={() => void saveToActive()}>
+        {t("Salva")}
+      </button>
+      <button
+        type="button"
+        className="unsaved-discard"
+        disabled={locked}
+        title={locked ? t(UNLOCK_HINT) : t("Torna alla config salvata")}
+        onClick={() => void discardWithConfirm()}
+      >
+        {t("Scarta")}
+      </button>
+    </span>
+  );
 
   const navItem = (v: ViewDef) => {
     const dot = v.id === "system" && update.available;
@@ -97,45 +153,41 @@ export function App() {
   };
 
   return (
-    <div className="app" data-nav={nav}>
+    <div className="app" data-nav={nav} data-phone={phone || undefined} ref={appRef}>
       <aside className="sidebar">
-        <div className="brand">
-          <img className="brand-name" src="/brand/camilla-studio-logo.svg" alt="Camilla Studio" />
-          <img className="brand-mark" src="/brand/camilla-studio-mark.svg" alt="Camilla Studio" />
-        </div>
+        {phone ? (
+          <button type="button" className="brand" aria-label={t("Ricarica Camilla Studio")} title={t("Ricarica Camilla Studio")} onClick={() => window.location.reload()}>
+            <img className="brand-mark" src="/brand/camilla-studio-mark.svg" alt="" />
+          </button>
+        ) : (
+          <div className="brand">
+            <img className="brand-name" src="/brand/camilla-studio-logo.svg" alt="Camilla Studio" />
+            <img className="brand-mark" src="/brand/camilla-studio-mark.svg" alt="Camilla Studio" />
+          </div>
+        )}
         <nav className="nav" aria-label={t("Sezioni")}>
           {MAIN_VIEWS.map(navItem)}
         </nav>
+        {phone && (
+          <div className="side-actions">
+            <EditLockToggle />
+          </div>
+        )}
       </aside>
 
-      <header className="topbar">
-        <button type="button" className="nav-toggle" onClick={toggleNav} aria-label={nav === "rail" ? t("Espandi il menu") : t("Comprimi il menu")} aria-expanded={nav === "full"}>
-          ☰
-        </button>
-        <img className="topbar-mark" src="/brand/camilla-studio-mark.svg" alt="" aria-hidden="true" />
-        <h1>{t(view.label)}</h1>
-        <div className="topbar-right">
-          {unsaved && (
-            <span className="unsaved-pill" role="status">
-              {t("Modifiche non salvate")}
-              <button type="button" className="unsaved-save" onClick={() => void saveToActive()}>
-                {t("Salva")}
-              </button>
-              <button
-                type="button"
-                className="unsaved-discard"
-                disabled={locked}
-                title={locked ? t(UNLOCK_HINT) : t("Torna alla config salvata")}
-                onClick={() => void discardWithConfirm()}
-              >
-                {t("Scarta")}
-              </button>
-            </span>
-          )}
-          <EditLockToggle />
-          <ConnectionBadge />
-        </div>
-      </header>
+      {!phone && (
+        <header className="topbar">
+          <button type="button" className="nav-toggle" onClick={toggleNav} aria-label={nav === "rail" ? t("Espandi il menu") : t("Comprimi il menu")} aria-expanded={nav === "full"}>
+            ☰
+          </button>
+          <h1>{t(view.label)}</h1>
+          <div className="topbar-right">
+            {unsavedPill}
+            <EditLockToggle />
+            <ConnectionBadge />
+          </div>
+        </header>
+      )}
 
       <LockNotice />
       <main className="content">
@@ -167,7 +219,9 @@ export function App() {
         )}
       </main>
 
-      <StatusBar />
+      <StatusBar
+        notice={phone ? unsavedPill || undefined : undefined}
+      />
       <DialogHost />
     </div>
   );
