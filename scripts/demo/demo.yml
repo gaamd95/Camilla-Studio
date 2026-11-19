@@ -1,0 +1,118 @@
+# Config di prova per scripts/demo-camilla.mjs (nessun dispositivo reale viene aperto).
+# 2 ingressi -> mixer -> 4 uscite. Le uscite mostrano i casi delle "entità" (issue #8):
+# - Front L: vecchio stile, un passo Filter per ogni filtro (caso di "Unisci in un'entità");
+# - Front R: già un'entità (un solo passo con nome);
+# - Sub: crossover + EQ, poi ritardo e guadagno, poi di nuovo EQ (sotto-gruppi alternati);
+# - Aux: un FIR (file dei coefficienti finto) e un guadagno.
+title: Demo 2.1 + aux
+description: Demo config for Camilla Studio (fake CamillaDSP)
+devices:
+  samplerate: 48000
+  chunksize: 1024
+  capture:
+    type: Wasapi
+    channels: 2
+    device: Demo Device 1
+    format: F32
+    labels: [L, R]
+  playback:
+    type: Wasapi
+    channels: 4
+    device: Demo Device 2
+    format: F32
+    labels: [Front L, Front R, Sub, Aux]
+filters:
+  L_HP:
+    type: BiquadCombo
+    parameters: { type: LinkwitzRileyHighpass, freq: 80, order: 4 }
+  L_PEQ_1:
+    type: Biquad
+    parameters: { type: Peaking, freq: 120, q: 1.4, gain: -3.5 }
+  L_PEQ_2:
+    type: Biquad
+    parameters: { type: Peaking, freq: 2400, q: 2.0, gain: 1.5 }
+  L_Delay:
+    type: Delay
+    parameters: { delay: 1.2, unit: ms, subsample: false }
+  L_Gain:
+    type: Gain
+    parameters: { gain: -1.5, inverted: false, mute: false, scale: dB }
+  R_HP:
+    type: BiquadCombo
+    parameters: { type: LinkwitzRileyHighpass, freq: 80, order: 4 }
+  R_PEQ_1:
+    type: Biquad
+    parameters: { type: Peaking, freq: 125, q: 1.4, gain: -4.0 }
+  R_Shelf:
+    type: Biquad
+    parameters: { type: Highshelf, freq: 8000, q: 0.7, gain: -2.0 }
+  R_Delay:
+    type: Delay
+    parameters: { delay: 0.8, unit: ms, subsample: false }
+  Sub_LP:
+    type: BiquadCombo
+    parameters: { type: LinkwitzRileyLowpass, freq: 80, order: 4 }
+  Sub_PEQ_1:
+    type: Biquad
+    parameters: { type: Peaking, freq: 42, q: 4.0, gain: -6.0 }
+  Sub_Delay:
+    type: Delay
+    parameters: { delay: 3.5, unit: ms, subsample: false }
+  Sub_Gain:
+    type: Gain
+    parameters: { gain: 2.0, inverted: false, mute: false, scale: dB }
+  Sub_PEQ_2:
+    type: Biquad
+    parameters: { type: Peaking, freq: 63, q: 3.0, gain: -2.5 }
+  Aux_FIR:
+    type: Conv
+    parameters: { type: Wav, filename: coeffs/aux.wav, channel: 0 }
+  Aux_Gain:
+    type: Gain
+    parameters: { gain: -6.0, inverted: false, mute: false, scale: dB }
+  Unused_Notch:
+    type: Biquad
+    parameters: { type: Notch, freq: 50, q: 10 }
+mixers:
+  Split:
+    description: 2 in -> Front L, Front R, Sub (L+R), Aux (L+R)
+    channels: { in: 2, out: 4 }
+    mapping:
+      - dest: 0
+        sources: [{ channel: 0, gain: 0, inverted: false }]
+      - dest: 1
+        sources: [{ channel: 1, gain: 0, inverted: false }]
+      - dest: 2
+        sources: [{ channel: 0, gain: -6, inverted: false }, { channel: 1, gain: -6, inverted: false }]
+      - dest: 3
+        sources: [{ channel: 0, gain: -6, inverted: false }, { channel: 1, gain: -6, inverted: false }]
+pipeline:
+  - type: Mixer
+    name: Split
+  - type: Filter
+    channels: [0]
+    names: [L_HP]
+  - type: Filter
+    channels: [0]
+    names: [L_PEQ_1]
+  - type: Filter
+    channels: [0]
+    names: [L_PEQ_2]
+  - type: Filter
+    channels: [0]
+    names: [L_Delay]
+  - type: Filter
+    channels: [0]
+    names: [L_Gain]
+  - type: Filter
+    description: Front R
+    channels: [1]
+    names: [R_HP, R_PEQ_1, R_Shelf, R_Delay]
+  - type: Filter
+    description: Sub
+    channels: [2]
+    names: [Sub_LP, Sub_PEQ_1, Sub_Delay, Sub_Gain, Sub_PEQ_2]
+  - type: Filter
+    description: Aux
+    channels: [3]
+    names: [Aux_FIR, Aux_Gain]

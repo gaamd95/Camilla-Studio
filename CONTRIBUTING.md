@@ -20,6 +20,20 @@ npm run typecheck   # TypeScript check
 npm run build       # production build (what start-studio uses)
 ```
 
+### Trying the interface without audio
+
+`scripts/demo-camilla.mjs` is a fake CamillaDSP: it speaks enough of the websocket protocol for
+Studio (config in memory, `SetConfigJson`, `SetConfigValue`, `Reload`, volume, faders, simulated
+levels) and never opens an audio device. Copy `scripts/demo/demo.yml` into a scratch `configs`
+folder, point a statefile at it, then:
+
+```sh
+node scripts/demo-camilla.mjs -p 1240 -s <scratch>/statefile.yml
+```
+
+In `studio.yml` set `camilla_port: 1240`, `camilladsp.manage: false` and the folders to the
+scratch folder. Keep a single Studio tab open per demo: two tabs overwrite each other's values.
+
 CI runs typecheck, tests and build on Windows and Linux for every push and pull request.
 Please make sure they pass locally first.
 
