@@ -11,6 +11,13 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- "CamillaDSP won't start" banner: CamillaDSP's colour codes no longer show up as garbage
+  (`[38;5;196mERROR`), and for an invalid config the banner now shows the actual reason (for example
+  `unknown variant 'S32' … at line 2 column 3`), which CamillaDSP writes on the line after
+  "Invalid config file!".
+
 ## [0.9.3] - 2026-11-19
 
 ### Added
