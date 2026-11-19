@@ -129,3 +129,45 @@ export function collapseGraph(graph: Graph, config: CamillaConfig, separated: Re
   }
   return { graph: { nodes, cables }, groups, memberOf };
 }
+
+// ---------------------------------------------------------------------------
+// Riquadri delle entità (issue #8)
+// ---------------------------------------------------------------------------
+
+export interface EntityFrame {
+  entity: string;
+  /** Nodi della vista (blocchi o gruppi) che stanno nel riquadro. */
+  nodes: string[];
+  /** Filtri dell'entità, in ordine di catena. */
+  names: string[];
+  /** Indice dello step Filter della config attuale che contiene quei filtri (-1 se non c'è). */
+  step: number;
+  /** Nome dell'entità (description dello step), "" se non ce l'ha. */
+  name: string;
+}
+
+/**
+ * I riquadri da disegnare: uno per ogni entità con almeno due filtri o con un nome, quando
+ * tutti i suoi nodi nella vista sono suoi. Step consecutivi sugli stessi canali finiscono negli
+ * stessi gruppi (come nella vista elenco, dove si uniscono con «Unisci in un'entità»): niente riquadro.
+ */
+export function entityFrames(graph: Graph, view: Graph, config: CamillaConfig): EntityFrame[] {
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const blocksOf = new Map<string, GraphNode[]>();
+  for (const n of graph.nodes) if (n.kind === "block" && n.filter && n.entity) blocksOf.set(n.entity, [...(blocksOf.get(n.entity) ?? []), n]);
+  const viewEntities = (v: GraphNode): Set<string | undefined> =>
+    new Set(v.kind === "group" ? (v.members ?? []).map((m) => byId.get(m)?.entity) : [v.entity]);
+  const frames: EntityFrame[] = [];
+  for (const [entity, blocks] of blocksOf) {
+    const owned = view.nodes.filter((v) => viewEntities(v).has(entity));
+    if (owned.some((v) => viewEntities(v).size > 1)) continue;
+    const names = blocks.slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map((b) => b.filter!);
+    const step = (config.pipeline ?? []).findIndex((s) => s.type === "Filter" && names.every((n) => s.names.includes(n)));
+    const st = config.pipeline?.[step];
+    const name = typeof st?.description === "string" ? st.description.trim() : "";
+    if (names.length < 2 && name === "") continue;
+    if (owned.length === 0) continue;
+    frames.push({ entity, nodes: owned.map((v) => v.id), names, step, name });
+  }
+  return frames;
+}

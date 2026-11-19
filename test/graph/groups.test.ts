@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compileGraph, graphFromConfig } from "../../src/graph/compile.ts";
-import { collapseGraph, isGroupId } from "../../src/graph/groups.ts";
+import { collapseGraph, entityFrames, isGroupId } from "../../src/graph/groups.ts";
 import type { CamillaConfig, Filter, FilterStep, PipelineStep } from "../../src/types/camilla.ts";
 import { sampleConfig } from "../eq/sampleConfig.ts";
 
@@ -98,5 +98,56 @@ describe("collapseGraph", () => {
       fstep([2, 3], ["b1", "b2"]),
     ];
     expect(summary(c)).toEqual(["eq:xo+b1+b2@2,3"]);
+  });
+});
+
+describe("entità nel grafo: gruppi e riquadri (issue #8)", () => {
+  const demo = async () => {
+    const { readFileSync } = await import("node:fs");
+    const YAML = (await import("yaml")).default;
+    return YAML.parse(readFileSync(new URL("../../scripts/demo/demo.yml", import.meta.url), "utf8")) as CamillaConfig;
+  };
+
+  it("i passi vecchio stile (un filtro per step) si raggruppano come prima", async () => {
+    const config = await demo();
+    const { groups } = collapseGraph(graphFromConfig(config), config);
+    const names = [...groups.values()].map((g) => g.names);
+    expect(names).toContainEqual(["L_HP", "L_PEQ_1", "L_PEQ_2"]);
+    expect(names).toContainEqual(["L_Delay", "L_Gain"]);
+  });
+
+  it("due entità vicine sugli stessi canali: riquadri separati se nessun gruppo le unisce", async () => {
+    const config = await demo();
+    (config.pipeline![7] as { channels: number[] }).channels = [1]; // Sub subito dopo Front R, sul canale 1
+    const graph = graphFromConfig(config);
+    const collapsed = collapseGraph(graph, config);
+    const frames = entityFrames(graph, collapsed.graph, config);
+    expect(frames.map((f) => f.name)).toEqual(["Front R", "Sub", "Aux"]);
+    const all = frames.flatMap((f) => f.nodes);
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  it("un gruppo che unisce filtri di due entità: nessun riquadro per quelle due", async () => {
+    const config = await demo();
+    // Front R finisce con un EQ e Sub comincia con un EQ, sullo stesso canale: un gruppo le unisce
+    (config.pipeline![6] as { names: string[] }).names = ["R_HP", "R_Delay", "R_PEQ_1", "R_Shelf"];
+    (config.pipeline![7] as { channels: number[] }).channels = [1];
+    const graph = graphFromConfig(config);
+    const collapsed = collapseGraph(graph, config);
+    expect(entityFrames(graph, collapsed.graph, config).map((f) => f.name)).toEqual(["Aux"]);
+  });
+
+  it("entityFrames: un riquadro per ogni entità con nome o con più filtri, col nome dalla config", async () => {
+    const config = await demo();
+    const graph = graphFromConfig(config);
+    const collapsed = collapseGraph(graph, config);
+    const frames = entityFrames(graph, collapsed.graph, config);
+    expect(frames.map((f) => [f.name, f.step, f.names])).toEqual([
+      ["Front R", 6, ["R_HP", "R_PEQ_1", "R_Shelf", "R_Delay"]],
+      ["Sub", 7, ["Sub_LP", "Sub_PEQ_1", "Sub_Delay", "Sub_Gain", "Sub_PEQ_2"]],
+      ["Aux", 8, ["Aux_FIR", "Aux_Gain"]],
+    ]);
+    // Front R: un gruppo Crossover + EQ e il ritardo da solo
+    expect(frames[0].nodes).toHaveLength(2);
   });
 });

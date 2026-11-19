@@ -469,3 +469,49 @@ describe("blocchi multicanale", () => {
     expect(compileGraph(liftBlock(second, node.id), config).ok).toBe(true);
   });
 });
+
+describe("entità nel grafo (issue #8)", () => {
+  const demo = async (): Promise<CamillaConfig> => {
+    const { readFileSync } = await import("node:fs");
+    const YAML = (await import("yaml")).default;
+    return YAML.parse(readFileSync(new URL("../../scripts/demo/demo.yml", import.meta.url), "utf8")) as CamillaConfig;
+  };
+  const shape = (c: CamillaConfig) =>
+    (c.pipeline ?? []).map((s) => (s.type === "Filter" ? [s.description ?? null, s.names] : [s.type, s.name]));
+
+  it("i blocchi di uno step Filter ricordano la loro entità", async () => {
+    const graph = graphFromConfig(await demo());
+    const sub = graph.nodes.filter((n) => n.filter?.startsWith("Sub_"));
+    expect(new Set(sub.map((n) => n.entity)).size).toBe(1);
+    expect(firstFilter(graph, "R_HP").entity).not.toBe(sub[0].entity);
+  });
+
+  it("il giro completo conserva le entità: stessi step, nomi e filtri in ordine", async () => {
+    const config = await demo();
+    const result = compileGraph(graphFromConfig(config), config);
+    expect(result.errors).toEqual([]);
+    expect(shape(applyCompiled(config, result))).toEqual(shape(config));
+  });
+
+  it("dopo una modifica nel grafo le entità restano intere", async () => {
+    const config = await demo();
+    config.filters!.extra = { type: "Gain", description: null, parameters: { gain: 0 } };
+    const graph = graphFromConfig(config);
+    const cable = graph.cables.find((c) => c.to.node === "out:3")!; // dopo l'entità Aux
+    const next = insertOnCable(graph, firstFilter(graph, "extra").id, cable.id)!;
+    const result = compileGraph(next, config);
+    expect(result.errors).toEqual([]);
+    const rebuilt = applyCompiled(config, result);
+    expect(shape(rebuilt)).toEqual([...shape(config), [null, ["extra"]]]);
+  });
+
+  it("un blocco tolto da un'entità divide solo quella; le altre restano", async () => {
+    const config = await demo();
+    const graph = graphFromConfig(config);
+    const lifted = liftBlock(graph, firstFilter(graph, "Sub_Delay").id);
+    const rebuilt = applyCompiled(config, compileGraph(lifted, config));
+    const sub = (rebuilt.pipeline ?? []).filter((s) => s.type === "Filter" && s.description === "Sub");
+    expect(sub.map((s) => (s.type === "Filter" ? s.names : []))).toEqual([["Sub_LP", "Sub_PEQ_1", "Sub_Gain", "Sub_PEQ_2"]]);
+    expect(shape(rebuilt).find((s) => s[0] === "Front R")).toEqual(["Front R", ["R_HP", "R_PEQ_1", "R_Shelf", "R_Delay"]]);
+  });
+});

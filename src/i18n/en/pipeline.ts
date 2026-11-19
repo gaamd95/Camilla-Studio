@@ -213,6 +213,7 @@ const en: Record<string, string> = {
   "Trascina la maniglia per spostare una scheda · Bypass ed elimina valgono per tutta la scheda · Filtri: tutti i filtri definiti, anche quelli non usati.": "Drag the handle to move a card · Bypass and delete apply to the whole card · Filters: every defined filter, unused ones too.",
   "Nuova entità": "New entity",
   "es. Front L": "e.g. Front L",
+  "Entità: {names}. Clic per rinominarla.": "Entity: {names}. Click to rename it.",
   "L'entità viene aggiunta in coda alla pipeline; poi si può trascinare dove serve e aggiungere altri filtri.": "The entity is added at the end of the pipeline; then you can drag it where it belongs and add more filters.",
 };
 export default en;

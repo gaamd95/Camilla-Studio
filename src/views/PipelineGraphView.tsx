@@ -87,7 +87,9 @@ import { unusedFilters } from "../filters/usage.ts";
 import { MiniCurve } from "../components/MiniCurve.tsx";
 import { GroupEqDialog } from "./GroupEqDialog.tsx";
 import type { GroupEqTarget } from "./GroupEqDialog.tsx";
-import { GROUP_PREFIX, collapseGraph } from "../graph/groups.ts";
+import { GROUP_PREFIX, collapseGraph, entityFrames } from "../graph/groups.ts";
+import { setStepName } from "../pipeline/entities.ts";
+import { askText } from "../state/dialogs.ts";
 import type { CollapsedGraph, GraphGroup } from "../graph/groups.ts";
 import { EQ_CATEGORIES, groupPipeline } from "../pipeline/groups.ts";
 import { CATEGORY_GLYPH, groupSummary, groupTitle } from "../pipeline/groupText.ts";
@@ -1072,6 +1074,8 @@ export function PipelineGraphView() {
   );
   /** Il grafo che si disegna: con i gruppi al posto dei loro blocchi. */
   const vgraph = collapsed?.graph ?? graph;
+  /** Riquadri delle entità (step Filter con nome o con più filtri) attorno ai loro nodi. */
+  const frames = useMemo(() => (graph && vgraph && config ? entityFrames(graph, vgraph, config) : []), [graph, vgraph, config]);
   // gruppi accesi/spenti o filtri separati: posizioni per i nodi nuovi della vista
   const groupsKey = collapsed ? [...collapsed.groups.keys()].join("|") : "";
   useEffect(() => {
@@ -2020,6 +2024,47 @@ export function PipelineGraphView() {
             )}
             {wireEnds && <path className="gr-cable gr-wire" d={cablePath(wireEnds.a, wireEnds.b)} />}
           </svg>
+
+          {frames.map((f) => {
+            const boxes = f.nodes.flatMap((id) => {
+              const node = nodeById.get(id);
+              if (!node) return [];
+              const at = pos(id);
+              const size = nodeSize(node, config);
+              return [{ x: at.x, y: at.y, r: at.x + size.w, b: at.y + size.h }];
+            });
+            if (boxes.length === 0) return null;
+            // margine piccolo: le righe della disposizione automatica sono vicine; il nome sta sul bordo
+            const PAD = 5;
+            const x = Math.min(...boxes.map((b) => b.x)) - PAD;
+            const y = Math.min(...boxes.map((b) => b.y)) - PAD;
+            const w = Math.max(...boxes.map((b) => b.r)) + PAD - x;
+            const h = Math.max(...boxes.map((b) => b.b)) + PAD - y;
+            const rename = async () => {
+              if (refuseIfLocked() || f.step < 0) return;
+              const value = await askText({
+                title: t("Nome dell'entità"),
+                body: f.names.join(", "),
+                input: { label: t("Nome"), value: f.name, placeholder: t("es. Front L") },
+                confirmLabel: t("Rinomina"),
+              });
+              const current = useStudio.getState().config;
+              if (value !== null && current) applyStructural(setStepName(current, f.step, value));
+            };
+            return (
+              <div key={f.entity} className="gr-entity" style={{ left: x, top: y, width: w, height: h }}>
+                <button
+                  type="button"
+                  className="gr-entity-name"
+                  data-ui
+                  title={t("Entità: {names}. Clic per rinominarla.", { names: f.names.join(", ") })}
+                  onClick={() => void rename()}
+                >
+                  {f.name || t("Entità senza nome")}
+                </button>
+              </div>
+            );
+          })}
 
           {vgraph.nodes.map((n) => {
             const at = pos(n.id);

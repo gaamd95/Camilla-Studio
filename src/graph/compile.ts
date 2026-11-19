@@ -18,6 +18,8 @@ import { t } from "../i18n/index.ts";
 
 export const inputId = (channel: number): string => `in:${channel}`;
 export const outputId = (channel: number): string => `out:${channel}`;
+/** Id dell'entità di un blocco filtro: lo step Filter da cui viene. */
+export const entityId = (stepIndex: number): string => `e:${stepIndex}`;
 
 function uniqueId(base: string, used: Set<string>): string {
   let id = base;
@@ -64,7 +66,7 @@ export function graphFromConfig(config: CamillaConfig): Graph {
         if (!config.filters?.[name]) return;
         referenced.filters.add(name);
         const id = uniqueId(`f:${name}`, used);
-        nodes.push({ id, kind: "block", filter: name, ports: Math.max(1, channels.length), bypassed, order: stepIndex * 1000 + k });
+        nodes.push({ id, kind: "block", filter: name, ports: Math.max(1, channels.length), bypassed, order: stepIndex * 1000 + k, entity: entityId(stepIndex) });
         channels.forEach((c, p) => {
           connect(cur[c], { node: id, port: p }, c);
           cur[c] = { node: id, port: p };
@@ -355,16 +357,34 @@ export function compileGraph(graph: Graph, config: CamillaConfig): CompileResult
   };
 
   const pipeline: PipelineStep[] = [];
+  /** Entità dell'ultimo step Filter aggiunto: per riunire i blocchi consecutivi della stessa entità. */
+  let lastEntity: string | undefined;
   if (errors.length === 0 && !cyclic) {
     for (const n of order) {
       const bypassed = n.bypassed === true;
+      const prev = pipeline[pipeline.length - 1];
       if (n.kind === "mixer") {
         pipeline.push({ description: null, ...extras("Mixer", n.mixer!), type: "Mixer", name: n.mixer!, bypassed } as PipelineStep);
+        lastEntity = undefined;
       } else if (n.kind === "block" && n.filter !== undefined) {
         const channels = [...new Set((incoming.get(n.id) ?? []).map((c) => c.channel))].sort((a, b) => a - b);
+        // stessa entità, subito dopo, stessi canali e bypass: si allunga lo step (stessa elaborazione)
+        if (
+          n.entity !== undefined &&
+          n.entity === lastEntity &&
+          prev?.type === "Filter" &&
+          (prev.bypassed === true) === bypassed &&
+          (prev.channels ?? []).join(",") === channels.join(",")
+        ) {
+          prev.names = [...prev.names, n.filter];
+          continue;
+        }
         pipeline.push({ description: null, ...extras("Filter", n.filter), type: "Filter", channels, names: [n.filter], bypassed } as PipelineStep);
+        lastEntity = n.entity;
+        continue;
       } else if (n.kind === "block" && n.processor !== undefined) {
         pipeline.push({ description: null, ...extras("Processor", n.processor), type: "Processor", name: n.processor, bypassed } as PipelineStep);
+        lastEntity = undefined;
       }
     }
   }

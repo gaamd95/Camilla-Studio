@@ -25,6 +25,11 @@ export interface GraphNode {
   /** Numero di porte (solo blocchi, almeno 1): la porta d'ingresso i è la corsia della porta d'uscita i. */
   ports?: number;
   bypassed?: boolean;
+  /**
+   * Solo blocchi filtro: entità (step Filter) da cui viene il blocco. Alla compilazione i blocchi
+   * consecutivi della stessa entità, sugli stessi canali, tornano un solo step (issue #8).
+   */
+  entity?: string;
   /** Suggerimento per l'ordine degli step a parità di vincoli (posizione nella pipeline originale). */
   order?: number;
   /** Solo gruppi: id dei blocchi raggruppati, nell'ordine della catena. */

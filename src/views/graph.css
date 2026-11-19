@@ -557,3 +557,19 @@
 .gr-peek-value[data-editable="true"]:hover { color: var(--accent); }
 .gr-peek-more { position: absolute; top: 2px; right: 2px; padding: 0 5px !important; font-size: 12px; line-height: 16px; opacity: 0.6; }
 .gr-peek-more:hover { opacity: 1; }
+
+/* riquadro di un'entità (step Filter) attorno ai suoi blocchi: sotto i nodi, non riceve clic */
+.gr-entity {
+  position: absolute; box-sizing: border-box; pointer-events: none;
+  border: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+.gr-entity-name {
+  /* linguetta sul bordo superiore, come la legenda di un fieldset */
+  position: absolute; left: 10px; top: -9px; max-width: calc(100% - 20px); pointer-events: auto;
+  padding: 0 6px; height: 16px; line-height: 16px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 8px; background: var(--bg); cursor: pointer;
+  color: var(--accent); font: inherit; font-size: 10.5px; font-weight: 700; letter-spacing: 0.03em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 2;
+}
+.gr-entity-name:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
