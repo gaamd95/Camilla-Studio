@@ -93,3 +93,19 @@ Each step: `npx tsc -b`, `npx vitest run`, new tests, demo check on desktop and 
 - Demo testing uses a fake CamillaDSP. It must apply `SetConfigValue` (parameter updates), otherwise edits revert after Studio's verification. `test/system/dummyCamilla.mjs` does not handle it yet.
 - Two Studio tabs on the same CamillaDSP overwrite each other's values: keep one tab per demo.
 - Commit messages, CHANGELOG and release notes in English.
+
+## Status (2026-11-20)
+
+Done on `feature/entities`:
+
+- Step 0: `scripts/demo-camilla.mjs` (fake CamillaDSP that applies `SetConfigValue`) and `scripts/demo/demo.yml`.
+- Step 1: model in `src/pipeline/entities.ts` (name, sub-groups, merge, per-channel processing check).
+- Step 2: vertical list of entity cards with channel chips and "Merge into one entity".
+- Step 3: Filters page (`src/views/FiltersView.tsx`, logic in `src/filters/batch.ts`); the modal Filters panel is gone.
+- Step 4: graph keeps entities when it compiles (`GraphNode.entity`) and draws a named frame per entity.
+
+Not done yet (follow-ups):
+
+- Graph: drop a block from the palette into an existing frame; clicking the frame for channels, bypass and delete (today only the name is clickable).
+- List: clickable main value in the expanded filter rows (today a click on the name opens the form).
+- Bypass on a single block of an entity in the graph splits the step (CamillaDSP bypass is per step): explain it in the UI.

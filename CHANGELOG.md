@@ -27,6 +27,28 @@ above it. The section text becomes the GitHub release notes.
   on the PC are offered in a list above the name field.
 - "CamillaDSP won't start" banner: a device that exists but does not accept the config's sample format,
   sample rate or channel count is now reported as such, instead of "not available on this PC".
+- Entities (#8): a Filter step is an entity with a name (its `description`, so CamillaGUI sees the same
+  name), its channels and its filters in order, shown in automatic sub-groups (Crossover + EQ, Delay and
+  gain, FIR). Nothing is stored outside the config.
+- Pipeline list: vertical cards in execution order instead of the horizontal "snake". Each entity card
+  has an editable name, a fixed row of channel chips coloured like the graph cables (click to connect or
+  disconnect, "all" = every channel) and its sub-groups with the mini curve.
+- "Merge into one entity": consecutive steps on the same channels (older configs with one step per
+  filter) become a single step with the same processing; "Merge all" does it for the whole pipeline.
+  One undo step.
+- Filters page in the sidebar (#8, also covers #3), replacing the Filters panel: every defined filter
+  with kind, main values and where it is used; search, filter by kind and "+ New filter"; multi-select
+  (Shift+click for a range) with batch actions: create entity, add to entity, copy to channels
+  (independent copies renamed `L_63` → `FR_63`, or linked), duplicate, delete. Each action is one undo
+  step.
+- Graph: a dashed frame with the entity name around the blocks of each entity; click the name to rename
+  it.
+- `scripts/demo-camilla.mjs`: a fake CamillaDSP to try the interface without audio (see CONTRIBUTING).
+
+### Changed
+
+- Graph: editing the graph no longer splits entities into one step per filter; blocks of the same
+  entity compile back into one step with its name.
 
 ## [0.9.3] - 2026-11-19
 
