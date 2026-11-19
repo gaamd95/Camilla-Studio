@@ -94,7 +94,7 @@ export function GroupEqDialog({ target, locked, onClose, onLocked }: { target: G
           </button>
         </header>
         <p className="gr-eq-note">
-          {t("Doppio clic sul grafico per aggiungere un filtro al blocco. La curva è la risposta dei soli filtri del blocco.")}
+          {t("Doppio clic sul grafico per aggiungere un filtro al blocco. La curva è la risposta dei soli filtri del blocco. Nella tabella i valori si scrivono direttamente e ⋮⋮ cambia l'ordine.")}
         </p>
         <div className="eq-view">
           <EqEditor

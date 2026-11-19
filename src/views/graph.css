@@ -355,6 +355,8 @@
 
 /* modifica diretta del valore */
 .gr-node-detail[data-editable="true"] { cursor: text; }
+.gr-node-detail[data-value] { color: var(--text); border-bottom: 1px dashed var(--text-faint); align-self: flex-start; }
+.gr-node-detail[data-value]:hover { color: var(--accent); }
 .gr-inline { display: inline-flex; align-items: baseline; gap: 3px; }
 .gr-inline input {
   width: 64px;

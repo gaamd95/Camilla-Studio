@@ -772,6 +772,7 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
           <Help label={t("Come si usa il grafico")}>
             {t("Trascina un nodo per frequenza e guadagno · rotella del mouse (o Alt+trascina) per Q / pendenza · Shift per la regolazione fine · doppio clic su un punto vuoto per aggiungere una campana · tasto destro sul nodo per il menu.")}
             {t("La curva mostra la forma dell'EQ: i guadagni piatti (filtri Gain e mixer) non sono inclusi.")}
+            {t("Nella tabella dei filtri: tipo, frequenza, guadagno e Q si scrivono direttamente nella riga · la maniglia ⋮⋮ a sinistra cambia l'ordine trascinando (solo tra filtri sugli stessi canali; l'ordine non cambia la curva).")}
           </Help>
           <span className="legend-note">
             {config.devices.samplerate / 1000} kHz

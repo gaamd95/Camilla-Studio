@@ -27,6 +27,7 @@ import type {
 } from "../types/camilla.ts";
 import { PipelineFlowWires } from "./PipelineFlowWires.tsx";
 import { FiltersPanel } from "./FiltersPanel.tsx";
+import { Help } from "../components/Help.tsx";
 import { GroupEqDialog } from "./GroupEqDialog.tsx";
 import type { GroupEqTarget } from "./GroupEqDialog.tsx";
 import { MiniCurve } from "../components/MiniCurve.tsx";
@@ -754,10 +755,14 @@ export function PipelineView() {
             className="ghost-button"
             aria-pressed={grouped}
             onClick={() => setGroupingEnabled(!grouped)}
-            title={t("Unisce gli step consecutivi sugli stessi canali e raggruppa i filtri per categoria (crossover, EQ, ritardo e guadagno, FIR). La config non cambia.")}
+            title={t("Unisce gli step consecutivi sugli stessi canali e raggruppa i filtri per categoria: crossover ed EQ insieme, ritardo e guadagno, FIR. La config non cambia.")}
           >
             {t("Raggruppa")}
           </button>
+          <Help label={t("Come si usa la pipeline")}>
+            {t("Blocchi raggruppati: clic sul blocco per vederne i filtri · EQ: grafico e tabella dei soli filtri del blocco · Separa mostra i filtri uno per uno, ⊕ li rimette nel blocco.")}
+            {t("Trascina la maniglia per spostare uno step o un blocco intero · Canali, bypass ed elimina valgono per tutto il blocco · Filtri: tutti i filtri definiti, anche quelli non usati.")}
+          </Help>
           <div className="eq-toolbar-spacer" />
           <button type="button" className="ghost-button" disabled={past === 0} onClick={undo} title={t("Annulla (Ctrl+Z)")}>
             ↶ {t("Annulla")}

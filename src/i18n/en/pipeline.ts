@@ -168,7 +168,7 @@ const en: Record<string, string> = {
   // Grouped blocks (issue #4)
   "EQ del blocco": "Block EQ",
   "{n} filtri": "{n} filters",
-  "Doppio clic sul grafico per aggiungere un filtro al blocco. La curva è la risposta dei soli filtri del blocco.": "Double-click the graph to add a filter to the block. The curve is the response of the block's filters only.",
+  "Doppio clic sul grafico per aggiungere un filtro al blocco. La curva è la risposta dei soli filtri del blocco. Nella tabella i valori si scrivono direttamente e ⋮⋮ cambia l'ordine.": "Double-click the graph to add a filter to the block. The curve is the response of the block's filters only. In the table you type values directly and ⋮⋮ changes the order.",
   "inv": "inv",
   "Clic per vedere i filtri del blocco": "Click to see the block's filters",
   "Apri l'EQ del blocco: grafico e tabella": "Open the block EQ: graph and table",
@@ -178,7 +178,7 @@ const en: Record<string, string> = {
   "Elimina gli step {a}–{b}": "Delete steps {a}–{b}",
   "Rimetti nel blocco": "Put back in the block",
   "Rimetti {name} nel blocco": "Put {name} back in the block",
-  "Unisce gli step consecutivi sugli stessi canali e raggruppa i filtri per categoria (crossover, EQ, ritardo e guadagno, FIR). La config non cambia.": "Merges consecutive steps on the same channels and groups filters by category (crossover, EQ, delay and gain, FIR). The config does not change.",
+  "Unisce gli step consecutivi sugli stessi canali e raggruppa i filtri per categoria: crossover ed EQ insieme, ritardo e guadagno, FIR. La config non cambia.": "Merges consecutive steps on the same channels and groups filters by category: crossover and EQ together, delay and gain, FIR. The config does not change.",
   "Raggruppa": "Group",
   "Eliminare gli step?": "Delete the steps?",
   "Gli step {a}–{b} vengono tolti dalla pipeline. I filtri restano definiti nella config.": "Steps {a}–{b} are removed from the pipeline. The filters stay defined in the config.",
@@ -190,5 +190,9 @@ const en: Record<string, string> = {
   "Impostazioni": "Settings",
   "Trascina per cambiare l'ordine": "Drag to change the order",
   "Clic sul valore per modificarlo · dopo il clic, rotella: regola": "Click the value to edit it · after a click, the wheel adjusts it",
+  "Blocchi raggruppati: clic su un blocco EQ apre la sua finestra EQ; clic su Ritardo e guadagno o FIR lo apre sopra il grafo, dove ogni filtro si regola come gli altri blocchi (clic e rotella, o clic sul numero) · Tasto destro sul blocco: Bypass e Separa · Raggruppa nella barra li accende e spegne.": "Grouped blocks: click an EQ block to open its EQ window; click Delay and gain or FIR to open it over the graph, where each filter is adjusted like the other blocks (click and wheel, or click the number) · Right-click the block: Bypass and Ungroup · Group in the toolbar turns them on and off.",
+  "Blocchi raggruppati: clic sul blocco per vederne i filtri · EQ: grafico e tabella dei soli filtri del blocco · Separa mostra i filtri uno per uno, ⊕ li rimette nel blocco.": "Grouped blocks: click the block to see its filters · EQ: graph and table of the block's filters only · Ungroup shows the filters one by one, ⊕ puts them back in the block.",
+  "Trascina la maniglia per spostare uno step o un blocco intero · Canali, bypass ed elimina valgono per tutto il blocco · Filtri: tutti i filtri definiti, anche quelli non usati.": "Drag the handle to move a step or a whole block · Channels, bypass and delete apply to the whole block · Filters: every defined filter, unused ones too.",
+  "Nella tabella dei filtri: tipo, frequenza, guadagno e Q si scrivono direttamente nella riga · la maniglia ⋮⋮ a sinistra cambia l'ordine trascinando (solo tra filtri sugli stessi canali; l'ordine non cambia la curva).": "In the filter table: type, frequency, gain and Q are typed directly in the row · the ⋮⋮ handle on the left changes the order by dragging (only among filters on the same channels; the order does not change the curve).",
 };
 export default en;

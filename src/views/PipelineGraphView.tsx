@@ -128,7 +128,7 @@ interface MixHit {
 
 type Gesture =
   | { kind: "pan"; sx: number; sy: number; ox: number; oy: number; moved: boolean; clickNode: string | null; clickCable: string | null; clickMix: Selection | null }
-  | { kind: "node"; id: string; sx: number; sy: number; orig: Point; moved: boolean; alt: boolean; cell: MixHit | null; group?: Record<string, Point> }
+  | { kind: "node"; id: string; sx: number; sy: number; orig: Point; moved: boolean; alt: boolean; cell: MixHit | null; value: boolean; group?: Record<string, Point> }
   | { kind: "marquee"; start: Point; moved: boolean }
   | { kind: "wire"; from: PortRef; side: "in" | "out"; sx: number; sy: number; moved: boolean }
   | { kind: "reconnect"; cableId: string; end: "from" | "to" };
@@ -876,7 +876,13 @@ export function PipelineGraphView() {
   const [groupEq, setGroupEq] = useState<GroupEqTarget | null>(null);
   /** Blocco raggruppato aperto ("esploso") sopra il grafo. */
   const [peek, setPeek] = useState<string | null>(null);
-  const [peekArmed, setPeekArmed] = useState<string | null>(null);
+  const [peekArmed, setPeekArmedState] = useState<string | null>(null);
+  // la rotella legge il ref: vale subito dopo il clic, anche prima del nuovo render
+  const peekArmedRef = useRef<string | null>(null);
+  const setPeekArmed = (id: string | null) => {
+    peekArmedRef.current = id;
+    setPeekArmedState(id);
+  };
   useEffect(() => setPeekArmed(null), [peek]);
   const grouped = useGroups((s) => s.enabled);
   const separated = useSeparatedFilters();
@@ -1217,7 +1223,7 @@ export function PipelineGraphView() {
       // la rotella del mouse su un valore selezionato (blocco o casella del Mixer cliccati) lo regola
       // dentro un blocco esploso: la rotella regola il filtro cliccato, altrimenti zoom
       const memberEl = peekEl && kind === "mouse" ? (e.target as Element).closest<HTMLElement>("[data-peek-member]") : null;
-      if (memberEl && graph && config && memberEl.dataset.peekMember === peekArmed) {
+      if (memberEl && graph && config && memberEl.dataset.peekMember === peekArmedRef.current) {
         const member = graph.nodes.find((n) => n.id === memberEl.dataset.peekMember);
         const prim = member ? primaryOfNode(config, member) : null;
         if (member && prim && !prim.def.readonly) {
@@ -1544,6 +1550,7 @@ export function PipelineGraphView() {
         moved: false,
         alt: e.altKey,
         cell: cellEl ? { dest: cd, channel: cc } : null,
+        value: t.closest("[data-value]") !== null,
         group: multi.has(node.id) && multi.size > 1 ? Object.fromEntries([...multi].map((id) => [id, pos(id)])) : undefined,
       };
       startPress(e, t);
@@ -1676,7 +1683,8 @@ export function PipelineGraphView() {
   };
 
   /** Clic sinistro (senza spostamento) su un nodo: EQ, valore principale, casella del Mixer o selezione. */
-  const onNodeClick = (id: string, cell: MixHit | null) => {
+  /** `onValue`: il clic era sul numero del blocco (si scrive), non sul blocco (si seleziona). */
+  const onNodeClick = (id: string, cell: MixHit | null, onValue = false) => {
     const node = nodeById.get(id);
     setSelection({ type: "node", id });
     if (!node) return;
@@ -1727,8 +1735,9 @@ export function PipelineGraphView() {
       setEqOverlay({ channel, filter: node.filter ?? null });
       return;
     }
+    // clic sul blocco: resta selezionato e la rotella ne regola il valore; clic sul numero: si scrive
     const prim = primaryOfNode(config, node);
-    if (prim && !prim.def.readonly) {
+    if (onValue && prim && !prim.def.readonly) {
       const v = primaryNumber(prim.def, prim.params);
       if (v !== null && refuseIfLocked()) return;
       if (v !== null) setEdit({ key: `p:${node.id}`, initial: dec(String(v)) });
@@ -1808,7 +1817,7 @@ export function PipelineGraphView() {
     } else if (g.kind === "node") {
       setGuides(null);
       if (!g.moved) {
-        onNodeClick(g.id, g.cell);
+        onNodeClick(g.id, g.cell, g.value);
         return;
       }
       if (lockedRef.current) return;
@@ -1922,7 +1931,7 @@ export function PipelineGraphView() {
           className="ghost-button"
           aria-pressed={grouped}
           onClick={() => setGroupingEnabled(!grouped)}
-          title={t("Unisce gli step consecutivi sugli stessi canali e raggruppa i filtri per categoria (crossover, EQ, ritardo e guadagno, FIR). La config non cambia.")}
+          title={t("Unisce gli step consecutivi sugli stessi canali e raggruppa i filtri per categoria: crossover ed EQ insieme, ritardo e guadagno, FIR. La config non cambia.")}
         >
           {t("Raggruppa")}
         </button>
@@ -1950,9 +1959,10 @@ export function PipelineGraphView() {
         <span className="gr-spacer" />
         {locked && <span className="gr-hint">{t("Pipeline bloccata: solo lettura")}</span>}
         <Help label={t("Come si usa la pipeline")} align="end">
-          {t("Clic: modifica · Tasto destro: impostazioni · Tieni premuto: sposta · Due dita sul trackpad: scorri · Pizzico o ⌘ + rotella: zoom · Rotella del mouse: zoom; su un valore già cliccato lo regola")}
+          {t("Clic sul blocco: seleziona (poi la rotella ne regola il valore) · Clic sul numero: scrivilo · Tasto destro: impostazioni · Tieni premuto: sposta · Due dita sul trackpad: scorri · Pizzico o ⌘ + rotella: zoom · Rotella del mouse: zoom")}
           {t("Shift + clic: aggiungi o togli un blocco dalla selezione · Shift + trascina sul vuoto: seleziona con un rettangolo · Trascina un blocco selezionato: si spostano tutti · Esc: svuota la selezione")}
           {t("I blocchi senza cavi restano nella config ma non elaborano il suono. Trascina da una porta all'altra per collegare.")}
+          {t("Blocchi raggruppati: clic su un blocco EQ apre la sua finestra EQ; clic su Ritardo e guadagno o FIR lo apre sopra il grafo, dove ogni filtro si regola come gli altri blocchi (clic e rotella, o clic sul numero) · Tasto destro sul blocco: Bypass e Separa · Raggruppa nella barra li accende e spegne.")}
         </Help>
         <button type="button" className="ghost-button" aria-pressed="false" onClick={() => setList(true)}>
           {t("Vista elenco")}
@@ -2141,7 +2151,12 @@ export function PipelineGraphView() {
                           }}
                         />
                       ) : (
-                        <span className="gr-node-detail" data-editable={prim !== null && !prim.def.readonly}>
+                        <span
+                          className="gr-node-detail"
+                          data-editable={prim !== null && !prim.def.readonly}
+                          data-value={prim !== null && !prim.def.readonly && !free ? "" : undefined}
+                          title={prim !== null && !prim.def.readonly && !free ? t("Clic sul valore per modificarlo · dopo il clic, rotella: regola") : undefined}
+                        >
                           {free
                             ? t("non collegato")
                             : prim && preview?.key === `p:${n.id}`
