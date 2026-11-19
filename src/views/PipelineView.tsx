@@ -29,6 +29,8 @@ import type {
   PipelineStep,
 } from "../types/camilla.ts";
 import { PipelineFlowWires } from "./PipelineFlowWires.tsx";
+import { FiltersPanel } from "./FiltersPanel.tsx";
+import { filterState, unusedFilters } from "../filters/usage.ts";
 import "./pipeline.css";
 import { t } from "../i18n/index.ts";
 
@@ -113,9 +115,11 @@ interface BlockProps {
   setBlockRef: (index: number, el: HTMLElement | null) => void;
   onHandleDown: (index: number, event: ReactPointerEvent<HTMLElement>) => void;
   onDelete: (index: number) => void;
+  /** Un filtro tolto dallo step è rimasto senza usi. */
+  onOrphaned: (name: string) => void;
 }
 
-function StepBlock({ config, step, index, channelCount, chLabel, outLabel, drag, setBlockRef, onHandleDown, onDelete }: BlockProps) {
+function StepBlock({ config, step, index, channelCount, chLabel, outLabel, drag, setBlockRef, onHandleDown, onDelete, onOrphaned }: BlockProps) {
   const [editing, setEditing] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -222,7 +226,11 @@ function StepBlock({ config, step, index, channelCount, chLabel, outLabel, drag,
                     className="pl-mini"
                     aria-label={t("Togli {name} dallo step", { name })}
                     title={t("Togli dallo step (il filtro resta definito)")}
-                    onClick={() => apply(removeFilterFromStep(config, index, name))}
+                    onClick={() => {
+                      const next = removeFilterFromStep(config, index, name);
+                      apply(next);
+                      if (filterState(next, name) === "unused") onOrphaned(name);
+                    }}
                   >
                     ×
                   </button>
@@ -344,6 +352,13 @@ export function PipelineView() {
   const [creating, setCreating] = useState(false);
   const [newChannels, setNewChannels] = useState<number[] | null>(null);
   const [newFilter, setNewFilter] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [orphan, setOrphan] = useState<string | null>(null);
+  useEffect(() => {
+    if (!orphan) return;
+    const timer = setTimeout(() => setOrphan(null), 8000);
+    return () => clearTimeout(timer);
+  }, [orphan]);
 
   const counts = useMemo(() => (config ? channelCounts(config) : []), [config]);
   const pipeline = config?.pipeline ?? [];
@@ -436,6 +451,7 @@ export function PipelineView() {
   };
   const endCount = counts[counts.length - 1] ?? playbackCount;
   const filterNames = Object.keys(config.filters ?? {}).sort((a, b) => a.localeCompare(b));
+  const unusedCount = unusedFilters(config).length;
 
   const openCreate = () => {
     setNewChannels(null);
@@ -450,6 +466,10 @@ export function PipelineView() {
           <button type="button" className="ghost-button" onClick={openCreate} disabled={filterNames.length === 0}>
             {t("+ Step di filtri")}
           </button>
+          <button type="button" className="ghost-button" onClick={() => setFiltersOpen(true)} title={t("Tutti i filtri definiti: dove sono usati, riusarli, spostarli, eliminarli")}>
+            {t("Filtri")}
+            {unusedCount > 0 && <span className="fp-open-count" title={t("{n} non usati", { n: unusedCount })}>{unusedCount}</span>}
+          </button>
           <div className="eq-toolbar-spacer" />
           <button type="button" className="ghost-button" disabled={past === 0} onClick={undo} title={t("Annulla (Ctrl+Z)")}>
             ↶ {t("Annulla")}
@@ -461,6 +481,19 @@ export function PipelineView() {
         <div className="pl-warning" role="note">
           <span aria-hidden="true">⚠</span> {structureWarning()}
         </div>
+        {orphan && (
+          <div className="eq-banner" role="status">
+            <span>{t("\"{name}\" è stato tolto dallo step e ora non è usato: resta definito e lo trovi in Filtri.", { name: orphan })}</span>
+            <span className="pl-banner-actions">
+              <button type="button" className="ghost-button" onClick={() => { setOrphan(null); setFiltersOpen(true); }}>
+                {t("Filtri")}
+              </button>
+              <button type="button" className="ghost-button" onClick={() => { setOrphan(null); undo(); }}>
+                {t("Annulla")}
+              </button>
+            </span>
+          </div>
+        )}
         {error && (
           <div className="eq-banner" role="alert">
             <span>{error}</span>
@@ -485,12 +518,15 @@ export function PipelineView() {
               setBlockRef={setBlockRef}
               onHandleDown={onHandleDown}
               onDelete={setConfirm}
+              onOrphaned={setOrphan}
             />
           ))}
           <div className="pl-terminal" data-wire="">{t("Uscita · {n} canali", { n: endCount })}</div>
         </div>
         {pipeline.length === 0 && <p className="eq-hint">{t("La pipeline è vuota.")}</p>}
       </section>
+
+      {filtersOpen && <FiltersPanel onClose={() => setFiltersOpen(false)} />}
 
       {confirm !== null && pipeline[confirm] && (
         <Dialog title={t("Eliminare lo step?")} onClose={() => setConfirm(null)}>

@@ -83,6 +83,8 @@ import { openEq } from "../state/ui.ts";
 import { Help } from "../components/Help.tsx";
 import type { CamillaConfig, DelayParameters, Filter, GainParameters } from "../types/camilla.ts";
 import { PipelineView } from "./PipelineView.tsx";
+import { FiltersPanel } from "./FiltersPanel.tsx";
+import { unusedFilters } from "../filters/usage.ts";
 import "./graph.css";
 import { dec, t } from "../i18n/index.ts";
 import { createWheelClassifier, wheelDeltaY } from "../lib/wheel.ts";
@@ -634,10 +636,11 @@ export function PipelineGraphView() {
   const [edit, setEdit] = useState<{ key: string; initial: string } | null>(null);
   const [preview, setPreview] = useState<{ key: string; value: number } | null>(null);
   const [eqOverlay, setEqOverlay] = useState<{ channel: number; filter: string | null } | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const lockedRef = useRef(false);
   lockedRef.current = locked;
   const eqOpenRef = useRef(false);
-  eqOpenRef.current = eqOverlay !== null;
+  eqOpenRef.current = eqOverlay !== null || filtersOpen;
   const wheelRef = useRef<{ key: string; value: number; timer: number; apply: (v: number) => void } | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
@@ -1048,6 +1051,7 @@ export function PipelineGraphView() {
   const ctx: Ctx = { graph, config, capture, playback, commit, remap, place, pos, select: selectAndOpen, toast: setToast, locked };
 
   const selNode = panel ? nodeById.get(panel) : undefined;
+  const unusedCount = unusedFilters(config).length;
   const selCable = selection?.type === "cable" ? graph.cables.find((c) => c.id === selection.id) : undefined;
 
   // ---- creazione di blocchi ----
@@ -1554,6 +1558,10 @@ export function PipelineGraphView() {
         <button type="button" className="ghost-button" disabled={locked} onClick={rearrange}>
           {t("Disposizione automatica")}
         </button>
+        <button type="button" className="ghost-button" onClick={() => setFiltersOpen(true)} title={t("Tutti i filtri definiti: dove sono usati, riusarli, spostarli, eliminarli")}>
+          {t("Filtri")}
+          {unusedCount > 0 && <span className="fp-open-count" title={t("{n} non usati", { n: unusedCount })}>{unusedCount}</span>}
+        </button>
         <button
           type="button"
           className="ghost-button"
@@ -1582,6 +1590,7 @@ export function PipelineGraphView() {
           {t("Vista elenco")}
         </button>
       </div>
+      {filtersOpen && <FiltersPanel locked={locked} onClose={() => setFiltersOpen(false)} />}
       <div className="gr-status" data-ok={compiled.ok} role="status" title={errors.map((x) => x.message).join("\n")}>
         <i aria-hidden="true" />
         <span>{status}</span>
