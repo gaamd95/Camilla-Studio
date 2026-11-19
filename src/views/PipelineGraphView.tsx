@@ -637,6 +637,9 @@ function GroupPeek({
   onClose,
   onSettings,
   onMemberPanel,
+  armed,
+  onArm,
+  preview,
 }: {
   group: GraphGroup;
   ctx: Ctx;
@@ -645,6 +648,11 @@ function GroupPeek({
   onClose: () => void;
   onSettings: () => void;
   onMemberPanel: (id: string) => void;
+  /** Filtro cliccato: la rotella sopra di lui ne regola il valore. */
+  armed: string | null;
+  onArm: (id: string) => void;
+  /** Valore in anteprima durante la rotella (chiave `p:<id>`). */
+  preview: { key: string; value: number } | null;
 }) {
   const { graph, config, locked } = ctx;
   const [editing, setEditing] = useState<string | null>(null);
@@ -704,9 +712,12 @@ function GroupPeek({
             key={m.id}
             className="gr-node gr-peek-node"
             data-kind="block"
+            data-peek-member={m.id}
+            data-selected={armed === m.id}
+            onClick={() => onArm(m.id)}
             data-bypassed={m.bypassed === true}
             style={{ left: placed[i].x, top: placed[i].y, width: sizes[i].w, height: sizes[i].h }}
-            title={editable ? t("Clic sul valore per modificarlo") : undefined}
+            title={editable ? t("Clic sul valore per modificarlo · dopo il clic, rotella: regola") : undefined}
           >
             <span className="gr-glyph">
               <Glyph name={def ? glyphFor(def.type, def.parameters) : "generic"} size={20} />
@@ -732,7 +743,7 @@ function GroupPeek({
                   disabled={!editable}
                   onClick={() => setEditing(m.id)}
                 >
-                  {blockDetail(config, m)}
+                  {prim && preview?.key === `p:${m.id}` ? primaryText(prim.type, prim.def, prim.params, preview.value) : blockDetail(config, m)}
                 </button>
               )}
             </span>
@@ -865,6 +876,8 @@ export function PipelineGraphView() {
   const [groupEq, setGroupEq] = useState<GroupEqTarget | null>(null);
   /** Blocco raggruppato aperto ("esploso") sopra il grafo. */
   const [peek, setPeek] = useState<string | null>(null);
+  const [peekArmed, setPeekArmed] = useState<string | null>(null);
+  useEffect(() => setPeekArmed(null), [peek]);
   const grouped = useGroups((s) => s.enabled);
   const separated = useSeparatedFilters();
   const lockedRef = useRef(false);
@@ -1191,7 +1204,8 @@ export function PipelineGraphView() {
     const el = stage.current;
     if (!el || list) return;
     const onWheel = (e: WheelEvent) => {
-      if ((e.target as Element).closest("[data-ui]")) return;
+      const peekEl = (e.target as Element).closest(".gr-peek");
+      if ((e.target as Element).closest("[data-ui]") && !peekEl) return;
       e.preventDefault();
       const kind = wheelKind.current(e);
       if (kind === "trackpad") {
@@ -1201,6 +1215,16 @@ export function PipelineGraphView() {
         return;
       }
       // la rotella del mouse su un valore selezionato (blocco o casella del Mixer cliccati) lo regola
+      // dentro un blocco esploso: la rotella regola il filtro cliccato, altrimenti zoom
+      const memberEl = peekEl && kind === "mouse" ? (e.target as Element).closest<HTMLElement>("[data-peek-member]") : null;
+      if (memberEl && graph && config && memberEl.dataset.peekMember === peekArmed) {
+        const member = graph.nodes.find((n) => n.id === memberEl.dataset.peekMember);
+        const prim = member ? primaryOfNode(config, member) : null;
+        if (member && prim && !prim.def.readonly) {
+          stepNodeValue(member, wheelDeltaY(e) < 0 ? 1 : -1, e.shiftKey);
+          return;
+        }
+      }
       const nodeEl = kind === "mouse" ? (e.target as Element).closest<HTMLElement>("[data-node]") : null;
       const sel = selectionRef.current;
       const hoverCell = (e.target as Element).closest<HTMLElement>("[data-mxcell]");
@@ -2216,6 +2240,9 @@ export function PipelineGraphView() {
                 onClose={() => setPeek(null)}
                 onSettings={() => selectAndOpen({ type: "node", id: peek })}
                 onMemberPanel={(id) => selectAndOpen({ type: "node", id })}
+                armed={peekArmed}
+                onArm={setPeekArmed}
+                preview={preview}
               />
             );
           })()}

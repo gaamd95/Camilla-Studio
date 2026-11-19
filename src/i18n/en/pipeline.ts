@@ -189,5 +189,6 @@ const en: Record<string, string> = {
   "Impostazioni di {name}": "Settings of {name}",
   "Impostazioni": "Settings",
   "Trascina per cambiare l'ordine": "Drag to change the order",
+  "Clic sul valore per modificarlo · dopo il clic, rotella: regola": "Click the value to edit it · after a click, the wheel adjusts it",
 };
 export default en;
