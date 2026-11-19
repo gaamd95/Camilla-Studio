@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CamillaProcess } from "../../server/services/camillaProcess.ts";
-import { linesSinceLastStart, parseStartupError, startupErrorFromLog } from "../../server/services/startupError.ts";
+import { availableDevices, linesSinceLastStart, parseStartupError, startupErrorFromLog } from "../../server/services/startupError.ts";
 import type { StartupErrorKind } from "../../server/services/startupError.ts";
 import { freePort, waitFor } from "./helpers.ts";
 
@@ -91,6 +91,36 @@ describe("parseStartupError", () => {
     const lines = linesSinceLastStart(text);
     expect(lines).toHaveLength(2);
     expect(parseStartupError(lines)?.kind).toBe("device");
+  });
+});
+
+describe("dispositivi dal log", () => {
+  const ASIO =
+    "2026-11-19 22:50:52.293620 ERROR [camillalib::asio_backend::device] <src\asio_backend\device.rs:1338> ASIO playback open error: " +
+    "Failed to load ASIO driver 'Example USB ASIO': Failed to load ASIO driver 'Example USB ASIO' Available devices: " +
+    '["Audient USB Audio ASIO Driver", "UMC ASIO Driver", "Voicemeeter Potato Insert Vi...", "UMC ASIO Driver"]. No driver matching the provided name was found.';
+
+  it("driver ASIO mancante: elenco dei driver installati, senza i nomi accorciati e senza doppioni", () => {
+    const found = parseStartupError([ASIO]);
+    expect(found?.kind).toBe("device");
+    expect(found?.side).toBe("playback");
+    expect(found?.device).toBe("Example USB ASIO");
+    expect(found?.available).toEqual(["Audient USB Audio ASIO Driver", "UMC ASIO Driver"]);
+  });
+
+  it("availableDevices: niente elenco o elenco vuoto -> undefined", () => {
+    expect(availableDevices("ASIO playback open error: ASIOInit failed")).toBeUndefined();
+    expect(availableDevices("Available devices: []")).toBeUndefined();
+    expect(availableDevices('Available devices: ["A \\"B\\""]')).toEqual(['A "B"']);
+  });
+
+  it("dispositivo presente ma formato non supportato: device_format, non device", () => {
+    const line =
+      "2026-11-19 22:50:21.893994 ERROR [camillalib::wasapi_backend::device] <src\wasapi_backend\device.rs:1227> " +
+      "Failed to open capture device, error: Device doesn't support format:";
+    const found = parseStartupError([line]);
+    expect(found?.kind).toBe("device_format");
+    expect(found?.side).toBe("capture");
   });
 });
 

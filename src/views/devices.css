@@ -116,7 +116,8 @@
   font-style: normal;
 }
 
-.dev-input {
+/* .dev-field davanti: deve vincere su ".eq-input { width: 96px }" di styles.css, a prescindere dall'ordine dei fogli */
+.dev-field .dev-input {
   width: 100%;
 }
 

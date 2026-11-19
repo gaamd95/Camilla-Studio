@@ -17,6 +17,16 @@ above it. The section text becomes the GitHub release notes.
   (`[38;5;196mERROR`), and for an invalid config the banner now shows the actual reason (for example
   `unknown variant 'S32' … at line 2 column 3`), which CamillaDSP writes on the line after
   "Invalid config file!".
+- Devices page while CamillaDSP is stopped: the device name field is full width instead of cutting the
+  name, and the page no longer resets every few seconds while CamillaDSP keeps retrying (it lost the
+  cursor and what you had typed).
+
+### Added
+
+- Devices page while CamillaDSP is stopped: when an ASIO driver is missing, the drivers CamillaDSP found
+  on the PC are offered in a list above the name field.
+- "CamillaDSP won't start" banner: a device that exists but does not accept the config's sample format,
+  sample rate or channel count is now reported as such, instead of "not available on this PC".
 
 ## [0.9.3] - 2026-11-19
 
