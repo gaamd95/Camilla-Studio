@@ -15,6 +15,7 @@ import { StartupErrorBanner } from "./components/StartupErrorBanner.tsx";
 import { useCamillaStatusPoll } from "./state/camillaStatus.ts";
 import { discardWithConfirm, saveToActive, useBaselineSync, useUnsaved } from "./state/configFiles.ts";
 import { ConfigView } from "./views/ConfigView.tsx";
+import { FiltersView } from "./views/FiltersView.tsx";
 import { DevicesView } from "./views/DevicesView.tsx";
 import { EqView } from "./views/EqView.tsx";
 import { MetersView } from "./views/MetersView.tsx";
@@ -36,6 +37,7 @@ const MAIN_VIEWS: ViewDef[] = [
   { id: "eq", label: "EQ", icon: "eq" },
   { id: "mixer", label: "Matrice", icon: "mixer" },
   { id: "pipeline", label: "Pipeline", icon: "pipeline" },
+  { id: "filters", label: "Filtri", icon: "filters" },
   { id: "devices", label: "Dispositivi", icon: "devices" },
   { id: "configs", label: "Config", icon: "configs" },
   { id: "system", label: "Sistema", icon: "system" },
@@ -208,6 +210,10 @@ export function App() {
           </LockGate>
         ) : view.id === "pipeline" ? (
           <PipelineGraphView />
+        ) : view.id === "filters" ? (
+          <LockGate>
+            <FiltersView />
+          </LockGate>
         ) : view.id === "devices" ? (
           <LockGate>
             <DevicesView />

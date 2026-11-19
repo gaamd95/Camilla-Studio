@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { FilterForm } from "../components/FilterForm.tsx";
+import { ChannelPicker, Dialog } from "../components/PageDialog.tsx";
+import type { ChannelPickerProps } from "../components/PageDialog.tsx";
 import { channelCounts, filterOutputs, filterUseCount } from "../eq/chain.ts";
 import {
   addFilterStep,
@@ -25,7 +27,7 @@ import type {
   FilterStep,
   PipelineStep,
 } from "../types/camilla.ts";
-import { FiltersPanel } from "./FiltersPanel.tsx";
+import { setView } from "../state/ui.ts";
 import { Help } from "../components/Help.tsx";
 import { GroupEqDialog } from "./GroupEqDialog.tsx";
 import type { GroupEqTarget } from "./GroupEqDialog.tsx";
@@ -64,57 +66,6 @@ const typeIcon = (type: string | undefined) => {
 };
 
 const structureWarning = () => t("Riordinare o aggiungere step ricostruisce la pipeline: possibile breve click nell'audio.");
-
-// ---------------------------------------------------------------------------
-// Finestra di dialogo nella pagina
-// ---------------------------------------------------------------------------
-
-function Dialog({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return (
-    <div className="pl-backdrop" onClick={onClose}>
-      <div className="pl-dialog panel" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
-        <h2>{title}</h2>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-interface ChannelPickerProps {
-  count: number;
-  labels: (i: number) => string;
-  value: number[] | null;
-  onChange: (value: number[] | null) => void;
-}
-
-function ChannelPicker({ count, labels, value, onChange }: ChannelPickerProps) {
-  return (
-    <div className="pl-channels">
-      <label className="pl-check">
-        <input type="checkbox" checked={value === null} onChange={(e) => onChange(e.currentTarget.checked ? null : [])} />
-        {t("tutti")}
-      </label>
-      {Array.from({ length: count }, (_, i) => (
-        <label key={i} className="pl-check">
-          <input
-            type="checkbox"
-            checked={value === null || value.includes(i)}
-            onChange={(e) => {
-              const base = value ?? Array.from({ length: count }, (_, k) => k);
-              onChange(e.currentTarget.checked ? [...base, i] : base.filter((c) => c !== i));
-            }}
-          />
-          {labels(i)}
-        </label>
-      ))}
-    </div>
-  );
-}
 
 /**
  * Canali di un'entità come in CamillaGUI: una riga fissa con tutte le uscite, quelle attive
@@ -709,7 +660,6 @@ export function PipelineView() {
   const [newChannels, setNewChannels] = useState<number[] | null>(null);
   const [newFilter, setNewFilter] = useState("");
   const [newName, setNewName] = useState("");
-  const [filtersOpen, setFiltersOpen] = useState(false);
   const [orphan, setOrphan] = useState<string | null>(null);
   useEffect(() => {
     if (!orphan) return;
@@ -844,7 +794,7 @@ export function PipelineView() {
               {t("Unisci tutto ({n})", { n: mergeable })}
             </button>
           )}
-          <button type="button" className="ghost-button" onClick={() => setFiltersOpen(true)} title={t("Tutti i filtri definiti: dove sono usati, riusarli, spostarli, eliminarli")}>
+          <button type="button" className="ghost-button" onClick={() => setView("filters")} title={t("Apre la pagina Filtri: tutti i filtri definiti, dove sono usati, azioni su più filtri")}>
             {t("Filtri")}
             {unusedCount > 0 && <span className="fp-open-count" title={t("{n} non usati", { n: unusedCount })}>{unusedCount}</span>}
           </button>
@@ -878,7 +828,7 @@ export function PipelineView() {
           <div className="eq-banner" role="status">
             <span>{t("\"{name}\" è stato tolto dallo step e ora non è usato: resta definito e lo trovi in Filtri.", { name: orphan })}</span>
             <span className="pl-banner-actions">
-              <button type="button" className="ghost-button" onClick={() => { setOrphan(null); setFiltersOpen(true); }}>
+              <button type="button" className="ghost-button" onClick={() => { setOrphan(null); setView("filters"); }}>
                 {t("Filtri")}
               </button>
               <button type="button" className="ghost-button" onClick={() => { setOrphan(null); undo(); }}>
@@ -942,7 +892,6 @@ export function PipelineView() {
         {pipeline.length === 0 && <p className="eq-hint">{t("La pipeline è vuota.")}</p>}
       </section>
 
-      {filtersOpen && <FiltersPanel onClose={() => setFiltersOpen(false)} />}
 
       {eqTarget && <GroupEqDialog target={eqTarget} locked={locked} onClose={() => setEqTarget(null)} />}
 

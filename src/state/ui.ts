@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { readStartView } from "./startView.ts";
 
-export type ViewId = "meters" | "channels" | "eq" | "mixer" | "pipeline" | "configs" | "devices" | "system";
+export type ViewId = "meters" | "channels" | "eq" | "mixer" | "pipeline" | "filters" | "configs" | "devices" | "system";
 
 export interface UiState {
   view: ViewId;

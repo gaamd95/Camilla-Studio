@@ -79,11 +79,10 @@ import { applyStructural, clearError, commitParameters, redo, undo, useEq } from
 import { activeConfigName, effectiveMeta, setMetaDraft, useConfigFiles } from "../state/configFiles.ts";
 import { useChannelLabels } from "../state/labels.ts";
 import { useStudio } from "../state/store.ts";
-import { openEq } from "../state/ui.ts";
+import { openEq, setView as setPageView } from "../state/ui.ts";
 import { Help } from "../components/Help.tsx";
 import type { CamillaConfig, DelayParameters, Filter, GainParameters } from "../types/camilla.ts";
 import { PipelineView } from "./PipelineView.tsx";
-import { FiltersPanel } from "./FiltersPanel.tsx";
 import { unusedFilters } from "../filters/usage.ts";
 import { MiniCurve } from "../components/MiniCurve.tsx";
 import { GroupEqDialog } from "./GroupEqDialog.tsx";
@@ -872,7 +871,6 @@ export function PipelineGraphView() {
   const [edit, setEdit] = useState<{ key: string; initial: string } | null>(null);
   const [preview, setPreview] = useState<{ key: string; value: number } | null>(null);
   const [eqOverlay, setEqOverlay] = useState<{ channel: number; filter: string | null } | null>(null);
-  const [filtersOpen, setFiltersOpen] = useState(false);
   const [groupEq, setGroupEq] = useState<GroupEqTarget | null>(null);
   /** Blocco raggruppato aperto ("esploso") sopra il grafo. */
   const [peek, setPeek] = useState<string | null>(null);
@@ -889,7 +887,7 @@ export function PipelineGraphView() {
   const lockedRef = useRef(false);
   lockedRef.current = locked;
   const eqOpenRef = useRef(false);
-  eqOpenRef.current = eqOverlay !== null || filtersOpen || groupEq !== null;
+  eqOpenRef.current = eqOverlay !== null || groupEq !== null;
   const wheelRef = useRef<{ key: string; value: number; timer: number; apply: (v: number) => void } | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
@@ -1935,7 +1933,7 @@ export function PipelineGraphView() {
         >
           {t("Raggruppa")}
         </button>
-        <button type="button" className="ghost-button" onClick={() => setFiltersOpen(true)} title={t("Tutti i filtri definiti: dove sono usati, riusarli, spostarli, eliminarli")}>
+        <button type="button" className="ghost-button" onClick={() => setPageView("filters")} title={t("Apre la pagina Filtri: tutti i filtri definiti, dove sono usati, azioni su più filtri")}>
           {t("Filtri")}
           {unusedCount > 0 && <span className="fp-open-count" title={t("{n} non usati", { n: unusedCount })}>{unusedCount}</span>}
         </button>
@@ -1968,7 +1966,6 @@ export function PipelineGraphView() {
           {t("Vista elenco")}
         </button>
       </div>
-      {filtersOpen && <FiltersPanel locked={locked} onClose={() => setFiltersOpen(false)} />}
       <div className="gr-status" data-ok={compiled.ok} role="status" title={errors.map((x) => x.message).join("\n")}>
         <i aria-hidden="true" />
         <span>{status}</span>

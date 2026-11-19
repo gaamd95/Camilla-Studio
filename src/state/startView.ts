@@ -10,6 +10,7 @@ export const START_VIEW_OPTIONS: Array<{ id: ViewId; label: string }> = [
   { id: "eq", label: "EQ" },
   { id: "mixer", label: "Matrice" },
   { id: "pipeline", label: "Pipeline" },
+  { id: "filters", label: "Filtri" },
   { id: "devices", label: "Dispositivi" },
   { id: "configs", label: "Config" },
   { id: "system", label: "Sistema" },

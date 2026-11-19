@@ -1,4 +1,4 @@
-export type IconName = "meters" | "channels" | "eq" | "mixer" | "pipeline" | "configs" | "devices" | "system" | "lock" | "sync" | "sync-in" | "play" | "pause" | "next" | "previous" | "note" | "chevron-down" | "volume-low" | "volume-high";
+export type IconName = "meters" | "channels" | "eq" | "mixer" | "pipeline" | "filters" | "configs" | "devices" | "system" | "lock" | "sync" | "sync-in" | "play" | "pause" | "next" | "previous" | "note" | "chevron-down" | "volume-low" | "volume-high";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   meters: (
@@ -35,6 +35,11 @@ const PATHS: Record<IconName, React.ReactNode> = {
       <rect x="9.5" y="9" width="5" height="6" rx="1.2" />
       <rect x="16.5" y="9" width="5" height="6" rx="1.2" />
       <path d="M7.5 12h2M14.5 12h2" />
+    </>
+  ),
+  filters: (
+    <>
+      <path d="M3 5h18l-7 8v6l-4 2v-8z" />
     </>
   ),
   configs: (

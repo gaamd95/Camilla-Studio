@@ -44,3 +44,24 @@ export function groupSummary(config: CamillaConfig, names: readonly string[]): s
   }
   return parts.join(" · ");
 }
+
+const signedDb = (g: number) => `${g > 0 ? "+" : g < 0 ? "−" : ""}${Math.abs(g).toFixed(1)} dB`;
+
+/**
+ * Valori principali di un filtro in una riga (tabella dei filtri): frequenza, guadagno e Q per
+ * gli EQ, frequenza e ordine per i crossover; ritardi, guadagni e FIR come nei blocchi.
+ */
+export function filterValues(config: CamillaConfig, name: string): string {
+  const f = config.filters?.[name];
+  if (!f) return "";
+  if (f.type === "Delay" || f.type === "Gain" || f.type === "Conv") return groupSummary(config, [name]);
+  const p = (f.parameters ?? {}) as Record<string, unknown>;
+  const parts: string[] = [];
+  if (typeof p.freq === "number") parts.push(`${p.freq} Hz`);
+  if (typeof p.gain === "number") parts.push(signedDb(p.gain));
+  if (typeof p.q === "number") parts.push(`Q ${p.q}`);
+  else if (typeof p.bandwidth === "number") parts.push(`${p.bandwidth} oct`);
+  else if (typeof p.slope === "number") parts.push(`${p.slope} dB/oct`);
+  if (typeof p.order === "number") parts.push(t("ordine {n}", { n: p.order }));
+  return parts.join(" · ");
+}
