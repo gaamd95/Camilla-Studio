@@ -1330,6 +1330,30 @@ code {
 .eq-row[data-bypassed="true"] .eq-row-cell .eq-input,
 .eq-row[data-bypassed="true"] .eq-row-cell .select { color: var(--text-faint); }
 .eq-row-actions { display: flex; justify-content: flex-end; }
+/* ordine dei filtri: maniglia a sinistra, linea dove cadrà la riga */
+.eq-row { position: relative; }
+.eq-row[data-draggable="true"] { padding-left: 24px; }
+.eq-row-grip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 22px;
+  display: grid;
+  place-items: center;
+  color: var(--text-faint);
+  font-size: 12px;
+  letter-spacing: -2px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.eq-row-grip:hover { color: var(--text); }
+.eq-row[data-dragging="true"] { opacity: 0.5; }
+.eq-row[data-dragging="true"] .eq-row-grip { cursor: grabbing; }
+.eq-row[data-drop="before"] { box-shadow: inset 0 3px 0 var(--accent); }
+.eq-row[data-drop="after"] { box-shadow: inset 0 -3px 0 var(--accent); }
+.eq-row[data-drop="no"] { box-shadow: inset 0 0 0 1px var(--red); cursor: not-allowed; }
 .eq-row-bypass { padding: 4px 8px; font-size: 12px; }
 
 @media (max-width: 820px) {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useEqInteraction } from "./eqInteraction.ts";
+import { canReorder, reorderFilter, slotFromItemId } from "../eq/reorder.ts";
 import { NumberField } from "./NumberField.tsx";
 import { addStudioNode, removeFilter, setFilterKind, setNodeBypass } from "../eq/edit.ts";
 import { NODE_TYPES, ORDERS, convertNode, freqMax, newPeaking, widthLabel, withFreqGain, withWidth, GAIN_LIMIT_DB, FREQ_MIN_HZ } from "../eq/nodes.ts";
@@ -92,6 +93,39 @@ const stopClick = (e: { stopPropagation: () => void }) => e.stopPropagation();
 
 export function NodeTable({ views, labels, onGoMain, selection, readOnly = false }: NodeTableProps) {
   const config = useStudio((s) => s.config);
+  // trascinamento di una riga per la maniglia: cambia l'ordine dei filtri nella pipeline
+  const [drag, setDrag] = useState<{ from: string; over: string | null; after: boolean } | null>(null);
+  const slotOf = (name: string | null) => slotFromItemId(views.find((v) => v.node.name === name)?.itemId ?? null);
+  const dropAllowed = (over: string | null): boolean => {
+    const a = slotOf(drag?.from ?? null);
+    const b = slotOf(over);
+    return config !== null && a !== null && b !== null && canReorder(config, a, b);
+  };
+  const onGripMove = (e: ReactPointerEvent) => {
+    if (!drag) return;
+    const row = document
+      .elementsFromPoint(e.clientX, e.clientY)
+      .map((el) => (el as HTMLElement).closest?.<HTMLElement>("[data-eqrow]"))
+      .find((el): el is HTMLElement => el != null);
+    if (!row) {
+      if (drag.over !== null) setDrag({ ...drag, over: null });
+      return;
+    }
+    const r = row.getBoundingClientRect();
+    const over = row.dataset.eqrow ?? null;
+    const after = e.clientY > r.top + r.height / 2;
+    if (over !== drag.over || after !== drag.after) setDrag({ ...drag, over, after });
+  };
+  const onGripUp = () => {
+    const cfg = useStudio.getState().config;
+    const a = slotOf(drag?.from ?? null);
+    const b = slotOf(drag?.over ?? null);
+    if (drag && cfg && a && b) {
+      const next = reorderFilter(cfg, a, b, drag.after);
+      if (next !== cfg) applyStructural(next);
+    }
+    setDrag(null);
+  };
   if (views.length === 0) {
     return <p className="panel-note">{t("Su questo canale non ci sono filtri parametrici.")}</p>;
   }
@@ -100,10 +134,16 @@ export function NodeTable({ views, labels, onGoMain, selection, readOnly = false
       {views.map((view) => {
         // i filtri del Main visti da un canale si modificano nel Main
         const params = config && !readOnly && !view.locked ? paramsOf(config, view.node.name) : null;
+        const draggable = params !== null && view.itemId !== null;
+        const dropState = drag && drag.over === view.node.name && drag.from !== view.node.name ? (dropAllowed(view.node.name) ? (drag.after ? "after" : "before") : "no") : undefined;
         return (
         <div
           key={view.node.name}
           className="eq-row"
+          data-eqrow={view.node.name}
+          data-drop={dropState}
+          data-dragging={drag?.from === view.node.name}
+          data-draggable={draggable}
           data-editable={params !== null}
           data-bypassed={view.bypassed}
           data-selected={selection?.selected === view.node.name}
@@ -121,6 +161,25 @@ export function NodeTable({ views, labels, onGoMain, selection, readOnly = false
             }
           }}
         >
+          {draggable && (
+            <span
+              className="eq-row-grip"
+              title={t("Trascina per cambiare l'ordine")}
+              aria-hidden="true"
+              onClick={stopClick}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                e.currentTarget.setPointerCapture(e.pointerId);
+                setDrag({ from: view.node.name, over: null, after: false });
+              }}
+              onPointerMove={onGripMove}
+              onPointerUp={onGripUp}
+              onPointerCancel={() => setDrag(null)}
+            >
+              ⋮⋮
+            </span>
+          )}
           <span className="eq-dot" style={{ background: view.color }}>
             {view.index + 1}
           </span>

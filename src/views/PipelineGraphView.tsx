@@ -374,7 +374,7 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
           </fieldset>
         )}
         <Help>
-          {t("Il routing interno è la tabella nel nodo (colonne = ingressi, righe = uscite): clic su una casella vuota per collegare a 0 dB, clic sul valore per modificarlo (o la rotella), tasto destro per fase, mute e scollega.")}
+          {t("Il routing interno è la tabella nel nodo (colonne = ingressi, righe = uscite): clic su una casella vuota per collegare a 0 dB, clic sul valore per modificarlo (poi anche con la rotella), tasto destro per fase, mute e scollega.")}
         </Help>
         <div className="gr-actions">
           {confirm ? (
@@ -614,6 +614,139 @@ function GroupPanel({ group, ctx, onClose, onOpenEq }: { group: GraphGroup; ctx:
 }
 
 // ---------------------------------------------------------------------------
+// Blocco raggruppato "esploso": i suoi filtri in fila, con i cavi, modificabili
+// ---------------------------------------------------------------------------
+
+const PEEK_GAP = 44;
+const PEEK_PAD = 40;
+const PEEK_HEAD = 36;
+
+/** Dimensioni del blocco esploso (per centrarlo sul gruppo). */
+function peekSize(members: GraphNode[], config: CamillaConfig): { w: number; h: number } {
+  const sizes = members.map((m) => nodeSize(m, config));
+  const h = Math.max(NODE_H_MIN, ...sizes.map((z) => z.h));
+  const w = PEEK_PAD * 2 + sizes.reduce((a, z) => a + z.w, 0) + PEEK_GAP * Math.max(0, members.length - 1);
+  return { w, h: PEEK_HEAD + h + 20 };
+}
+const NODE_H_MIN = 56;
+
+function GroupPeek({
+  group,
+  ctx,
+  at,
+  onClose,
+  onSettings,
+  onMemberPanel,
+}: {
+  group: GraphGroup;
+  ctx: Ctx;
+  /** Angolo in alto a sinistra, in coordinate del grafo. */
+  at: Point;
+  onClose: () => void;
+  onSettings: () => void;
+  onMemberPanel: (id: string) => void;
+}) {
+  const { graph, config, locked } = ctx;
+  const [editing, setEditing] = useState<string | null>(null);
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const members = group.members.map((id) => byId.get(id)).filter((n): n is GraphNode => n !== undefined);
+  if (members.length === 0) return null;
+  const sizes = members.map((m) => nodeSize(m, config));
+  const { w, h } = peekSize(members, config);
+  const rowH = h - PEEK_HEAD - 20;
+  let x = PEEK_PAD;
+  const placed = members.map((_m, i) => {
+    const p = { x, y: PEEK_HEAD + (rowH - sizes[i].h) / 2 };
+    x += sizes[i].w + PEEK_GAP;
+    return p;
+  });
+  const ports = blockPorts(members[0]);
+  // un filo per canale: entra a sinistra, attraversa i filtri, esce a destra
+  const wires = Array.from({ length: ports }, (_, port) => {
+    const pts: Point[] = [];
+    members.forEach((m, i) => {
+      pts.push(portPoint(m, config, placed[i], "in", port));
+      pts.push(portPoint(m, config, placed[i], "out", port));
+    });
+    const first = pts[0];
+    const last = pts[pts.length - 1];
+    const segs = [cablePath({ x: 0, y: first.y }, first)];
+    for (let k = 1; k + 1 < pts.length; k += 2) segs.push(cablePath(pts[k], pts[k + 1]));
+    segs.push(cablePath(last, { x: w, y: last.y }));
+    return { d: segs.join(" "), color: nodeColor(group.channels[port] ?? port), y: first.y, yOut: last.y };
+  });
+  return (
+    <div className="gr-peek" data-ui style={{ left: at.x, top: at.y, width: w, height: h }} onPointerDown={(e) => e.stopPropagation()}>
+      <header className="gr-peek-head">
+        <strong>
+          {CATEGORY_GLYPH[group.category]} {groupTitle(config, group.category, group.names)}
+        </strong>
+        <small>{group.channels.map((c) => ctx.playback[c] ?? t("Canale {n}", { n: c + 1 })).join(", ")}</small>
+        <span className="gr-spacer" />
+        <button type="button" className="ghost-button" onClick={onSettings} title={t("Bypass del blocco, Separa")}>
+          ⋯
+        </button>
+        <button type="button" className="ghost-button" onClick={onClose} aria-label={t("Chiudi")}>
+          ×
+        </button>
+      </header>
+      <svg className="gr-peek-wires" width={w} height={h} aria-hidden="true">
+        {wires.map((wire, i) => (
+          <path key={i} d={wire.d} stroke={wire.color} className="gr-cable" />
+        ))}
+      </svg>
+      {members.map((m, i) => {
+        const def = definitionOf(config, m);
+        const prim = primaryOfNode(config, m);
+        const editable = prim !== null && !prim.def.readonly && !locked;
+        return (
+          <div
+            key={m.id}
+            className="gr-node gr-peek-node"
+            data-kind="block"
+            data-bypassed={m.bypassed === true}
+            style={{ left: placed[i].x, top: placed[i].y, width: sizes[i].w, height: sizes[i].h }}
+            title={editable ? t("Clic sul valore per modificarlo") : undefined}
+          >
+            <span className="gr-glyph">
+              <Glyph name={def ? glyphFor(def.type, def.parameters) : "generic"} size={20} />
+            </span>
+            <span className="gr-node-text">
+              <span className="gr-node-label">{blockTitle(m)}</span>
+              {editing === m.id && prim ? (
+                <InlineNumber
+                  initial={dec(String(primaryNumber(prim.def, prim.params) ?? ""))}
+                  unit={prim.def.unit}
+                  onDone={(v) => {
+                    setEditing(null);
+                    if (v === null) return;
+                    const f = useStudio.getState().config?.filters?.[prim.name];
+                    if (f) commitParameters(prim.name, withPrimary(prim.def, f.parameters as Params, v) as never);
+                  }}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="gr-node-detail gr-peek-value"
+                  data-editable={editable}
+                  disabled={!editable}
+                  onClick={() => setEditing(m.id)}
+                >
+                  {blockDetail(config, m)}
+                </button>
+              )}
+            </span>
+            <button type="button" className="ghost-button gr-peek-more" onClick={() => onMemberPanel(m.id)} aria-label={t("Impostazioni di {name}", { name: blockTitle(m) })} title={t("Impostazioni")}>
+              ⋯
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Editor di un cavo interno al mixer
 // ---------------------------------------------------------------------------
 
@@ -730,6 +863,8 @@ export function PipelineGraphView() {
   const [eqOverlay, setEqOverlay] = useState<{ channel: number; filter: string | null } | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [groupEq, setGroupEq] = useState<GroupEqTarget | null>(null);
+  /** Blocco raggruppato aperto ("esploso") sopra il grafo. */
+  const [peek, setPeek] = useState<string | null>(null);
   const grouped = useGroups((s) => s.enabled);
   const separated = useSeparatedFilters();
   const lockedRef = useRef(false);
@@ -1047,8 +1182,11 @@ export function PipelineGraphView() {
   // Rotella e trackpad (listener non passivo):
   // - trackpad a due dita: sposta il grafo, non cambia mai un valore;
   // - pizzico o Ctrl/⌘ + rotella: zoom attorno al puntatore;
-  // - rotella del mouse: sopra un valore lo regola, sul vuoto fa zoom.
+  // - rotella del mouse: sopra un valore già selezionato (clic) lo regola, altrimenti fa zoom.
+  //   Così zoomando non si cambia un valore per sbaglio passandoci sopra.
   const wheelKind = useRef(createWheelClassifier());
+  /** Casella del Mixer cliccata per ultima ("m:mixer|dest|canale"): la rotella la regola. */
+  const armedCell = useRef<string | null>(null);
   useEffect(() => {
     const el = stage.current;
     if (!el || list) return;
@@ -1062,12 +1200,21 @@ export function PipelineGraphView() {
         setView((cur) => ({ ...cur, x: cur.x - deltaX, y: cur.y - deltaY }));
         return;
       }
-      // la rotella del mouse su un valore (nodo con valore principale, casella del Mixer) lo regola
+      // la rotella del mouse su un valore selezionato (blocco o casella del Mixer cliccati) lo regola
       const nodeEl = kind === "mouse" ? (e.target as Element).closest<HTMLElement>("[data-node]") : null;
-      if (nodeEl && graph && config) {
-        const node = graph.nodes.find((n) => n.id === nodeEl.dataset.node);
+      const sel = selectionRef.current;
+      const hoverCell = (e.target as Element).closest<HTMLElement>("[data-mxcell]");
+      const hoverNode = nodeEl ? graph?.nodes.find((n) => n.id === nodeEl.dataset.node) : undefined;
+      const armed =
+        hoverNode !== undefined &&
+        (hoverNode.kind === "mixer"
+          ? hoverCell !== null && armedCell.current === `m:${hoverNode.mixer}|${hoverCell.dataset.mxcell}` &&
+            ((sel?.type === "node" && sel.id === hoverNode.id) || (sel?.type === "mix" && sel.mixer === hoverNode.mixer))
+          : sel?.type === "node" && sel.id === hoverNode.id);
+      if (nodeEl && armed && graph && config) {
+        const node = hoverNode;
         const dir: 1 | -1 = wheelDeltaY(e) < 0 ? 1 : -1;
-        const cellEl = (e.target as Element).closest<HTMLElement>("[data-mxcell]");
+        const cellEl = hoverCell;
         if (lockedRef.current) {
           const hasValue = node && ((node.kind === "mixer" && cellEl) || (primaryOfNode(config, node) && !primaryOfNode(config, node)!.def.readonly));
           if (hasValue) {
@@ -1131,6 +1278,7 @@ export function PipelineGraphView() {
       if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
       if (eqOpenRef.current) return; // la finestra EQ gestisce i suoi tasti
       if (e.key === "Escape") {
+        setPeek(null);
         setMulti(new Set());
         setSelection(null);
         setPanel(null);
@@ -1225,7 +1373,7 @@ export function PipelineGraphView() {
   };
   const ctx: Ctx = { graph, config, capture, playback, commit, remap, place, pos, select: selectAndOpen, toast: setToast, locked };
 
-  const selNode = panel ? nodeById.get(panel) : undefined;
+  const selNode = panel ? (vgraph.nodes.find((n) => n.id === panel) ?? graph.nodes.find((n) => n.id === panel)) : undefined;
   const unusedCount = unusedFilters(config).length;
   const selCable = selection?.type === "cable" ? graph.cables.find((c) => c.id === selection.id) : undefined;
 
@@ -1521,6 +1669,7 @@ export function PipelineGraphView() {
       refuseIfLocked();
       return;
     }
+    armedCell.current = node.kind === "mixer" && cell ? `m:${node.mixer}|${cell.dest}|${cell.channel}` : null;
     if (node.kind === "mixer" && cell) {
       const mixer = config.mixers?.[node.mixer ?? ""];
       const c = mixer ? patchCells(mixer)[cell.dest]?.[cell.channel] : undefined;
@@ -1537,7 +1686,10 @@ export function PipelineGraphView() {
     const group = groupOf(node);
     if (group) {
       if (EQ_CATEGORIES.has(group.category)) openGroupEq(group);
-      else selectAndOpen({ type: "node", id: node.id });
+      else {
+        setPanel(null);
+        setPeek(node.id);
+      }
       return;
     }
     if (node.kind !== "block") return;
@@ -1650,6 +1802,7 @@ export function PipelineGraphView() {
         setMulti(new Set());
         setSelection(null);
         setPanel(null);
+        setPeek(null);
         setPending(null);
         // doppio tap sullo sfondo: adatta alla finestra
         if (e.pointerType !== "mouse" && e.type === "pointerup" && taps.current.tap({ t: e.timeStamp, x: e.clientX, y: e.clientY })) fit("auto");
@@ -1681,6 +1834,7 @@ export function PipelineGraphView() {
         const [dest, channel] = cellEl.dataset.mxcell!.split("|").map(Number);
         const mixer = config.mixers?.[node.mixer ?? ""];
         if (mixer && findSource(mixer, dest, channel)) {
+          armedCell.current = `m:${node.mixer}|${dest}|${channel}`;
           setPanel(null);
           setSelection({ type: "mix", mixer: node.mixer!, dest, channel });
         }
@@ -1772,7 +1926,7 @@ export function PipelineGraphView() {
         <span className="gr-spacer" />
         {locked && <span className="gr-hint">{t("Pipeline bloccata: solo lettura")}</span>}
         <Help label={t("Come si usa la pipeline")} align="end">
-          {t("Clic: modifica · Tasto destro: impostazioni · Tieni premuto: sposta · Due dita sul trackpad: scorri · Pizzico o ⌘ + rotella: zoom · Rotella del mouse su un valore: lo regola")}
+          {t("Clic: modifica · Tasto destro: impostazioni · Tieni premuto: sposta · Due dita sul trackpad: scorri · Pizzico o ⌘ + rotella: zoom · Rotella del mouse: zoom; su un valore già cliccato lo regola")}
           {t("Shift + clic: aggiungi o togli un blocco dalla selezione · Shift + trascina sul vuoto: seleziona con un rettangolo · Trascina un blocco selezionato: si spostano tutti · Esc: svuota la selezione")}
           {t("I blocchi senza cavi restano nella config ma non elaborano il suono. Trascina da una porta all'altra per collegare.")}
         </Help>
@@ -1806,7 +1960,7 @@ export function PipelineGraphView() {
         onPointerCancel={onPointerUp}
         onContextMenu={onContextMenu}
       >
-        <div className="gr-canvas" data-lod={view.k < LOD_K ? "low" : undefined} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
+        <div className="gr-canvas" data-peek={peek ? "true" : undefined} data-lod={view.k < LOD_K ? "low" : undefined} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
           {marquee && <div className="gr-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
           <svg className="gr-cables" aria-hidden="true">
             {guides?.x.map((x) => <line key={`gx${x}`} className="gr-guide" x1={x} x2={x} y1={-4000} y2={4000} />)}
@@ -1902,7 +2056,7 @@ export function PipelineGraphView() {
                                       data-on={cell.connected}
                                       data-muted={muted}
                                       style={{ left: MIXER_GUTTER + cell.channel * MIXER_CELL_W, width: MIXER_CELL_W }}
-                                      title={cell.connected ? t("Clic: modifica · rotella: ±0,5 dB · tasto destro: Ø, mute, scollega") : t("Clic: collega a 0 dB")}
+                                      title={cell.connected ? t("Clic: modifica (poi rotella: ±0,5 dB) · tasto destro: Ø, mute, scollega") : t("Clic: collega a 0 dB")}
                                     >
                                       {editing(key) ? (
                                         <InlineNumber
@@ -2046,6 +2200,25 @@ export function PipelineGraphView() {
             );
           })}
 
+          {peek && collapsed?.groups.get(peek) && (() => {
+            const group = collapsed.groups.get(peek)!;
+            const gNode = nodeById.get(peek);
+            const members = group.members.map((id) => graph.nodes.find((n) => n.id === id)).filter((n): n is GraphNode => n !== undefined);
+            if (!gNode) return null;
+            const gp = pos(peek);
+            const gs = nodeSize(gNode, config);
+            const ps = peekSize(members, config);
+            return (
+              <GroupPeek
+                group={group}
+                ctx={ctx}
+                at={{ x: gp.x + gs.w / 2 - ps.w / 2, y: gp.y + gs.h / 2 - ps.h / 2 }}
+                onClose={() => setPeek(null)}
+                onSettings={() => selectAndOpen({ type: "node", id: peek })}
+                onMemberPanel={(id) => selectAndOpen({ type: "node", id })}
+              />
+            );
+          })()}
           {selMixAt && selection?.type === "mix" && <MixCableEditor sel={selection} at={{ x: selMixAt.x, y: selMixAt.y - 14 }} config={config} locked={locked} onClose={() => setSelection(null)} />}
           {selCable && nodeById.has(selCable.from.node) && nodeById.has(selCable.to.node) && (
             <div className="gr-cable-editor" data-ui style={{ left: cableMid(portAt(selCable.from, "out"), portAt(selCable.to, "in")).x, top: cableMid(portAt(selCable.from, "out"), portAt(selCable.to, "in")).y + 12 }}>

@@ -530,3 +530,28 @@
 .gr-canvas[data-lod="low"] .gr-group-count { display: none; }
 .gr-canvas[data-lod="low"] .gr-node-label { font-size: 18px; }
 .gr-canvas[data-lod="low"] .gr-group-glyph { font-size: 20px; }
+
+/* ---- blocco raggruppato esploso sopra il grafo ---- */
+.gr-canvas[data-peek="true"] > .gr-node,
+.gr-canvas[data-peek="true"] > .gr-cables { opacity: 0.35; transition: opacity 0.15s; }
+.gr-peek {
+  position: absolute;
+  z-index: 5;
+  box-sizing: border-box;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--panel);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+  cursor: default;
+}
+.gr-peek-head { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 6px 0 12px; font-size: 12.5px; }
+.gr-peek-head small { color: var(--text-dim); }
+.gr-peek-head .ghost-button { padding: 2px 8px; }
+.gr-peek-wires { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.gr-peek-wires .gr-cable { fill: none; stroke-width: 2.2; }
+.gr-peek-node { cursor: default; }
+.gr-peek-value { all: unset; font-size: 10.5px; color: var(--text-dim); white-space: nowrap; }
+.gr-peek-value[data-editable="true"] { cursor: text; color: var(--text); border-bottom: 1px dashed var(--text-faint); }
+.gr-peek-value[data-editable="true"]:hover { color: var(--accent); }
+.gr-peek-more { position: absolute; top: 2px; right: 2px; padding: 0 5px !important; font-size: 12px; line-height: 16px; opacity: 0.6; }
+.gr-peek-more:hover { opacity: 1; }

@@ -36,7 +36,7 @@ const en: Record<string, string> = {
   "Mescola e smista i canali": "Mixes and routes the channels",
   "Ingressi": "Inputs",
   "Uscite": "Outputs",
-  "Il routing interno è la tabella nel nodo (colonne = ingressi, righe = uscite): clic su una casella vuota per collegare a 0 dB, clic sul valore per modificarlo (o la rotella), tasto destro per fase, mute e scollega.": "The internal routing is the table in the node (columns = inputs, rows = outputs): click an empty cell to connect at 0 dB, click the value to edit it (or use the wheel), right-click for phase, mute and disconnect.",
+  "Il routing interno è la tabella nel nodo (colonne = ingressi, righe = uscite): clic su una casella vuota per collegare a 0 dB, clic sul valore per modificarlo (poi anche con la rotella), tasto destro per fase, mute e scollega.": "The internal routing is the table in the node (columns = inputs, rows = outputs): click an empty cell to connect at 0 dB, click the value to edit it (then the wheel works too), right-click for phase, mute and disconnect.",
   "Eliminare?": "Delete?",
   "Sì, elimina": "Yes, delete",
   "Nome non valido o già usato da un altro filtro o processor": "Invalid name, or already used by another filter or processor",
@@ -74,7 +74,7 @@ const en: Record<string, string> = {
   "Clic: modifica · Tasto destro: impostazioni · Tieni premuto: sposta": "Click: edit · Right-click: settings · Press and hold: move",
   "I blocchi senza cavi restano nella config ma non elaborano il suono. Trascina da una porta all'altra per collegare.": "Blocks without cables stay in the config but do not process the sound. Drag from one port to another to connect.",
   "Mixer · {name}": "Mixer · {name}",
-  "Clic: modifica · rotella: ±0,5 dB · tasto destro: Ø, mute, scollega": "Click: edit · wheel: ±0.5 dB · right-click: Ø, mute, disconnect",
+  "Clic: modifica (poi rotella: ±0,5 dB) · tasto destro: Ø, mute, scollega": "Click: edit (then wheel: ±0.5 dB) · right-click: Ø, mute, disconnect",
   "Clic: collega a 0 dB": "Click: connect at 0 dB",
   "Stacca (Canc)": "Detach (Del)",
   "Pipeline bloccata": "Pipeline locked",
@@ -184,5 +184,10 @@ const en: Record<string, string> = {
   "Gli step {a}–{b} vengono tolti dalla pipeline. I filtri restano definiti nella config.": "Steps {a}–{b} are removed from the pipeline. The filters stay defined in the config.",
   "Ritardo e guadagno": "Delay and gain",
   "Blocco raggruppato: filtri consecutivi della stessa categoria sugli stessi canali. È solo un modo di vederli: la config non cambia. Il pulsante Raggruppa nella barra lo spegne.": "Grouped block: consecutive filters of the same category on the same channels. It is only a way of showing them: the config does not change. The Group button in the toolbar turns it off.",
+  "Bypass del blocco, Separa": "Block bypass, Ungroup",
+  "Clic sul valore per modificarlo": "Click the value to edit it",
+  "Impostazioni di {name}": "Settings of {name}",
+  "Impostazioni": "Settings",
+  "Trascina per cambiare l'ordine": "Drag to change the order",
 };
 export default en;
