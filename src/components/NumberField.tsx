@@ -8,11 +8,15 @@ export interface NumberFieldProps {
   step?: number;
   unit?: string;
   disabled?: boolean;
+  /** Versione da riga di tabella: l'etichetta resta solo per lo screen reader. */
+  compact?: boolean;
+  /** Testo prima del campo nella versione compatta (es. "Q"). */
+  prefix?: string;
   onCommit: (value: number) => void;
 }
 
 /** Campo numerico che applica il valore solo con Invio o uscendo dal campo. */
-export function NumberField({ label, value, min, max, step, unit, disabled, onCommit }: NumberFieldProps) {
+export function NumberField({ label, value, min, max, step, unit, disabled, compact = false, prefix, onCommit }: NumberFieldProps) {
   const [draft, setDraft] = useState<string | null>(null);
   // se il valore cambia da fuori (trascinamento, annulla) la bozza non serve più
   useEffect(() => setDraft(null), [value]);
@@ -25,12 +29,13 @@ export function NumberField({ label, value, min, max, step, unit, disabled, onCo
   };
 
   return (
-    <label className="eq-field">
-      <span>{label}</span>
+    <label className={compact ? "eq-field eq-field-compact" : "eq-field"} title={compact ? label : undefined}>
+      {compact ? prefix && <small>{prefix}</small> : <span>{label}</span>}
       <input
         className="eq-input"
         type="number"
         inputMode="decimal"
+        aria-label={compact ? label : undefined}
         value={draft ?? String(value)}
         min={min}
         max={max}

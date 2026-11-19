@@ -84,18 +84,27 @@ export interface NodeTableProps {
   onGoMain: () => void;
   /** Con la selezione, ogni riga (condivisa o no) apre l'editor del filtro. */
   selection?: NodeSelection;
+  /** Sola lettura (modifiche bloccate): i valori restano testo. */
+  readOnly?: boolean;
 }
 
-export function NodeTable({ views, labels, onGoMain, selection }: NodeTableProps) {
+const stopClick = (e: { stopPropagation: () => void }) => e.stopPropagation();
+
+export function NodeTable({ views, labels, onGoMain, selection, readOnly = false }: NodeTableProps) {
+  const config = useStudio((s) => s.config);
   if (views.length === 0) {
     return <p className="panel-note">{t("Su questo canale non ci sono filtri parametrici.")}</p>;
   }
   return (
     <div className="eq-rows">
-      {views.map((view) => (
+      {views.map((view) => {
+        // i filtri del Main visti da un canale si modificano nel Main
+        const params = config && !readOnly && !view.locked ? paramsOf(config, view.node.name) : null;
+        return (
         <div
           key={view.node.name}
           className="eq-row"
+          data-editable={params !== null}
           data-bypassed={view.bypassed}
           data-selected={selection?.selected === view.node.name}
           data-selectable={selection !== undefined}
@@ -137,14 +146,37 @@ export function NodeTable({ views, labels, onGoMain, selection }: NodeTableProps
               </small>
             )}
           </span>
-          <span className="eq-row-type">{subtypeLabel(view.node.subtype)}</span>
-          <span className="eq-row-value">{formatFreq(view.node.freq)}</span>
-          <span className="eq-row-value">
-            {view.node.gain === null ? "—" : `${view.node.gain >= 0 ? "+" : ""}${view.node.gain} dB`}
-          </span>
-          <span className="eq-row-value">{formatWidth(view.node) || "—"}</span>
+          {config && params ? (
+            // i clic nei campi non selezionano la riga (e non spostano la pagina sul pannello)
+            <span className="eq-row-fields" onClick={stopClick} onKeyDown={stopClick}>
+              <NodeFields view={view} config={config} params={params} compact />
+              <span className="eq-row-actions">
+                {view.bypass !== "unsupported" && (
+                  <button
+                    type="button"
+                    className="ghost-button eq-row-bypass"
+                    aria-pressed={view.bypassed}
+                    title={view.bypassed ? t("Riattiva") : t("Bypass")}
+                    onClick={() => toggleBypass(config, view)}
+                  >
+                    {view.bypassed ? t("Riattiva") : t("Bypass")}
+                  </button>
+                )}
+              </span>
+            </span>
+          ) : (
+            <>
+              <span className="eq-row-type">{subtypeLabel(view.node.subtype)}</span>
+              <span className="eq-row-value eq-row-freq">{formatFreq(view.node.freq)}</span>
+              <span className="eq-row-value eq-row-gain">
+                {view.node.gain === null ? "—" : `${view.node.gain >= 0 ? "+" : ""}${view.node.gain} dB`}
+              </span>
+              <span className="eq-row-value eq-row-width">{formatWidth(view.node) || "—"}</span>
+            </>
+          )}
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -168,79 +200,154 @@ function toggleBypass(config: CamillaConfig, view: NodeView): void {
   if (next) applyStructural(next);
 }
 
-function NodePanel({ view, config, params, labels, onRemove }: { view: NodeView; config: CamillaConfig; params: FilterParameters; labels: readonly string[]; onRemove: (() => void) | null }) {
+/** Unità breve della larghezza nella riga della tabella: [prima, dopo] il campo. */
+function compactWidthUnit(kind: NodeView["node"]["widthKind"]): [string | undefined, string | undefined] {
+  switch (kind) {
+    case "q":
+      return ["Q", undefined];
+    case "bandwidth":
+      return [undefined, t("ott.")];
+    case "slope":
+      return [undefined, `dB/${t("ott.")}`];
+    default:
+      return [undefined, undefined];
+  }
+}
+
+/**
+ * Tipo, frequenza, guadagno e larghezza di un nodo: gli stessi campi nel pannello sotto
+ * il grafico e nelle righe della tabella (`compact`). Nella tabella ogni campo è una cella,
+ * e quelli che il tipo non ha diventano un trattino, così le colonne restano allineate.
+ */
+function NodeFields({ view, config, params, compact = false }: { view: NodeView; config: CamillaConfig; params: FilterParameters; compact?: boolean }) {
   const { node } = view;
   const name = node.name;
   const samplerate = config.devices.samplerate;
   const typeId = NODE_TYPES.find((nt) => nt.subtype === node.subtype)?.id ?? "";
   const widthKind = node.widthKind;
+  const cell = (key: string, content: ReactNode, kind = "value") =>
+    compact ? (
+      <span key={key} className={`eq-row-${kind} eq-row-cell eq-row-${key}`}>
+        {content ?? "—"}
+      </span>
+    ) : (
+      content
+    );
+  const [widthPrefix, widthUnit] = compactWidthUnit(widthKind);
+
+  const typeSelect = (
+    <select
+      className="select"
+      value={typeId}
+      aria-label={compact ? t("Tipo") : undefined}
+      onChange={(e) => changeType(config, view, e.currentTarget.value)}
+    >
+      {typeId === "" && <option value="">{subtypeLabel(node.subtype)}</option>}
+      {NODE_TYPES.map((nt) => (
+        <option key={nt.id} value={nt.id}>
+          {t(nt.label)}
+        </option>
+      ))}
+    </select>
+  );
+  const orderSelect = (
+    <select
+      className="select"
+      value={node.width ?? 2}
+      aria-label={compact ? t("Pendenza") : undefined}
+      onChange={(e) => commitParameters(name, withWidth(params, "order", Number(e.currentTarget.value)))}
+    >
+      {ORDERS.map((o) => (
+        <option key={o} value={o}>
+          {o * 6} dB/{t("ott")}
+        </option>
+      ))}
+    </select>
+  );
+
+  return (
+    <>
+      {cell(
+        "type",
+        compact ? (
+          typeSelect
+        ) : (
+          <label className="eq-field">
+            <span>{t("Tipo")}</span>
+            {typeSelect}
+          </label>
+        ),
+        "type",
+      )}
+      {cell(
+        "freq",
+        <NumberField
+          label={t("Frequenza")}
+          unit="Hz"
+          compact={compact}
+          value={node.freq}
+          min={FREQ_MIN_HZ}
+          max={freqMax(samplerate)}
+          step={1}
+          onCommit={(v) => commitParameters(name, withFreqGain(params, v, node.gain, samplerate))}
+        />,
+      )}
+      {cell(
+        "gain",
+        node.gain !== null ? (
+          <NumberField
+            label={t("Guadagno")}
+            unit="dB"
+            compact={compact}
+            value={node.gain}
+            min={-GAIN_LIMIT_DB}
+            max={GAIN_LIMIT_DB}
+            step={0.1}
+            onCommit={(v) => commitParameters(name, withFreqGain(params, node.freq, v, samplerate))}
+          />
+        ) : null,
+      )}
+      {cell(
+        "width",
+        widthKind === "order" && node.width !== null ? (
+          compact ? (
+            orderSelect
+          ) : (
+            <label className="eq-field">
+              <span>{t("Pendenza")}</span>
+              {orderSelect}
+            </label>
+          )
+        ) : widthKind !== null && node.width !== null ? (
+          <NumberField
+            label={widthLabel(widthKind)}
+            compact={compact}
+            prefix={widthPrefix}
+            unit={compact ? widthUnit : undefined}
+            value={node.width}
+            step={widthKind === "slope" ? 0.5 : 0.01}
+            onCommit={(v) => commitParameters(name, withWidth(params, widthKind, v))}
+          />
+        ) : null,
+      )}
+    </>
+  );
+}
+
+function NodePanel({ view, config, params, labels, onRemove }: { view: NodeView; config: CamillaConfig; params: FilterParameters; labels: readonly string[]; onRemove: (() => void) | null }) {
   return (
     <div className="eq-node-panel">
       <span className="eq-dot" style={{ background: view.color }}>
         {view.index + 1}
       </span>
-      <b className="eq-node-name">{name}</b>
+      <b className="eq-node-name">{view.node.name}</b>
       {view.shared && (
         <small className="eq-node-shared" title={t("Modificarlo cambia anche gli altri canali che lo usano")}>
           {view.locked ? `${t("filtro del Main")} · ` : ""}
           {t("condiviso")} · {outputsLabel(view.usedByOutputs, labels)} · {t("la modifica vale per tutti questi canali")}
         </small>
       )}
-      <label className="eq-field">
-        <span>{t("Tipo")}</span>
-        <select className="select" value={typeId} onChange={(e) => changeType(config, view, e.currentTarget.value)}>
-          {typeId === "" && <option value="">{subtypeLabel(node.subtype)}</option>}
-          {NODE_TYPES.map((nt) => (
-            <option key={nt.id} value={nt.id}>
-              {t(nt.label)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <NumberField
-        label={t("Frequenza")}
-        unit="Hz"
-        value={node.freq}
-        min={FREQ_MIN_HZ}
-        max={freqMax(samplerate)}
-        step={1}
-        onCommit={(v) => commitParameters(name, withFreqGain(params, v, node.gain, samplerate))}
-      />
-      {node.gain !== null && (
-        <NumberField
-          label={t("Guadagno")}
-          unit="dB"
-          value={node.gain}
-          min={-GAIN_LIMIT_DB}
-          max={GAIN_LIMIT_DB}
-          step={0.1}
-          onCommit={(v) => commitParameters(name, withFreqGain(params, node.freq, v, samplerate))}
-        />
-      )}
-      {widthKind === "order" && node.width !== null && (
-        <label className="eq-field">
-          <span>{t("Pendenza")}</span>
-          <select
-            className="select"
-            value={node.width}
-            onChange={(e) => commitParameters(name, withWidth(params, "order", Number(e.currentTarget.value)))}
-          >
-            {ORDERS.map((o) => (
-              <option key={o} value={o}>
-                {o * 6} dB/{t("ott")}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {widthKind !== null && widthKind !== "order" && node.width !== null && (
-        <NumberField
-          label={widthLabel(widthKind)}
-          value={node.width}
-          step={widthKind === "slope" ? 0.5 : 0.01}
-          onCommit={(v) => commitParameters(name, withWidth(params, widthKind, v))}
-        />
-      )}
+      <NodeFields view={view} config={config} params={params} />
       <div className="eq-node-actions">
         {view.bypass !== "unsupported" && (
           <button type="button" className="ghost-button" aria-pressed={view.bypassed} onClick={() => toggleBypass(config, view)}>

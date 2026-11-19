@@ -1205,7 +1205,7 @@ code {
 
 .eq-row {
   display: grid;
-  grid-template-columns: 26px minmax(120px, 1.4fr) minmax(130px, 1.2fr) repeat(3, minmax(84px, 0.8fr)) auto;
+  grid-template-columns: 26px minmax(120px, 1fr) minmax(130px, 210px) repeat(3, minmax(84px, 130px)) minmax(64px, auto);
   align-items: center;
   gap: 10px;
   padding: 7px 10px;
@@ -1287,10 +1287,49 @@ code {
   color: var(--text);
 }
 
+/* tabella modificabile: tipo, frequenza, guadagno e Q si scrivono nella riga */
+.eq-row-fields { display: contents; }
+.eq-row-cell { min-width: 0; }
+.eq-row-cell .select { width: 100%; min-width: 0; }
+.eq-field.eq-field-compact {
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 11.5px;
+}
+.eq-field-compact .eq-input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 6px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.eq-field-compact .eq-input::-webkit-inner-spin-button,
+.eq-field-compact .eq-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.eq-row[data-bypassed="true"] .eq-row-cell .eq-input,
+.eq-row[data-bypassed="true"] .eq-row-cell .select { color: var(--text-faint); }
+.eq-row-actions { display: flex; justify-content: flex-end; }
+.eq-row-bypass { padding: 4px 8px; font-size: 12px; }
+
 @media (max-width: 820px) {
+  /* telefono: nome e bypass / tipo / valori */
   .eq-row {
-    grid-template-columns: 26px minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: 26px repeat(3, minmax(0, 1fr));
+    row-gap: 8px;
   }
+  .eq-row > .eq-dot { grid-column: 1; grid-row: 1; }
+  .eq-row-name { grid-column: 2 / span 2; grid-row: 1; }
+  .eq-row-actions { grid-column: 4; grid-row: 1; }
+  .eq-row-type { grid-column: 2 / -1; grid-row: 2; }
+  .eq-row-freq { grid-column: 2; grid-row: 3; }
+  .eq-row-gain { grid-column: 3; grid-row: 3; }
+  .eq-row-width { grid-column: 4; grid-row: 3; }
 
   .eq-graph {
     height: clamp(240px, 46vh, 420px);
