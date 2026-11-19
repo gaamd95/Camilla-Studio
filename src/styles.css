@@ -1292,9 +1292,9 @@ code {
 .eq-row-cell { min-width: 0; }
 .eq-row-cell .select { width: 100%; min-width: 0; }
 .eq-field.eq-field-compact {
+  position: relative;
   flex-direction: row;
   align-items: center;
-  gap: 5px;
   min-width: 0;
   text-transform: none;
   letter-spacing: 0;
@@ -1309,6 +1309,21 @@ code {
   font-size: 12.5px;
   -moz-appearance: textfield;
   appearance: textfield;
+}
+/* unità dentro il campo, a destra (Hz, dB, Q…) */
+.eq-field-compact[data-suffix="true"] .eq-input { padding-right: 46px; }
+.eq-field-suffix {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  max-width: 40px;
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+  color: var(--text-faint);
+  font-family: var(--mono);
+  font-size: 10.5px;
 }
 .eq-field-compact .eq-input::-webkit-inner-spin-button,
 .eq-field-compact .eq-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
@@ -1348,7 +1363,12 @@ code {
   border: 1px solid var(--panel-edge);
   border-radius: 3px;
 }
-.eq-node-name { align-self: center; font-size: 14px; }
+/* pallino e nome alla stessa altezza dei campi; campi e menu tutti alti uguali */
+.eq-node-panel > .eq-dot { align-self: flex-end; margin-bottom: 6px; }
+.eq-node-name { align-self: flex-end; font-size: 14px; line-height: 34px; }
+.eq-node-panel .eq-input,
+.eq-node-panel .select { height: 34px; box-sizing: border-box; }
+.eq-field-unit { text-transform: none; letter-spacing: 0; }
 .eq-node-shared { align-self: center; flex-basis: 100%; order: 1; font-size: 11px; color: var(--yellow); }
 .eq-field { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.04em; }
 .eq-input {

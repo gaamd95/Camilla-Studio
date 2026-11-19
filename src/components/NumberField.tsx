@@ -28,9 +28,17 @@ export function NumberField({ label, value, min, max, step, unit, disabled, comp
     if (draft.trim() !== "" && Number.isFinite(parsed) && parsed !== value) onCommit(parsed);
   };
 
+  // nella riga l'unità sta dentro il campo, a destra; altrimenti nell'etichetta sopra,
+  // così tutti i campi hanno la stessa altezza e restano allineati
+  const suffix = compact ? (unit ?? prefix) : undefined;
   return (
-    <label className={compact ? "eq-field eq-field-compact" : "eq-field"} title={compact ? label : undefined}>
-      {compact ? prefix && <small>{prefix}</small> : <span>{label}</span>}
+    <label className={compact ? "eq-field eq-field-compact" : "eq-field"} title={compact ? label : undefined} data-suffix={suffix ? "true" : undefined}>
+      {!compact && (
+        <span>
+          {label}
+          {unit && <span className="eq-field-unit">{label ? ` (${unit})` : unit}</span>}
+        </span>
+      )}
       <input
         className="eq-input"
         type="number"
@@ -48,7 +56,7 @@ export function NumberField({ label, value, min, max, step, unit, disabled, comp
           else if (event.key === "Escape") setDraft(null);
         }}
       />
-      {unit && <small>{unit}</small>}
+      {suffix && <small className="eq-field-suffix">{suffix}</small>}
     </label>
   );
 }
