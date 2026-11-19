@@ -364,9 +364,31 @@ function Live({ label, value, unit, digits = 0 }: { label: string; value: number
 
 // ---------- Pagina ----------
 
+/** Quanto deve durare la connessione prima di lasciare la pagina offline (ms). */
+const STABLE_CONNECTION_MS = 1500;
+
+/**
+ * true solo se la connessione è aperta da almeno `ms`; false subito appena cade.
+ * Un CamillaDSP che non parte apre il websocket per un attimo prima di chiudersi: senza
+ * questo la pagina offline verrebbe ricreata a ogni tentativo, perdendo cursore e testo scritto.
+ */
+function useStableConnected(connected: boolean, ms = STABLE_CONNECTION_MS): boolean {
+  const [stable, setStable] = useState(connected);
+  useEffect(() => {
+    if (!connected) {
+      setStable(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setStable(true), ms);
+    return () => window.clearTimeout(timer);
+  }, [connected, ms]);
+  return connected && stable;
+}
+
 export function DevicesView() {
   const config = useStudio((s) => s.config);
   const connected = useStudio((s) => s.connection === "open");
+  const stableConnected = useStableConnected(connected);
   const captureRate = useStudio((s) => s.captureRate);
   const rateAdjust = useStudio((s) => s.rateAdjust);
   const bufferLevel = useStudio((s) => s.bufferLevel);
@@ -399,7 +421,7 @@ export function DevicesView() {
   const dirty = isDirty(config, stored);
   const errors = useMemo(() => (draft ? validateDraft(draft) : {}), [draft]);
 
-  if (!connected) return <DevicesOffline />;
+  if (!stableConnected) return <DevicesOffline />;
 
   if (!config || !draft) {
     return (

@@ -16,6 +16,15 @@ export function startupErrorText(err: StartupError): { title: string; hint: stri
         hint: t("Collega il dispositivo, oppure scegline un altro nella pagina Dispositivi (si può fare anche con CamillaDSP spento)."),
       };
     }
+    case "device_format": {
+      const side = err.side === "capture" ? t("di cattura") : err.side === "playback" ? t("di riproduzione") : "";
+      return {
+        title: err.device
+          ? t("CamillaDSP non parte: il dispositivo {side} «{device}» non accetta il formato della config", { side, device: err.device }).replace("  ", " ")
+          : t("CamillaDSP non parte: il dispositivo {side} non accetta il formato della config", { side }).replace("  ", " "),
+        hint: t("Il dispositivo c'è, ma non supporta il formato, la frequenza di campionamento o il numero di canali indicati: cambiali nella config, oppure scegli un altro dispositivo nella pagina Dispositivi."),
+      };
+    }
     case "coeff_file":
       return {
         title: err.file
@@ -52,6 +61,7 @@ export function startupErrorText(err: StartupError): { title: string; hint: stri
 export function StartupErrorBox({ err, compact = false }: { err: StartupError; compact?: boolean }) {
   const view = useUi((s) => s.view);
   const text = startupErrorText(err);
+  const isDeviceError = err.kind === "device" || err.kind === "device_format";
   return (
     <div className="startup-error" role="alert" data-compact={compact ? "true" : undefined}>
       <div className="startup-error-text">
@@ -60,12 +70,12 @@ export function StartupErrorBox({ err, compact = false }: { err: StartupError; c
         <code className="startup-error-detail">{err.detail}</code>
       </div>
       <div className="startup-error-actions">
-        {err.kind === "device" && view !== "devices" && (
+        {isDeviceError && view !== "devices" && (
           <button type="button" className="ghost-button" onClick={() => setView("devices")}>
             {t("Correggi i dispositivi")}
           </button>
         )}
-        {err.kind !== "device" && view !== "system" && (
+        {!isDeviceError && view !== "system" && (
           <button type="button" className="ghost-button" onClick={() => setView("system")}>
             {t("Apri Sistema")}
           </button>

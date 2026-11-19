@@ -8,6 +8,8 @@ import { tailFile } from "./logFiles.ts";
 export type StartupErrorKind =
   /** Dispositivo di cattura o riproduzione assente o non apribile (driver ASIO, WASAPI, ALSA, CoreAudio…). */
   | "device"
+  /** Il dispositivo c'è ma non accetta formato, frequenza di campionamento o numero di canali della config. */
+  | "device_format"
   /** File dei coefficienti di un filtro Conv mancante o illeggibile. */
   | "coeff_file"
   /** File di config indicato non trovato o illeggibile. */
@@ -27,6 +29,8 @@ export interface StartupError {
   side?: "capture" | "playback";
   /** Nome del dispositivo o del driver, se il messaggio lo riporta tra virgolette. */
   device?: string;
+  /** Solo per kind "device": dispositivi che CamillaDSP dice di avere trovato (es. i driver ASIO installati). */
+  available?: string[];
   /** Percorso del file (coefficienti o config), se il messaggio lo riporta. */
   file?: string;
   /** Quando è stato rilevato (ms). */
@@ -64,6 +68,19 @@ const quoted = (line: string, after?: RegExp): string | undefined => {
   return m ? (m[1] ?? m[2] ?? m[3]) : undefined;
 };
 
+/**
+ * Elenco `Available devices: ["A", "B"]` che CamillaDSP aggiunge quando un driver ASIO non si carica.
+ * Si scartano i nomi che CamillaDSP stesso accorcia con "..." (inutilizzabili così come sono).
+ */
+export function availableDevices(line: string): string[] | undefined {
+  const m = /available devices:\s*\[([^\]]*)\]/i.exec(line);
+  if (!m) return undefined;
+  const names = [...m[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)]
+    .map((x) => x[1].replace(/\\(.)/g, "$1").trim())
+    .filter((n) => n !== "" && !n.endsWith("..."));
+  return names.length > 0 ? [...new Set(names)] : undefined;
+}
+
 const sideOf = (line: string): "capture" | "playback" | undefined =>
   /playback/i.test(line) ? "playback" : /capture/i.test(line) ? "capture" : undefined;
 
@@ -93,6 +110,11 @@ const RULES: Rule[] = [
     test: /invalid config|config(uration)? (file )?(error|is invalid|validation)|could not parse|parse error|yaml error|missing field|unknown field|unknown variant|invalid type|invalid value|duplicate field/i,
   },
   {
+    kind: "device_format",
+    test: /(doesn't|does not|don't|cannot|can't) support (the )?(requested |given )?(sample )?(format|rate|samplerate|sample rate|channels|number of channels)|unsupported (sample )?(format|rate|samplerate|sample rate)|(format|sample ?rate) (is )?not supported/i,
+    extract: (line) => ({ side: sideOf(line), device: quoted(line, /device|driver/i) }),
+  },
+  {
     kind: "device",
     test: new RegExp(
       [
@@ -105,7 +127,11 @@ const RULES: Rule[] = [
       ].join("|"),
       "i",
     ),
-    extract: (line) => ({ side: sideOf(line), device: quoted(line, /device|driver/i) ?? quoted(line) }),
+    extract: (line) => ({
+      side: sideOf(line),
+      device: quoted(line, /device|driver/i) ?? quoted(line),
+      available: availableDevices(line),
+    }),
   },
 ];
 

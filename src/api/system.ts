@@ -24,7 +24,7 @@ export interface VolumeSyncStatus {
 }
 
 /** Motivo per cui il CamillaDSP gestito si è chiuso, riconosciuto dal suo log (server/services/startupError.ts). */
-export type StartupErrorKind = "device" | "coeff_file" | "config_missing" | "config_invalid" | "port_in_use" | "unknown";
+export type StartupErrorKind = "device" | "device_format" | "coeff_file" | "config_missing" | "config_invalid" | "port_in_use" | "unknown";
 
 export interface StartupError {
   kind: StartupErrorKind;
@@ -32,6 +32,8 @@ export interface StartupError {
   detail: string;
   side?: "capture" | "playback";
   device?: string;
+  /** Dispositivi che CamillaDSP dice di avere trovato (es. i driver ASIO installati). */
+  available?: string[];
   file?: string;
   at?: number;
 }

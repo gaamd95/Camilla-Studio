@@ -108,7 +108,14 @@ export function DevicesOffline() {
     const current = info[side];
     const known = info.types.includes(d.type);
     const cached = info.cache[side][d.type];
-    const listId = `offline-devices-${side}`;
+    // Dispositivi elencati da CamillaDSP nell'errore dell'ultimo avvio (es. driver ASIO installati):
+    // valgono solo per il lato che ha fallito e finché il tipo resta quello della config.
+    const err = info.startup_error;
+    const fromError =
+      err?.kind === "device" && err.side === side && err.available?.length && d.type === current?.type ? err.available : null;
+    const suggestions: Array<{ value: string; label: string }> = fromError
+      ? fromError.map((name) => ({ value: name, label: name }))
+      : (cached?.devices ?? []);
     const set = (patch: Partial<SideDraft>) => setDraft({ ...draft, [side]: { ...d, ...patch } });
     return (
       <section className="panel dev-card" key={side}>
@@ -137,27 +144,39 @@ export function DevicesOffline() {
             </small>
           </div>
           {known && d.type !== "Jack" && (
-            <div className="dev-field">
+            <div className="dev-field dev-wide">
               <span className="dev-label">{t("Dispositivo")}</span>
-              <input
-                className="eq-input dev-input"
-                list={cached ? listId : undefined}
-                value={d.device}
-                disabled={!usable}
-                placeholder={t("Vuoto = dispositivo predefinito del sistema")}
-                onChange={(e) => set({ device: e.currentTarget.value })}
-              />
-              {cached && (
-                <datalist id={listId}>
-                  {cached.devices.map((dev) => (
-                    <option key={dev.value} value={dev.value}>
-                      {dev.label}
-                    </option>
-                  ))}
-                </datalist>
-              )}
+              <div className="dev-device">
+                {suggestions.length > 0 && (
+                  <select
+                    className="eq-input dev-input"
+                    value={suggestions.some((dev) => dev.value === d.device) ? d.device : ""}
+                    disabled={!usable}
+                    aria-label={t("{campo}: dispositivi trovati", { campo: t("Dispositivo") })}
+                    onChange={(e) => {
+                      if (e.currentTarget.value !== "") set({ device: e.currentTarget.value });
+                    }}
+                  >
+                    <option value="">{t("Scegli dall'elenco…")}</option>
+                    {suggestions.map((dev) => (
+                      <option key={dev.value} value={dev.value}>
+                        {dev.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <input
+                  className="eq-input dev-input"
+                  value={d.device}
+                  disabled={!usable}
+                  placeholder={t("Vuoto = dispositivo predefinito del sistema")}
+                  onChange={(e) => set({ device: e.currentTarget.value })}
+                />
+              </div>
               <small className="dev-help">
-                {cached
+                {fromError
+                  ? t("Dispositivi trovati da CamillaDSP all'ultimo avvio: scegline uno dall'elenco o scrivi il nome a mano.")
+                  : cached
                   ? t("Suggerimenti dall'ultimo elenco letto da CamillaDSP ({when}). Puoi anche scrivere il nome a mano.", {
                       when: new Date(cached.at).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }),
                     })
