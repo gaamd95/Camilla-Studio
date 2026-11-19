@@ -3,11 +3,8 @@
   padding: 8px 12px; border-radius: 3px; border: 1px solid rgba(242, 201, 76, 0.25);
   background: rgba(242, 201, 76, 0.07); color: #e6cf85; font-size: 12px;
 }
-.pl-flow { position: relative; display: flex; flex-direction: column; gap: 22px; align-items: stretch; }
-/* cavo che collega i moduli in ordine (sotto i moduli, non riceve clic) */
-.pl-wires { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; z-index: 0; }
-.pl-wire { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.55; }
-.pl-wire-head { fill: var(--accent); opacity: 0.8; }
+/* schede verticali, una per entità, in ordine di esecuzione (issue #8) */
+.pl-flow { position: relative; display: flex; flex-direction: column; gap: 10px; align-items: stretch; max-width: 980px; }
 .pl-flow > .pl-terminal, .pl-flow > .pl-step { position: relative; z-index: 1; }
 .pl-terminal {
   align-self: flex-start; padding: 4px 12px; border-radius: 2px; border: 1px dashed var(--panel-edge);
@@ -31,8 +28,27 @@
 .pl-num { font-family: var(--mono); font-size: 12px; color: var(--text-faint); }
 .pl-kind { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim); }
 .pl-spacer { flex: 1 1 0; }
-.pl-chan-row { display: flex; margin-top: -2px; }
-.pl-chan-row > .pl-badge { max-width: 100%; text-align: left; }
+/* canali: riga fissa con tutte le uscite, le attive piene del colore del canale */
+.pl-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.pl-chipch {
+  min-width: 34px; height: 24px; padding: 0 8px; border-radius: 2px; font: inherit; font-size: 11.5px; font-weight: 600;
+  border: 1px solid color-mix(in srgb, var(--ch, var(--text-dim)) 45%, var(--panel-edge));
+  background: transparent; color: var(--text-faint); cursor: pointer; white-space: nowrap;
+}
+.pl-chipch[aria-pressed="true"] { background: color-mix(in srgb, var(--ch, var(--accent)) 30%, transparent); border-color: var(--ch, var(--accent)); color: var(--text); }
+.pl-chipch-all { --ch: var(--accent); }
+.pl-chipch:hover { color: var(--text); }
+.pl-chipch:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* nome dell'entità: sembra un titolo, si modifica al clic */
+.pl-name {
+  min-width: 0; max-width: 100%; padding: 2px 6px; border: 1px solid transparent; border-radius: 2px;
+  background: transparent; color: var(--text); font: inherit; font-size: 14px; font-weight: 700;
+}
+.pl-name::placeholder { color: var(--text-faint); font-weight: 400; font-style: italic; }
+.pl-name:hover { border-color: var(--panel-edge); }
+.pl-name:focus { border-color: var(--accent); background: var(--bg); outline: none; }
+.pl-merge { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); white-space: nowrap; }
+.pl-dialog-input { width: 100%; }
 .pl-badge {
   padding: 2px 10px; border-radius: 2px; border: 1px solid var(--accent); background: var(--accent-soft);
   color: var(--accent); font-size: 12px; font-weight: 600; cursor: pointer;
@@ -46,7 +62,7 @@
 .pl-bypass[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 .pl-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .pl-sub { font-size: 12px; color: var(--text-dim); }
-.pl-filters { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.pl-filters { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
 .pl-empty { color: var(--text-faint); font-size: 12px; }
 .pl-filter {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 3px 4px 3px 3px;
@@ -59,6 +75,7 @@
 .pl-filter[data-type="Delay"] { --c: #f2c94c; }
 .pl-filter[data-type="missing"] { --c: var(--red); }
 .pl-filter[data-open="true"] { flex-basis: 100%; border-color: var(--c); }
+.pl-filter > .pl-chip { flex: 1 1 auto; justify-content: flex-start; }
 .pl-chip {
   display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: none; border-radius: 2px;
   background: none; color: var(--text); font-size: 12.5px; cursor: default;
@@ -87,16 +104,9 @@
 .pl-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 @media (min-width: 1000px) {
-  /* steps vertically centred on the row, like the Input/Output terminals */
-  /* side padding: lane for the cable that drops at the end of a row and re-enters from the left */
-  .pl-flow { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 40px 34px; padding: 0 44px; }
-  /* Output terminal at the right end of its row */
-  .pl-flow > .pl-terminal:last-child { margin-left: auto; }
-  .pl-terminal { align-self: center; }
-  .pl-step { flex: 0 1 300px; min-width: 240px; }
-  /* header on one line, the buttons never wrap; the channel badge has its own row below */
+  /* intestazione su una riga: i pulsanti non vanno a capo */
   .pl-head { flex-wrap: nowrap; }
-  .pl-head > .pl-handle, .pl-head > .pl-num, .pl-head > .pl-kind, .pl-head > .pl-mini { flex: none; }
+  .pl-head > .pl-handle, .pl-head > .pl-num, .pl-head > .pl-mini { flex: none; }
 }
 
 /* l'unica zona che scorre */
@@ -253,6 +263,8 @@
   background: none; color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; text-align: left;
 }
 .pl-group-chip:hover { background: rgba(255, 255, 255, 0.05); }
+.pl-group-head > .pl-group-chip { flex: 1 1 auto; }
+.pl-group-chip .mini-curve { margin-left: auto; }
 .pl-group-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .pl-group-text b { font-size: 12.5px; }
 .pl-group-text small { font-size: 11px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

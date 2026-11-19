@@ -25,7 +25,6 @@ import type {
   FilterStep,
   PipelineStep,
 } from "../types/camilla.ts";
-import { PipelineFlowWires } from "./PipelineFlowWires.tsx";
 import { FiltersPanel } from "./FiltersPanel.tsx";
 import { Help } from "../components/Help.tsx";
 import { GroupEqDialog } from "./GroupEqDialog.tsx";
@@ -47,6 +46,8 @@ import type { FilterGroup, FilterRun, PipelineUnit } from "../pipeline/groups.ts
 import { regroupFilters, separateFilters, setGroupingEnabled, useGroups, useSeparatedFilters } from "../state/groups.ts";
 import { useEditLock } from "../state/lock.ts";
 import { filterState, unusedFilters } from "../filters/usage.ts";
+import { mergeAllRuns, mergeSteps, mergeableRuns, setStepName, stepName } from "../pipeline/entities.ts";
+import { nodeColor } from "../eq/plot.ts";
 import "./pipeline.css";
 import { t } from "../i18n/index.ts";
 
@@ -112,6 +113,77 @@ function ChannelPicker({ count, labels, value, onChange }: ChannelPickerProps) {
         </label>
       ))}
     </div>
+  );
+}
+
+/**
+ * Canali di un'entità come in CamillaGUI: una riga fissa con tutte le uscite, quelle attive
+ * piene del colore del canale (lo stesso dei cavi nel grafo). Clic per aggiungere o togliere;
+ * "tutti" = `channels: null`. Un'entità senza canali non è ammessa.
+ */
+function ChannelChips({ count, labels, value, onChange }: ChannelPickerProps) {
+  const all = value === null;
+  const toggle = (i: number) => {
+    const base = value ?? Array.from({ length: count }, (_, k) => k);
+    const next = base.includes(i) ? base.filter((c) => c !== i) : [...base, i];
+    if (next.length > 0) onChange(next);
+  };
+  return (
+    <div className="pl-chips" role="group" aria-label={t("Canali")}>
+      <button
+        type="button"
+        className="pl-chipch pl-chipch-all"
+        aria-pressed={all}
+        title={t("Tutti i canali (anche quelli aggiunti in futuro)")}
+        onClick={() => onChange(all ? Array.from({ length: count }, (_, k) => k) : null)}
+      >
+        {t("tutti")}
+      </button>
+      {Array.from({ length: count }, (_, i) => {
+        const on = all || value.includes(i);
+        return (
+          <button
+            key={i}
+            type="button"
+            className="pl-chipch"
+            aria-pressed={on}
+            style={{ ["--ch" as string]: nodeColor(i) }}
+            title={on ? t("{ch}: clic per toglierlo", { ch: labels(i) }) : t("{ch}: clic per aggiungerlo", { ch: labels(i) })}
+            onClick={() => toggle(i)}
+          >
+            {labels(i)}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Nome dell'entità (description dello step): si scrive al rilascio o con Invio, Esc annulla. */
+function EntityName({ value, onCommit, placeholder }: { value: string; onCommit: (name: string) => void; placeholder: string }) {
+  const [text, setText] = useState<string | null>(null);
+  const shown = text ?? value;
+  const commit = () => {
+    if (text !== null && text.trim() !== value) onCommit(text);
+    setText(null);
+  };
+  return (
+    <input
+      className="pl-name"
+      value={shown}
+      placeholder={placeholder}
+      aria-label={t("Nome dell'entità")}
+      size={Math.max(8, Math.min(28, (shown || placeholder).length + 1))}
+      onChange={(e) => setText(e.currentTarget.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        else if (e.key === "Escape") {
+          setText(null);
+          e.currentTarget.blur();
+        }
+      }}
+    />
   );
 }
 
@@ -265,8 +337,12 @@ interface BlockFrameProps {
 interface FrameContent {
   kindAttr: string;
   number: string;
-  kind: string;
+  /** Tipo (Mixer, Processor) o nome dell'entità (campo modificabile). */
+  kind: ReactNode;
+  /** Riga dei canali (solo per i Filter). */
   badge: ReactNode;
+  /** Azione in più nell'intestazione (es. "Unisci in un'entità"). */
+  headExtra?: ReactNode;
   bypassed: boolean;
   onBypass: () => void;
   onDelete: () => void;
@@ -275,7 +351,7 @@ interface FrameContent {
 }
 
 /** Cornice comune: riordino, numero, tipo, canali, bypass, elimina. */
-function BlockFrame({ unit, drag, setBlockRef, onHandleDown, kindAttr, number, kind, badge, bypassed, onBypass, onDelete, deleteLabel, children }: BlockFrameProps & FrameContent) {
+function BlockFrame({ unit, drag, setBlockRef, onHandleDown, kindAttr, number, kind, badge, headExtra, bypassed, onBypass, onDelete, deleteLabel, children }: BlockFrameProps & FrameContent) {
   const dragging = drag?.from === unit;
   const dropping = drag !== null && drag.over === unit && drag.from !== unit;
   return (
@@ -300,8 +376,9 @@ function BlockFrame({ unit, drag, setBlockRef, onHandleDown, kindAttr, number, k
           ⠿
         </span>
         <span className="pl-num">{number}</span>
-        <span className="pl-kind">{kind}</span>
+        {typeof kind === "string" ? <span className="pl-kind">{kind}</span> : kind}
         <span className="pl-spacer" />
+        {headExtra}
         <button
           type="button"
           className="pl-mini pl-bypass"
@@ -315,29 +392,15 @@ function BlockFrame({ unit, drag, setBlockRef, onHandleDown, kindAttr, number, k
           🗑
         </button>
       </header>
-      {badge && <div className="pl-chan-row">{badge}</div>}
+      {badge}
       {children}
     </article>
   );
 }
 
-/** Canali dello step (o della corsa): badge che apre la scelta dei canali. */
+/** Canali dello step (o della corsa): la riga dei chip, sempre visibile. */
 function useChannelBadge(channels: number[] | null, count: number, chLabel: (i: number) => string, onChange: (value: number[] | null) => void) {
-  const [picking, setPicking] = useState(false);
-  const channelList = channels === null ? t("tutti") : channels.map((c) => chLabel(c)).join(", ");
-  const badge = (
-    <button
-      type="button"
-      className="pl-badge"
-      aria-expanded={picking}
-      title={`${t("Modifica i canali di questo step")}: ${channelList}`}
-      onClick={() => setPicking(!picking)}
-    >
-      {channelList}
-    </button>
-  );
-  const picker = picking ? <ChannelPicker count={count} labels={chLabel} value={channels} onChange={onChange} /> : null;
-  return { badge, picker };
+  return { badge: <ChannelChips count={count} labels={chLabel} value={channels} onChange={onChange} /> };
 }
 
 interface StepBlockProps extends BlockFrameProps {
@@ -380,11 +443,8 @@ function StepBlock({ config, step, index, channelCount, chLabel, outLabel, onDel
       </div>
     );
   } else if (fs) {
-    kind = t("Filtri");
     body = (
       <div className="pl-body">
-        {fs.description ? <span className="pl-sub">{fs.description}</span> : null}
-        {channelBadge.picker}
         <ul className="pl-filters">
           {fs.names.map((name, i) => (
             <FilterItem
@@ -410,7 +470,13 @@ function StepBlock({ config, step, index, channelCount, chLabel, outLabel, onDel
       {...frame}
       kindAttr={step.type}
       number={String(index + 1)}
-      kind={kind}
+      kind={
+        fs ? (
+          <EntityName value={stepName(fs)} placeholder={t("Entità senza nome")} onCommit={(name) => applyStructural(setStepName(config, index, name))} />
+        ) : (
+          kind
+        )
+      }
       badge={fs ? channelBadge.badge : null}
       bypassed={bypassed}
       onBypass={() => applyStructural(setStepBypass(config, index, !bypassed))}
@@ -522,27 +588,46 @@ function RunBlock({ config, run, channelCount, chLabel, outLabel, separated, onD
   const where = run.channels === null ? t("tutti") : run.channels.map((c) => chLabel(c)).join(", ");
   const steps = run.end - run.start + 1;
   const descriptions = [
-    ...new Set(
-      Array.from({ length: steps }, (_, k) => (config.pipeline?.[run.start + k] as FilterStep).description).filter(
-        (d): d is string => !!d,
-      ),
-    ),
+    ...new Set(Array.from({ length: steps }, (_, k) => stepName(config.pipeline?.[run.start + k])).filter((d) => d !== "")),
   ];
+  // un solo step = un'entità vera: nome modificabile; più step = vecchio stile, da unire
+  const nameField =
+    steps === 1 ? (
+      <EntityName
+        value={descriptions[0] ?? ""}
+        placeholder={t("Entità senza nome")}
+        onCommit={(name) => applyStructural(setStepName(config, run.start, name))}
+      />
+    ) : (
+      <span className="pl-kind" title={t("{n} step separati sugli stessi canali, mostrati insieme", { n: steps })}>
+        {descriptions.length > 0 ? descriptions.join(" · ") : t("{n} step", { n: steps })}
+      </span>
+    );
+  const mergeButton =
+    steps > 1 ? (
+      <button
+        type="button"
+        className="pl-mini pl-merge"
+        title={t("Unisce questi {n} step in un solo step Filter (un'entità): stessi canali, stesso ordine, stesso suono.", { n: steps })}
+        onClick={() => applyStructural(mergeSteps(config, run.start, run.end))}
+      >
+        {t("Unisci in un'entità")}
+      </button>
+    ) : null;
   return (
     <BlockFrame
       {...frame}
       kindAttr="Filter"
       number={steps > 1 ? `${run.start + 1}–${run.end + 1}` : String(run.start + 1)}
-      kind={t("Filtri")}
+      kind={nameField}
       badge={channelBadge.badge}
+      headExtra={mergeButton}
       bypassed={run.bypassed}
       onBypass={() => applyStructural(setRangeBypass(config, run.start, run.end, !run.bypassed))}
       onDelete={() => onDelete(run.start, run.end)}
       deleteLabel={steps > 1 ? t("Elimina gli step {a}–{b}", { a: run.start + 1, b: run.end + 1 }) : t("Elimina lo step {n}", { n: run.start + 1 })}
     >
       <div className="pl-body">
-        {descriptions.length > 0 && <span className="pl-sub">{descriptions.join(" · ")}</span>}
-        {channelBadge.picker}
         <ul className="pl-filters pl-run">
           {run.groups.map((group) => {
             if (group.members.length > 1) {
@@ -623,6 +708,7 @@ export function PipelineView() {
   const [creating, setCreating] = useState(false);
   const [newChannels, setNewChannels] = useState<number[] | null>(null);
   const [newFilter, setNewFilter] = useState("");
+  const [newName, setNewName] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [orphan, setOrphan] = useState<string | null>(null);
   useEffect(() => {
@@ -732,9 +818,11 @@ export function PipelineView() {
   const endCount = counts[counts.length - 1] ?? playbackCount;
   const filterNames = Object.keys(config.filters ?? {}).sort((a, b) => a.localeCompare(b));
   const unusedCount = unusedFilters(config).length;
+  const mergeable = mergeableRuns(config).length;
 
   const openCreate = () => {
     setNewChannels(null);
+    setNewName("");
     setNewFilter(filterNames[0] ?? "");
     setCreating(true);
   };
@@ -744,8 +832,18 @@ export function PipelineView() {
       <section className="panel">
         <header className="eq-toolbar">
           <button type="button" className="ghost-button" onClick={openCreate} disabled={filterNames.length === 0}>
-            {t("+ Step di filtri")}
+            {t("+ Entità")}
           </button>
+          {mergeable > 0 && (
+            <button
+              type="button"
+              className="ghost-button"
+              onClick={() => applyStructural(mergeAllRuns(config))}
+              title={t("Unisce in un'entità ogni gruppo di step consecutivi sugli stessi canali. Stesso suono; si può annullare.")}
+            >
+              {t("Unisci tutto ({n})", { n: mergeable })}
+            </button>
+          )}
           <button type="button" className="ghost-button" onClick={() => setFiltersOpen(true)} title={t("Tutti i filtri definiti: dove sono usati, riusarli, spostarli, eliminarli")}>
             {t("Filtri")}
             {unusedCount > 0 && <span className="fp-open-count" title={t("{n} non usati", { n: unusedCount })}>{unusedCount}</span>}
@@ -760,8 +858,10 @@ export function PipelineView() {
             {t("Raggruppa")}
           </button>
           <Help label={t("Come si usa la pipeline")}>
-            {t("Blocchi raggruppati: clic sul blocco per vederne i filtri · EQ: grafico e tabella dei soli filtri del blocco · Separa mostra i filtri uno per uno, ⊕ li rimette nel blocco.")}
-            {t("Trascina la maniglia per spostare uno step o un blocco intero · Canali, bypass ed elimina valgono per tutto il blocco · Filtri: tutti i filtri definiti, anche quelli non usati.")}
+            {t("Ogni scheda è un'entità (uno step Filter): nome, canali e i suoi filtri in ordine, divisi per tipo. Clic sul nome per rinominarla, sui canali per collegarla o scollegarla.")}
+            {t("Blocchi: clic per vederne i filtri · EQ: grafico e tabella dei soli filtri del blocco · Separa mostra i filtri uno per uno, ⊕ li rimette nel blocco.")}
+            {t("Step separati sugli stessi canali (config vecchie) appaiono in una scheda sola: «Unisci in un'entità» li rende uno step vero, con lo stesso suono.")}
+            {t("Trascina la maniglia per spostare una scheda · Bypass ed elimina valgono per tutta la scheda · Filtri: tutti i filtri definiti, anche quelli non usati.")}
           </Help>
           <div className="eq-toolbar-spacer" />
           <button type="button" className="ghost-button" disabled={past === 0} onClick={undo} title={t("Annulla (Ctrl+Z)")}>
@@ -796,7 +896,6 @@ export function PipelineView() {
           </div>
         )}
         <div className="pl-flow" aria-label={t("Pipeline")} data-dragging={drag !== null}>
-          <PipelineFlowWires hidden={drag !== null} version={config} />
           <div className="pl-terminal" data-wire="">{t("Ingresso · {n} canali", { n: config.devices.capture.channels })}</div>
           {units.map((unit, u) => {
             const frame = { unit: u, drag, setBlockRef, onHandleDown };
@@ -877,7 +976,11 @@ export function PipelineView() {
       )}
 
       {creating && (
-        <Dialog title={t("Nuovo step di filtri")} onClose={() => setCreating(false)}>
+        <Dialog title={t("Nuova entità")} onClose={() => setCreating(false)}>
+          <label className="eq-field">
+            <span>{t("Nome")}</span>
+            <input className="eq-input pl-dialog-input" value={newName} placeholder={t("es. Front L")} onChange={(e) => setNewName(e.currentTarget.value)} />
+          </label>
           <label className="eq-field">
             <span>{t("Primo filtro")}</span>
             <select className="eq-input" value={newFilter} onChange={(e) => setNewFilter(e.currentTarget.value)}>
@@ -897,7 +1000,7 @@ export function PipelineView() {
               onChange={setNewChannels}
             />
           </div>
-          <p className="pl-sub">{t("Lo step viene aggiunto in coda alla pipeline; poi si può trascinare dove serve.")}</p>
+          <p className="pl-sub">{t("L'entità viene aggiunta in coda alla pipeline; poi si può trascinare dove serve e aggiungere altri filtri.")}</p>
           <div className="pl-dialog-actions">
             <button type="button" className="ghost-button" onClick={() => setCreating(false)}>
               {t("Annulla")}
@@ -907,7 +1010,9 @@ export function PipelineView() {
               className="ghost-button"
               disabled={!newFilter || (newChannels !== null && newChannels.length === 0)}
               onClick={() => {
-                applyStructural(addFilterStep(config, newChannels, [newFilter]));
+                const added = addFilterStep(config, newChannels, [newFilter]);
+                const at = (added.pipeline ?? []).length - 1;
+                applyStructural(newName.trim() ? setStepName(added, at, newName) : added);
                 setCreating(false);
               }}
             >
