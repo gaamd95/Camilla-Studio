@@ -78,12 +78,12 @@ export type PipelineUnit = { kind: "step"; index: number } | { kind: "run"; run:
 export const unitStart = (u: PipelineUnit) => (u.kind === "step" ? u.index : u.run.start);
 export const unitEnd = (u: PipelineUnit) => (u.kind === "step" ? u.index : u.run.end);
 
-function channelKey(step: FilterStep): string {
+export function channelKey(step: FilterStep): string {
   return step.channels == null ? "*" : [...new Set(step.channels)].sort((a, b) => a - b).join(",");
 }
 
 /** Raggruppa i filtri di una sequenza di step (una corsa). */
-function groupMembers(config: CamillaConfig, members: GroupMember[], separated: ReadonlySet<string>): FilterGroup[] {
+export function groupMembers(config: CamillaConfig, members: GroupMember[], separated: ReadonlySet<string>): FilterGroup[] {
   const groups: FilterGroup[] = [];
   let current: FilterGroup | null = null;
   for (const m of members) {
