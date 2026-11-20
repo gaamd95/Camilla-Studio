@@ -43,8 +43,12 @@ above it. The section text becomes the GitHub release notes.
   its window.
 - EQ page and block EQ window: click a filter's name (selected-filter panel, "Other filters") to rename
   it; the new name is used everywhere the filter appears, and Ctrl+Z undoes it.
-- Graph: each output has an "M" button that mutes it (the output row of the last mixer, the same "M" as
-  in the Matrix page); red when muted, click again to unmute.
+- Graph: each output has an "M" button that mutes it (the output row of the last mixer); lit red when
+  muted, click again to unmute.
+- Graph mini-matrix (mixer node): slightly larger cells and text, and an "M" mute button at the end of
+  each output row.
+- Matrix page: the output mute is now a real "MUTE" button like the one in the Listen view (grey when
+  off, solid red when on), both in the Table and in the Cables view.
 - Mixer gains (Matrix page cells and inspector, graph mixer cells and cable editor): the mouse wheel now
   sends each step to CamillaDSP right away instead of once after the wheel stops; sends do not pile up
   (only the latest is sent) and a whole wheel movement is one undo step.

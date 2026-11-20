@@ -158,20 +158,20 @@ export function MixerCables(p: MixerCablesProps) {
           >
             <rect x={n.x} y={n.y} width={o.nodeW} height={o.nodeH} rx={8} className="mx-node-box" />
             <text x={n.x + 20} y={n.y + o.nodeH / 2} className="mx-node-text" data-muted={muted}>
-              {clip(outLabel(i), 11)}
+              {clip(outLabel(i), 10)}
             </text>
             <title>{outLabel(i)}</title>
             <circle cx={n.x} cy={n.y + o.nodeH / 2} r={9} className="mx-port mx-port-out" />
             <g
               className="mx-mute"
               data-on={muted}
-              transform={`translate(${n.x + o.nodeW - 18}, ${n.y + o.nodeH / 2})`}
+              transform={`translate(${n.x + o.nodeW - 28}, ${n.y + o.nodeH / 2})`}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={() => p.onToggleDestMute(i, !muted)}
             >
-              <circle r={11} />
-              <text>M</text>
-              <title>{t("Silenzia l'uscita {name}", { name: outLabel(i) })}</title>
+              <rect x={-22} y={-10} width={44} height={20} rx={4} />
+              <text>{t("Mute").toUpperCase()}</text>
+              <title>{muted ? t("Riattiva l'uscita {name}", { name: outLabel(i) }) : t("Silenzia l'uscita {name}", { name: outLabel(i) })}</title>
             </g>
           </g>
         );

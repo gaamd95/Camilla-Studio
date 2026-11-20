@@ -102,11 +102,13 @@ export const GROUP_H = 72;
 export const IO_W = 96;
 export const IO_H = 46;
 /** Nodo Mixer: intestazione (titolo + colonne), corsia delle porte d'ingresso, celle, meter delle uscite. */
-export const MIXER_ROW = 26;
+export const MIXER_ROW = 30;
 export const MIXER_PAD = 44;
 export const MIXER_GUTTER = 40;
-export const MIXER_CELL_W = 50;
+export const MIXER_CELL_W = 56;
 export const MIXER_METER_W = 46;
+/** Colonna dei tasti mute delle uscite, tra le celle e i meter. */
+export const MIXER_MUTE_W = 24;
 export const COL_GAP = 70;
 export const LANE_H = 88;
 export const GRID = 20;
@@ -114,7 +116,7 @@ export const GRID = 20;
 const ceilGrid = (v: number) => Math.ceil(v / GRID) * GRID;
 
 /** Larghezza del nodo Mixer: dipende dal numero di ingressi (le colonne della tabella). */
-export const mixerWidth = (inputs: number): number => MIXER_GUTTER + Math.max(1, inputs) * MIXER_CELL_W + MIXER_METER_W;
+export const mixerWidth = (inputs: number): number => MIXER_GUTTER + Math.max(1, inputs) * MIXER_CELL_W + MIXER_MUTE_W + MIXER_METER_W;
 /** Centro verticale di una riga (uscita) o di una porta d'ingresso del mixer, dall'alto del nodo. */
 export const mixerRowY = (index: number): number => MIXER_PAD + (index + 0.5) * MIXER_ROW;
 

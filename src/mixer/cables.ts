@@ -18,7 +18,7 @@ export interface CableLayoutOpts {
 
 export const CABLE_OPTS: CableLayoutOpts = {
   width: 900,
-  nodeW: 132,
+  nodeW: 152,
   nodeH: 48,
   pitch: 92,
   pad: 24,

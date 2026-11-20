@@ -42,6 +42,7 @@ import {
 import {
   GRID,
   MIXER_CELL_W,
+  MIXER_MUTE_W,
   MIXER_GUTTER,
   MIXER_PAD,
   MIXER_ROW,
@@ -2371,8 +2372,25 @@ export function PipelineGraphView() {
                                     </span>
                                   );
                                 })}
+                                <button
+                                  type="button"
+                                  className="gr-mx-rowmute"
+                                  data-ui
+                                  aria-pressed={outMuted[dest] === true}
+                                  style={{ left: MIXER_GUTTER + mixer.channels.in * MIXER_CELL_W + 3, width: MIXER_MUTE_W - 4 }}
+                                  title={outMuted[dest] === true ? t("Riattiva l'uscita {name}", { name: mixer.labels?.[dest]?.trim() || `Out ${dest + 1}` }) : t("Silenzia l'uscita {name}", { name: mixer.labels?.[dest]?.trim() || `Out ${dest + 1}` })}
+                                  onPointerDown={(e) => e.stopPropagation()}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (refuseIfLocked()) return;
+                                    const c = useStudio.getState().config;
+                                    if (c) applyStructural(setMixerDestMute(c, n.mixer!, dest, outMuted[dest] !== true));
+                                  }}
+                                >
+                                  M
+                                </button>
                                 {tp && (
-                                  <span className="gr-mx-outmeter" style={{ left: MIXER_GUTTER + mixer.channels.in * MIXER_CELL_W + 6 }}>
+                                  <span className="gr-mx-outmeter" style={{ left: MIXER_GUTTER + mixer.channels.in * MIXER_CELL_W + MIXER_MUTE_W + 6 }}>
                                     <NodeMeter side={tp.side} channel={tp.channel} size="mini" />
                                   </span>
                                 )}

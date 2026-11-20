@@ -346,7 +346,7 @@ function MixerMatrix({ name, mixer, config, mode }: { name: string; mixer: Mixer
           data-dense={ins.length > 6 || mixer.channels.out > 8}
           role="grid"
           aria-label={t("Matrice del mixer {name}", { name })}
-          style={{ gridTemplateColumns: `minmax(56px, auto) repeat(${ins.length}, var(--mx-col)) 34px` }}
+          style={{ gridTemplateColumns: `minmax(56px, auto) repeat(${ins.length}, var(--mx-col)) 76px` }}
         >
           <div className="mx-corner" />
           {ins.map((i) => (
@@ -395,12 +395,12 @@ function MixerMatrix({ name, mixer, config, mode }: { name: string; mixer: Mixer
                 })}
                 <button
                   type="button"
-                  className="mx-rowmute"
+                  className="mute-button mx-rowmute"
                   aria-pressed={rowMuted}
-                  title={t("Silenzia l'uscita {name}", { name: outLabel(dest) })}
+                  title={rowMuted ? t("Riattiva l'uscita {name}", { name: outLabel(dest) }) : t("Silenzia l'uscita {name}", { name: outLabel(dest) })}
                   onClick={() => send(setMixerDestMute(config, name, dest, !rowMuted))}
                 >
-                  M
+                  {t("Mute")}
                 </button>
               </div>
             );

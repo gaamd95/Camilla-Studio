@@ -361,7 +361,7 @@
 .gr-inline input {
   width: 64px;
   padding: 1px 4px;
-  font: 600 11px var(--mono);
+  font: 600 12px var(--mono);
   color: var(--text);
   text-align: center;
   background: var(--well);
@@ -376,7 +376,7 @@
 .gr-mx { position: absolute; inset: 0; pointer-events: none; }
 .gr-mx-head { position: absolute; top: 24px; height: 18px; text-align: center; font: 600 10.5px var(--mono); color: var(--text-dim); }
 .gr-mx-row { position: absolute; left: 0; right: 0; }
-.gr-mx-row[data-muted="true"] { opacity: 0.6; }
+.gr-mx-row[data-muted="true"] .gr-mx-cell { opacity: 0.6; }
 .gr-mx-cell {
   position: absolute;
   top: 1px;
@@ -389,7 +389,7 @@
   margin: 0 1px;
   border-radius: 2px;
   border: 1px solid var(--line);
-  font: 600 11px var(--mono);
+  font: 600 12px var(--mono);
   color: var(--text);
   pointer-events: auto;
   cursor: pointer;
@@ -401,7 +401,7 @@
 .gr-mx-cell i { font-style: normal; font-size: 8.5px; color: var(--accent); }
 .gr-mx-input { width: 100%; justify-content: center; }
 .gr-mx-input input { width: 40px; }
-.gr-mx-inmeter { position: absolute; left: 10px; width: 24px; height: 26px; display: flex; align-items: center; }
+.gr-mx-inmeter { position: absolute; left: 10px; width: 24px; height: 30px; display: flex; align-items: center; }
 .gr-mx-outmeter { position: absolute; top: 0; bottom: 0; width: 34px; display: flex; align-items: center; }
 
 /* snap, lucchetto, finestra EQ */
@@ -582,5 +582,10 @@
 /* Mute dell'uscita (riga dell'ultimo mixer) sul nodo di uscita */
 .gr-io-mute { position: absolute; top: 3px; right: 3px; min-width: 13px; height: 14px; padding: 0 2px; border: 1px solid var(--line); border-radius: 3px; background: transparent; color: var(--text-dim); font: 700 9px/12px inherit; cursor: pointer; }
 .gr-io-mute:hover { color: var(--text); }
-.gr-io-mute[aria-pressed="true"] { background: rgba(255, 77, 79, 0.16); color: var(--red); border-color: var(--red); }
+.gr-io-mute[aria-pressed="true"] { background: var(--red); color: #fff; border-color: var(--red); box-shadow: 0 0 8px rgba(255, 77, 79, 0.5); }
 .gr-node[data-kind="output"]:has(.gr-io-mute) .gr-node-label { padding-right: 10px; letter-spacing: -0.1px; }
+
+/* Mini-matrice: mute dell'uscita a fine riga */
+.gr-mx-rowmute { position: absolute; top: 5px; bottom: 5px; padding: 0; border: 1px solid var(--line); border-radius: 3px; background: transparent; color: var(--text-dim); font: 700 10px var(--mono); cursor: pointer; pointer-events: auto; }
+.gr-mx-rowmute:hover { color: var(--text); border-color: var(--text-dim); }
+.gr-mx-rowmute[aria-pressed="true"] { background: var(--red); color: #fff; border-color: var(--red); box-shadow: 0 0 8px rgba(255, 77, 79, 0.5); }
