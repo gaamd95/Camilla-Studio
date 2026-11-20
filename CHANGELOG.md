@@ -11,6 +11,12 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- Graph auto layout: outputs could come out in the wrong order (e.g. 1, 3, 2, 4) when the outputs are fed
+  from different columns, for example a filter on all outputs followed by one on the subs only. They are
+  now always stacked in channel order, each still as close as possible to its cable.
+
 ## [0.11.0] - 2026-11-20
 
 ### Fixed

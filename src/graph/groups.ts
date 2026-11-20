@@ -282,8 +282,9 @@ export function layoutWithEntities(view: Graph, real: Graph, config: CamillaConf
     const into = portPoint(o, config, { x: 0, y: 0 }, "in", 0).y;
     target.set(o.id, from - into);
   }
-  // impilate senza accavallarsi, poi tutto il gruppo spostato in modo da restare centrato sulle porte
-  const sorted = outputs.slice().sort((a, b) => (target.get(a.id) ?? layout[a.id].y) - (target.get(b.id) ?? layout[b.id].y));
+  // impilate in ordine di canale (come sulla scheda audio: mai la 3 sopra la 2, anche se la sua porta
+  // sta più in alto), senza accavallarsi, poi tutto il gruppo spostato per restare centrato sulle porte
+  const sorted = outputs.slice().sort((a, b) => (a.channel ?? 0) - (b.channel ?? 0));
   let floor = -Infinity;
   let drift = 0;
   for (const o of sorted) {
