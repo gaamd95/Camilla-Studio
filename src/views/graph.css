@@ -591,3 +591,11 @@
 .gr-mx-rowmute { position: absolute; top: 5px; bottom: 5px; padding: 0; border: 1px solid var(--line); border-radius: 3px; background: transparent; color: var(--text-dim); font: 700 10px var(--mono); cursor: pointer; pointer-events: auto; }
 .gr-mx-rowmute:hover { color: var(--text); border-color: var(--text-dim); }
 .gr-mx-rowmute[aria-pressed="true"] { background: var(--red); color: #fff; border-color: var(--red); box-shadow: 0 0 8px rgba(255, 77, 79, 0.5); }
+
+/* Riquadro del blocco aperto: i tasti restano piccoli anche sui touch (lì la regola generale li porta a
+   44 px: uscivano dall'intestazione e il "⋯" dei filtri copriva il nome). La zona utile resta comoda
+   perché la tela si ingrandisce. */
+.gr-peek-head .ghost-button { min-height: 0; height: 26px; min-width: 30px; display: inline-flex; align-items: center; justify-content: center; }
+.gr-peek-more { min-height: 0 !important; height: 20px; min-width: 22px; display: inline-flex; align-items: center; justify-content: center; }
+.gr-peek-node .gr-node-text { padding-right: 20px; min-width: 0; }
+.gr-peek-node .gr-node-label { overflow: hidden; text-overflow: ellipsis; }

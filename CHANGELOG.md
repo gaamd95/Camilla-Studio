@@ -17,6 +17,9 @@ above it. The section text becomes the GitHub release notes.
   a filter on all outputs) was centred on the whole previous block, so it sat in the middle of the other
   cables and they crossed. Blocks now line up with the ports they are actually connected to, so the
   cables stay straight and apart.
+- Graph on tablets: in the box of an opened block, the "⋯" and "×" buttons stuck out of its header and
+  each filter's "⋯" covered the filter name (the touch rule made every button 44 px tall). They now stay
+  small inside the box, which is enlarged with the canvas anyway, and the filters are a bit wider.
 
 ## [0.11.1] - 2026-11-20
 

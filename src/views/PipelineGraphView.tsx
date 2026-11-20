@@ -667,8 +667,14 @@ const PEEK_PAD = 40;
 const PEEK_HEAD = 36;
 
 /** Dimensioni del blocco esploso (per centrarlo sul gruppo). */
+/** Un filtro dentro il riquadro aperto: come sul grafo, più lo spazio per il suo tasto "⋯". */
+const peekNodeSize = (m: GraphNode, config: CamillaConfig) => {
+  const z = nodeSize(m, config);
+  return { w: z.w + 22, h: z.h };
+};
+
 function peekSize(members: GraphNode[], config: CamillaConfig): { w: number; h: number } {
-  const sizes = members.map((m) => nodeSize(m, config));
+  const sizes = members.map((m) => peekNodeSize(m, config));
   const h = Math.max(NODE_H_MIN, ...sizes.map((z) => z.h));
   const w = PEEK_PAD * 2 + sizes.reduce((a, z) => a + z.w, 0) + PEEK_GAP * Math.max(0, members.length - 1);
   return { w, h: PEEK_HEAD + h + 20 };
@@ -704,7 +710,7 @@ function GroupPeek({
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
   const members = group.members.map((id) => byId.get(id)).filter((n): n is GraphNode => n !== undefined);
   if (members.length === 0) return null;
-  const sizes = members.map((m) => nodeSize(m, config));
+  const sizes = members.map((m) => peekNodeSize(m, config));
   const { w, h } = peekSize(members, config);
   const rowH = h - PEEK_HEAD - 20;
   let x = PEEK_PAD;
