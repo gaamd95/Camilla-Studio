@@ -59,5 +59,24 @@ const en: Record<string, string> = {
   "Bypass di {name}": "Bypass {name}",
   "Bypass: spegne solo questo filtro (si riattiva dalla scheda)": "Bypass: turns off only this filter (enable it again from the card)",
   "Riattiva: il filtro torna al suo posto nella catena": "Enable: the filter goes back to its place in the chain",
+  // tabella dei filtri EQ: scollega ed elimina
+  "Scollega {name}": "Disconnect {name}",
+  "Scollega: esce da tutte le entità che lo usano, ma resta definito (lo trovi in Filtri)": "Disconnect: it leaves every entity that uses it, but stays defined (you find it in Filters)",
+  "Scollega: esce dalla sua entità, ma resta definito (lo trovi in Filtri)": "Disconnect: it leaves its entity, but stays defined (you find it in Filters)",
+  "Elimina {name}": "Delete {name}",
+  "Elimina il filtro": "Delete the filter",
+  "È usato da più canali: sparisce da tutti. Si può annullare con Ctrl+Z.": "It is used by several channels: it disappears from all of them. This can be undone with Ctrl+Z.",
+  "Viene tolto dalla config. Si può annullare con Ctrl+Z.": "It is removed from the config. This can be undone with Ctrl+Z.",
+  // menu "Collega a"
+  "Collega {name} a un'entità": "Connect {name} to an entity",
+  "Collega a un'altra entità o a una nuova (anche col tasto destro sulla riga)": "Connect to another entity or a new one (also with a right-click on the row)",
+  "tutti i canali": "all channels",
+  "Nuova entità con {name}": "New entity with {name}",
+  "Nasce su {where}, in fondo alla pipeline; poi la sposti e cambi i canali dalla Pipeline.": "It is created on {where}, at the end of the pipeline; then move it and change its channels from the Pipeline.",
+  "Collega {name} a": "Connect {name} to",
+  "Collega «{name}» a": "Connect \"{name}\" to",
+  "Il filtro è già in questa entità": "The filter is already in this entity",
+  "già collegato": "already connected",
+  "Nuova entità…": "New entity…",
 };
 export default en;

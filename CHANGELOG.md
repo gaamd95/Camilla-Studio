@@ -46,6 +46,15 @@ above it. The section text becomes the GitHub release notes.
   frame joins that entity, at the point of the chain where you clicked.
 - Pipeline list: the main value of delay, gain, limiter and loudness filters can be clicked and typed in
   the filter rows, as in the graph blocks.
+- Bypass for a single filter inside an entity (CamillaDSP only bypasses whole steps): Studio takes the
+  filter out of the step and keeps a reminder in its description, so Enable puts it back in its place.
+  Available in the EQ page and block EQ window (Bypass on every row), in the Pipeline list (pause button,
+  bypassed filters shown in their card with Enable), in the Filters page and in the graph block panel.
+- EQ filter table: next to Bypass, icons to connect the filter to an entity ("Connect to": an existing
+  entity or a new one; also with a right-click on the row), to disconnect it (it stays defined, in
+  Filters) and to delete it.
+- EQ: the output tabs of the channels the selected filter acts on light up; the block EQ window shows the
+  same as a row of indicators.
 - `scripts/demo-camilla.mjs`: a fake CamillaDSP to try the interface without audio (see CONTRIBUTING).
 
 ### Changed

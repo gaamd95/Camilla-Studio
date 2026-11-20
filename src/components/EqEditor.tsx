@@ -3,7 +3,11 @@ import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useEqInteraction } from "./eqInteraction.ts";
 import { canReorder, reorderFilter, slotFromItemId } from "../eq/reorder.ts";
 import { NumberField } from "./NumberField.tsx";
-import { addStudioNode, removeFilter, setFilterKind, setNodeBypass } from "../eq/edit.ts";
+import { addStudioNode, parseStudioName, removeFilter, setFilterKind, setNodeBypass, stepsUsing } from "../eq/edit.ts";
+import { deleteFilterEverywhere, removeFilterFromStep } from "../pipeline/edit.ts";
+import { askConfirm } from "../state/dialogs.ts";
+import { Icon } from "./Icon.tsx";
+import { LinkMenu } from "./LinkMenu.tsx";
 import { NODE_TYPES, ORDERS, convertNode, freqMax, newPeaking, widthLabel, withFreqGain, withWidth, GAIN_LIMIT_DB, FREQ_MIN_HZ } from "../eq/nodes.ts";
 import type { FilterParameters } from "../eq/nodes.ts";
 import { EqGraph } from "./EqGraph.tsx";
@@ -87,12 +91,16 @@ export interface NodeTableProps {
   selection?: NodeSelection;
   /** Sola lettura (modifiche bloccate): i valori restano testo. */
   readOnly?: boolean;
+  /** Canale mostrato: "Collega a" → "Nuova entità" nasce lì. */
+  channel?: number;
 }
 
 const stopClick = (e: { stopPropagation: () => void }) => e.stopPropagation();
 
-export function NodeTable({ views, labels, onGoMain, selection, readOnly = false }: NodeTableProps) {
+export function NodeTable({ views, labels, onGoMain, selection, readOnly = false, channel = MAIN_CHANNEL }: NodeTableProps) {
   const config = useStudio((s) => s.config);
+  // menu "Collega a" (tasto destro sulla riga o icona della catena)
+  const [linkMenu, setLinkMenu] = useState<{ name: string; x: number; y: number } | null>(null);
   // trascinamento di una riga per la maniglia: cambia l'ordine dei filtri nella pipeline
   const [drag, setDrag] = useState<{ from: string; over: string | null; after: boolean } | null>(null);
   const slotOf = (name: string | null) => slotFromItemId(views.find((v) => v.node.name === name)?.itemId ?? null);
@@ -131,6 +139,7 @@ export function NodeTable({ views, labels, onGoMain, selection, readOnly = false
   }
   return (
     <div className="eq-rows">
+      {linkMenu && <LinkMenu name={linkMenu.name} x={linkMenu.x} y={linkMenu.y} channel={channel} onClose={() => setLinkMenu(null)} />}
       {views.map((view) => {
         // i filtri del Main visti da un canale si modificano nel Main
         const params = config && !readOnly && !view.locked ? paramsOf(config, view.node.name) : null;
@@ -153,6 +162,11 @@ export function NodeTable({ views, labels, onGoMain, selection, readOnly = false
           aria-pressed={selection ? selection.selected === view.node.name : undefined}
           title={selection ? t("Clic per modificare il filtro") : undefined}
           onClick={() => selection?.select(view.node.name)}
+          onContextMenu={(e) => {
+            if (readOnly || view.bypassed || view.studio) return;
+            e.preventDefault();
+            setLinkMenu({ name: view.node.name, x: e.clientX, y: e.clientY });
+          }}
           onKeyDown={(e) => {
             if (!selection || e.target !== e.currentTarget) return;
             if (e.key === "Enter" || e.key === " ") {
@@ -221,6 +235,46 @@ export function NodeTable({ views, labels, onGoMain, selection, readOnly = false
                     {view.bypassed ? t("Riattiva") : t("Bypass")}
                   </button>
                 )}
+                {!readOnly && !view.studio && !view.bypassed && (
+                  <button
+                    type="button"
+                    className="ghost-button eq-row-icon"
+                    aria-label={t("Collega {name} a un'entità", { name: view.node.name })}
+                    title={t("Collega a un'altra entità o a una nuova (anche col tasto destro sulla riga)")}
+                    onClick={(e) => {
+                      const r = e.currentTarget.getBoundingClientRect();
+                      setLinkMenu({ name: view.node.name, x: r.left - 220, y: r.bottom + 4 });
+                    }}
+                  >
+                    <Icon name="link" size={16} />
+                  </button>
+                )}
+                {!readOnly && !view.studio && !view.bypassed && stepsUsing(config, view.node.name).length > 0 && (
+                  <button
+                    type="button"
+                    className="ghost-button eq-row-icon"
+                    aria-label={t("Scollega {name}", { name: view.node.name })}
+                    title={
+                      view.shared
+                        ? t("Scollega: esce da tutte le entità che lo usano, ma resta definito (lo trovi in Filtri)")
+                        : t("Scollega: esce dalla sua entità, ma resta definito (lo trovi in Filtri)")
+                    }
+                    onClick={() => unlinkFilter(config, view.node.name)}
+                  >
+                    <Icon name="unlink" size={16} />
+                  </button>
+                )}
+                {!readOnly && (
+                  <button
+                    type="button"
+                    className="ghost-button eq-row-icon eq-row-delete"
+                    aria-label={t("Elimina {name}", { name: view.node.name })}
+                    title={t("Elimina il filtro")}
+                    onClick={() => void deleteFilterAsk(view.node.name, view.shared)}
+                  >
+                    <Icon name="trash" size={16} />
+                  </button>
+                )}
               </span>
             </span>
           ) : (
@@ -257,6 +311,30 @@ function changeType(config: CamillaConfig, view: NodeView, typeId: string): void
 function toggleBypass(config: CamillaConfig, view: NodeView): void {
   const next = setNodeBypass(config, view.node.name, !view.bypassed);
   if (next) applyStructural(next);
+}
+
+/** Scollega: il filtro esce dalle entità che lo usano ma resta definito (lo si ritrova in Filtri). */
+function unlinkFilter(config: CamillaConfig, name: string): void {
+  const next = stepsUsing(config, name)
+    .slice()
+    .reverse()
+    .reduce((cfg, i) => removeFilterFromStep(cfg, i, name), config);
+  if (next !== config) applyStructural(next);
+}
+
+/** Elimina, dopo conferma: dalla config e da ogni entità. */
+async function deleteFilterAsk(name: string, shared: boolean): Promise<void> {
+  const ok = await askConfirm({
+    title: t("Eliminare il filtro \"{name}\"?", { name }),
+    body: shared
+      ? t("È usato da più canali: sparisce da tutti. Si può annullare con Ctrl+Z.")
+      : t("Viene tolto dalla config. Si può annullare con Ctrl+Z."),
+    confirmLabel: t("Elimina"),
+    danger: true,
+  });
+  const cfg = useStudio.getState().config;
+  if (!ok || !cfg) return;
+  applyStructural(parseStudioName(name) ? removeFilter(cfg, name) : deleteFilterEverywhere(cfg, name));
 }
 
 /** Unità breve della larghezza nella riga della tabella: [prima, dopo] il campo. */

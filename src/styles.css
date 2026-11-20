@@ -2291,3 +2291,27 @@ select.select {
 /* finestra EQ di un blocco: solo spie, non si clicca */
 .eq-applied .chip { cursor: default; opacity: 0.55; }
 .eq-applied .chip[data-applied="true"] { opacity: 1; }
+
+/* tabella dei filtri EQ: icone scollega ed elimina accanto a Bypass */
+.eq-row-actions { display: inline-flex; align-items: center; gap: 4px; }
+.eq-row-icon { width: 30px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.eq-row-icon .icon { display: block; }
+.eq-row-delete:hover { color: var(--red); border-color: var(--red); }
+
+/* menu "Collega a" di un filtro */
+.link-menu {
+  position: fixed; z-index: 80; width: 290px; max-height: 70vh; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 2px; padding: 6px;
+  border: 1px solid var(--panel-edge); border-radius: 4px; background: var(--panel);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+.link-menu-title { padding: 4px 8px 6px; font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.05em; }
+.link-menu button {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 8px;
+  border: none; border-radius: 3px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.link-menu button:hover:not(:disabled), .link-menu button:focus-visible { background: color-mix(in srgb, var(--accent) 14%, transparent); outline: none; }
+.link-menu button:disabled { opacity: 0.45; cursor: default; }
+.link-menu button b { font-size: 13px; }
+.link-menu button small { font-size: 11px; color: var(--text-dim); }
+.link-menu .link-menu-new { border-top: 1px solid var(--line); border-radius: 0 0 3px 3px; margin-top: 4px; color: var(--accent); }

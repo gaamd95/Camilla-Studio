@@ -105,9 +105,9 @@ export function GroupEqDialog({ target, locked, onClose, onLocked }: { target: G
             onRefuse={onLocked}
             onEscape={onClose}
             focus={focus}
-            renderAside={(views, _shown, selection) => (
+            renderAside={(views, shown, selection) => (
               <section className="panel">
-                <NodeTable views={views} labels={labels} onGoMain={() => setChannel(MAIN_CHANNEL)} selection={selection} readOnly={locked} />
+                <NodeTable views={views} labels={labels} onGoMain={() => setChannel(MAIN_CHANNEL)} selection={selection} readOnly={locked} channel={shown} />
               </section>
             )}
           />

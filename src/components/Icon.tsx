@@ -1,4 +1,4 @@
-export type IconName = "meters" | "channels" | "eq" | "mixer" | "pipeline" | "filters" | "configs" | "devices" | "system" | "lock" | "sync" | "sync-in" | "play" | "pause" | "next" | "previous" | "note" | "chevron-down" | "volume-low" | "volume-high";
+export type IconName = "meters" | "channels" | "eq" | "mixer" | "pipeline" | "filters" | "configs" | "devices" | "system" | "lock" | "sync" | "sync-in" | "play" | "pause" | "next" | "previous" | "note" | "chevron-down" | "volume-low" | "volume-high" | "link" | "unlink" | "trash";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   meters: (
@@ -107,6 +107,27 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <>
       <path d="M3 9.5h3l4-3.5v12l-4-3.5H3z" fill="currentColor" />
       <path d="M14 9a4 4 0 0 1 0 6M16.8 6.5a7.5 7.5 0 0 1 0 11" />
+    </>
+  ),
+  /** catena: collega */
+  link: (
+    <>
+      <path d="M10 13.5a4 4 0 0 0 5.7.3l2.8-2.8a4 4 0 0 0-5.7-5.7L11.5 6.6" />
+      <path d="M14 10.5a4 4 0 0 0-5.7-.3l-2.8 2.8a4 4 0 0 0 5.7 5.7l1.3-1.3" />
+    </>
+  ),
+  /** catena barrata: scollega */
+  unlink: (
+    <>
+      <path d="M10 13.5a4 4 0 0 0 5.7.3l2.8-2.8a4 4 0 0 0-5.7-5.7L11.5 6.6" />
+      <path d="M14 10.5a4 4 0 0 0-5.7-.3l-2.8 2.8a4 4 0 0 0 5.7 5.7l1.3-1.3" />
+      <path d="M4 4l16 16" />
+    </>
+  ),
+  trash: (
+    <>
+      <path d="M4 7h16M10 11v6M14 11v6" />
+      <path d="M6 7l1 13h10l1-13M9 7V4h6v3" />
     </>
   ),
   /** segnaposto della copertina */

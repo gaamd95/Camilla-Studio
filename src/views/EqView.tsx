@@ -29,7 +29,7 @@ export function EqView() {
               <span className="panel-sub">{shown === MAIN_CHANNEL ? t("Main · tutte le uscite") : labels[shown]}</span>
               {!locked && <LabelEditor side="playback" />}
             </header>
-            <NodeTable views={views} labels={labels} onGoMain={() => setEqChannel(MAIN_CHANNEL)} selection={selection} readOnly={locked} />
+            <NodeTable views={views} labels={labels} onGoMain={() => setEqChannel(MAIN_CHANNEL)} selection={selection} readOnly={locked} channel={shown} />
           </section>
         )}
       />
