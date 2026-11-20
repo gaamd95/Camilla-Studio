@@ -203,6 +203,17 @@ function primaryOfNode(config: CamillaConfig, node: GraphNode): { def: PrimaryDe
   return def ? { def, params, name: node.filter, type: f.type } : null;
 }
 
+/**
+ * Blocco raggruppato con un filtro solo che non è un EQ (ritardo, guadagno...): si comporta come quel
+ * filtro (clic per selezionarlo, rotella per regolarlo, clic sul numero per scriverlo).
+ */
+function soloMemberOf(graph: Graph | null | undefined, config: CamillaConfig | null | undefined, n: GraphNode | undefined): GraphNode | undefined {
+  if (!graph || !config || n?.kind !== "group" || n.members?.length !== 1) return undefined;
+  const m = graph.nodes.find((x) => x.id === n.members![0]);
+  const f = m?.filter !== undefined ? config.filters?.[m.filter] : undefined;
+  return m && f && !EQ_TYPES.has(f.type) ? m : undefined;
+}
+
 /** Il valore principale scritto sul nodo (con `override` durante la rotella). */
 function primaryText(type: string, def: PrimaryDef, params: Params, override?: number): string {
   const v = override ?? primaryNumber(def, params);
@@ -1317,7 +1328,7 @@ export function PipelineGraphView() {
       const nodeEl = kind === "mouse" ? (e.target as Element).closest<HTMLElement>("[data-node]") : null;
       const sel = selectionRef.current;
       const hoverCell = (e.target as Element).closest<HTMLElement>("[data-mxcell]");
-      const hoverNode = nodeEl ? graph?.nodes.find((n) => n.id === nodeEl.dataset.node) : undefined;
+      const hoverNode = nodeEl ? (graph?.nodes.find((n) => n.id === nodeEl.dataset.node) ?? vgraph?.nodes.find((n) => n.id === nodeEl.dataset.node)) : undefined;
       const armed =
         hoverNode !== undefined &&
         (hoverNode.kind === "mixer"
@@ -1325,7 +1336,7 @@ export function PipelineGraphView() {
             ((sel?.type === "node" && sel.id === hoverNode.id) || (sel?.type === "mix" && sel.mixer === hoverNode.mixer))
           : sel?.type === "node" && sel.id === hoverNode.id);
       if (nodeEl && armed && graph && config) {
-        const node = hoverNode;
+        const node = soloMemberOf(graph, config, hoverNode) ?? hoverNode;
         const dir: 1 | -1 = wheelDeltaY(e) < 0 ? 1 : -1;
         const cellEl = hoverCell;
         if (lockedRef.current) {
@@ -1896,10 +1907,15 @@ export function PipelineGraphView() {
     const group = groupOf(node);
     if (group) {
       if (EQ_CATEGORIES.has(group.category)) openGroupEq(group);
-      // un filtro solo: niente riquadro da aprire, subito le sue impostazioni
-      else if (group.members.length === 1) {
+      // un filtro solo: come un blocco normale (resta selezionato, rotella per regolarlo, clic sul numero per scriverlo)
+      else if (soloMemberOf(graph, config, node)) {
         setPeek(null);
-        selectAndOpen({ type: "node", id: group.members[0] });
+        const solo = soloMemberOf(graph, config, node)!;
+        const prim = primaryOfNode(config, solo);
+        if (onValue && prim && !prim.def.readonly) {
+          const v = primaryNumber(prim.def, prim.params);
+          if (v !== null && !refuseIfLocked()) setEdit({ key: `p:${solo.id}`, initial: dec(String(v)) });
+        }
       } else {
         setPanel(null);
         setPeek(node.id);
@@ -2078,7 +2094,7 @@ export function PipelineGraphView() {
         }
         return;
       }
-      selectAndOpen({ type: "node", id: node.id });
+      selectAndOpen({ type: "node", id: soloMemberOf(graph, config, node)?.id ?? node.id });
       return;
     }
     openPalette(clientX, clientY);
@@ -2407,9 +2423,36 @@ export function PipelineGraphView() {
                     {EQ_CATEGORIES.has(group.category) ? (
                       <MiniCurve config={config} names={group.names} width={size.w - 28} height={28} dim={group.bypassed} />
                     ) : (
-                      <span className="gr-node-detail gr-group-summary">
-                        {filterCount(group.members.length)} · {groupSummary(config, group.names)}
-                      </span>
+                      (() => {
+                        const solo = soloMemberOf(graph, config, n);
+                        const sp = solo ? primaryOfNode(config, solo) : null;
+                        const editable = sp !== null && !sp.def.readonly;
+                        if (solo && sp && editing(`p:${solo.id}`)) {
+                          return (
+                            <InlineNumber
+                              initial={edit!.initial}
+                              unit={sp.def.unit}
+                              onDone={(v) => {
+                                setEdit(null);
+                                if (v === null) return;
+                                const f = useStudio.getState().config?.filters?.[sp.name];
+                                if (f) commitParameters(sp.name, withPrimary(sp.def, f.parameters as Params, v) as never);
+                              }}
+                            />
+                          );
+                        }
+                        return (
+                          <span
+                            className="gr-node-detail gr-group-summary"
+                            data-editable={editable || undefined}
+                            data-value={editable ? "" : undefined}
+                            title={editable ? t("Clic sul valore per modificarlo · dopo il clic, rotella: regola") : undefined}
+                          >
+                            {filterCount(group.members.length)} ·{" "}
+                            {solo && sp && preview?.key === `p:${solo.id}` ? primaryText(sp.type, sp.def, sp.params, preview.value) : groupSummary(config, group.names)}
+                          </span>
+                        );
+                      })()
                     )}
                   </>
                 )}

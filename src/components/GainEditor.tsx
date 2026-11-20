@@ -39,6 +39,8 @@ export function GainEditor({ name, parameters }: { name: string; parameters: Gai
         step={scale === "dB" ? 0.1 : 0.01}
         unit={scale === "dB" ? "dB" : ""}
         onCommit={(gain) => send({ gain })}
+        onLive={slide}
+        onLiveEnd={endGesture}
       />
       <label className="pl-check">
         <input

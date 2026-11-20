@@ -21,8 +21,9 @@ above it. The section text becomes the GitHub release notes.
 - EQ: filters created on the EQ page (`eq_...`) had no link / disconnect icons. They now have them; when
   linked or disconnected they are renamed `peq_...` and become ordinary filters, so Studio no longer
   takes them for bypassed or puts them back in its own EQ step.
-- Graph: clicking a one-filter delay / gain block opened an intermediate box with the filter inside, to be
-  clicked again; it now opens the filter's settings directly. In that box (blocks with several filters)
+- Graph: a one-filter delay / gain block opened an intermediate box with the filter inside, to be clicked
+  again. It now behaves like a plain block: a click selects it and the mouse wheel over it changes the
+  value live, a click on the value types it, a right-click opens the filter's settings. In that box (blocks with several filters)
   the list of channels stays on one line instead of wrapping over the graph.
 - Graph: a block created with "+ Block" is always free; it no longer joins the entity whose frame happens
   to be in the middle of the view (a right-click inside a frame still adds it to that entity).
@@ -47,6 +48,7 @@ above it. The section text becomes the GitHub release notes.
 - Number fields (filter forms, EQ panel and table): after a click in the field, the mouse wheel changes
   the value by one step (Shift: a tenth) and you hear it right away; a whole wheel movement is one undo
   step. Typing and Enter work as before. Before, the value was applied only when leaving the field.
+  This includes the gain and delay fields of the graph's side panel and of the Channels page.
 - EQ: "Disconnect" on a filter that acts on several outputs asks whether to disconnect it from the channel
   being shown only (the entity is split so the other channels keep exactly the same processing) or from
   all channels.
