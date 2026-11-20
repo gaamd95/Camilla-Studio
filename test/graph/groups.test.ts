@@ -152,3 +152,53 @@ describe("entità nel grafo: gruppi e riquadri (issue #8)", () => {
   });
 });
 
+
+describe("disposizione automatica con le entità come blocchi fisici", () => {
+  const demo = async () => {
+    const { readFileSync } = await import("node:fs");
+    const YAML = (await import("yaml")).default;
+    return YAML.parse(readFileSync(new URL("../../scripts/demo/demo.yml", import.meta.url), "utf8")) as CamillaConfig;
+  };
+  const check = async (config: CamillaConfig) => {
+    const { nodeSize } = await import("../../src/graph/model.ts");
+    const { layoutWithEntities, FRAME_PAD } = await import("../../src/graph/groups.ts");
+    const real = graphFromConfig(config);
+    const view = collapseGraph(real, config).graph;
+    const layout = layoutWithEntities(view, real, config);
+    const frames = entityFrames(real, view, config);
+    const byId = new Map(view.nodes.map((n) => [n.id, n]));
+    const box = (id: string) => {
+      const s = nodeSize(byId.get(id)!, config);
+      return { x: layout[id].x, y: layout[id].y, r: layout[id].x + s.w, b: layout[id].y + s.h };
+    };
+    // ogni entità su una riga: stesso centro verticale
+    for (const f of frames) {
+      const centers = f.nodes.map((id) => (box(id).y + box(id).b) / 2);
+      expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(20);
+    }
+    // nessun riquadro si sovrappone a un altro riquadro o a un nodo fuori dall'entità
+    const rects = frames.map((f) => {
+      const b = f.nodes.map(box);
+      return { f, x: Math.min(...b.map((v) => v.x)) - FRAME_PAD, y: Math.min(...b.map((v) => v.y)) - FRAME_PAD - 10, r: Math.max(...b.map((v) => v.r)) + FRAME_PAD, b: Math.max(...b.map((v) => v.b)) + FRAME_PAD };
+    });
+    const overlap = (a: { x: number; y: number; r: number; b: number }, c: { x: number; y: number; r: number; b: number }) => a.x < c.r && a.r > c.x && a.y < c.b && a.b > c.y;
+    for (let i = 0; i < rects.length; i++) {
+      for (let j = i + 1; j < rects.length; j++) expect(overlap(rects[i], rects[j])).toBe(false);
+      for (const n of view.nodes) {
+        if (rects[i].f.nodes.includes(n.id) || !layout[n.id]) continue;
+        expect(overlap(rects[i], box(n.id)), `${rects[i].f.name} / ${n.id}`).toBe(false);
+      }
+    }
+    return frames.length;
+  };
+
+  it("config demo: Front R, Sub e Aux su righe proprie, senza sovrapposizioni", async () => {
+    expect(await check(await demo())).toBe(3);
+  });
+
+  it("tutte le entità unite (anche Front L): nessuna sovrapposizione", async () => {
+    const { mergeAllRuns, setStepName } = await import("../../src/pipeline/entities.ts");
+    const config = setStepName(mergeAllRuns(await demo()), 1, "Front L");
+    expect(await check(config)).toBe(4);
+  });
+});

@@ -9,8 +9,8 @@
 import { filterCategory, groupKind, mergeCategory } from "../pipeline/groups.ts";
 import type { FilterCategory } from "../pipeline/groups.ts";
 import type { CamillaConfig } from "../types/camilla.ts";
-import { blockPorts } from "./model.ts";
-import type { Cable, Graph, GraphNode } from "./model.ts";
+import { GRID, autoLayout, blockPorts, nodeSize } from "./model.ts";
+import type { Cable, Graph, GraphNode, Layout } from "./model.ts";
 
 export const GROUP_PREFIX = "grp:";
 
@@ -170,5 +170,109 @@ export function entityFrames(graph: Graph, view: Graph, config: CamillaConfig): 
     frames.push({ entity, nodes: owned.map((v) => v.id), names, step, name });
   }
   return frames;
+}
+
+// ---------------------------------------------------------------------------
+// Disposizione automatica con le entità come blocchi fisici
+// ---------------------------------------------------------------------------
+
+/** Margine del riquadro attorno ai nodi (come nella vista) e spazio per la linguetta del nome. */
+export const FRAME_PAD = 5;
+const FRAME_TAB = 10;
+/** Spazio minimo tra due blocchi della stessa entità e tra due unità impilate. */
+const ENTITY_GAP = 30;
+const UNIT_GAP = 30;
+
+const snap = (v: number) => Math.round(v / GRID) * GRID;
+
+interface Unit {
+  ids: string[];
+  x: number;
+  y: number;
+  r: number;
+  b: number;
+}
+
+/**
+ * Disposizione automatica in cui ogni entità è un blocco fisico: i suoi nodi restano nelle loro
+ * colonne ma stanno su una sola riga, centrati sulla stessa linea orizzontale; poi entità e nodi
+ * che si sovrappongono vengono spinti in basso, l'entità tutta insieme (riquadro e nome compresi).
+ */
+export function layoutWithEntities(view: Graph, real: Graph, config: CamillaConfig): Layout {
+  const layout = autoLayout(view, config);
+  const frames = entityFrames(real, view, config);
+  if (frames.length === 0) return layout;
+  const byId = new Map(view.nodes.map((n) => [n.id, n]));
+  const size = (id: string) => nodeSize(byId.get(id)!, config);
+
+  // 1. ogni entità su una riga: stesso centro verticale, nessun nodo addosso all'altro
+  const inFrame = new Set<string>();
+  for (const f of frames) {
+    const ids = f.nodes.filter((id) => layout[id] && byId.has(id)).sort((a, b) => layout[a].x - layout[b].x);
+    if (ids.length === 0) continue;
+    ids.forEach((id) => inFrame.add(id));
+    const center = ids.reduce((sum, id) => sum + layout[id].y + size(id).h / 2, 0) / ids.length;
+    let minX = -Infinity;
+    for (const id of ids) {
+      const s = size(id);
+      const x = Math.max(layout[id].x, minX);
+      layout[id] = { x, y: snap(center - s.h / 2) };
+      minX = Math.ceil((x + s.w + ENTITY_GAP) / GRID) * GRID;
+    }
+  }
+
+  // 2. unità: un'entità (con riquadro e linguetta) oppure un nodo da solo
+  const units: Unit[] = [];
+  for (const f of frames) {
+    const ids = f.nodes.filter((id) => layout[id] && byId.has(id));
+    if (ids.length === 0) continue;
+    units.push({
+      ids,
+      x: Math.min(...ids.map((id) => layout[id].x)) - FRAME_PAD,
+      y: Math.min(...ids.map((id) => layout[id].y)) - FRAME_PAD - FRAME_TAB,
+      r: Math.max(...ids.map((id) => layout[id].x + size(id).w)) + FRAME_PAD,
+      b: Math.max(...ids.map((id) => layout[id].y + size(id).h)) + FRAME_PAD,
+    });
+  }
+  for (const n of view.nodes) {
+    if (inFrame.has(n.id) || !layout[n.id]) continue;
+    const s = size(n.id);
+    units.push({ ids: [n.id], x: layout[n.id].x, y: layout[n.id].y, r: layout[n.id].x + s.w, b: layout[n.id].y + s.h });
+  }
+
+  // 3. dall'alto in basso: chi si sovrappone a un'unità già sistemata scende sotto di lei
+  units.sort((a, b) => a.y - b.y || a.x - b.x);
+  const placed: Unit[] = [];
+  for (const u of units) {
+    let dy = 0;
+    for (let guard = 0; guard < 1000; guard++) {
+      const hit = placed.find((p) => u.x < p.r && u.r > p.x && u.y + dy < p.b + UNIT_GAP / 2 && u.b + dy > p.y - UNIT_GAP / 2);
+      if (!hit) break;
+      dy = Math.ceil((hit.b + UNIT_GAP - u.y) / GRID) * GRID;
+    }
+    if (dy !== 0) {
+      for (const id of u.ids) layout[id] = { x: layout[id].x, y: layout[id].y + dy };
+      u.y += dy;
+      u.b += dy;
+    }
+    placed.push(u);
+  }
+
+  // 4. ogni uscita all'altezza del nodo che la alimenta (cavi orizzontali), senza accavallarsi
+  const outputs = view.nodes.filter((n) => n.kind === "output" && layout[n.id]);
+  const target = new Map<string, number>();
+  for (const o of outputs) {
+    const c = view.cables.find((k) => k.to.node === o.id);
+    const src = c ? byId.get(c.from.node) : undefined;
+    if (!src || !layout[src.id]) continue;
+    target.set(o.id, snap(layout[src.id].y + size(src.id).h / 2 - size(o.id).h / 2));
+  }
+  let floor = -Infinity;
+  for (const o of outputs.slice().sort((a, b) => (target.get(a.id) ?? layout[a.id].y) - (target.get(b.id) ?? layout[b.id].y))) {
+    const y = Math.max(target.get(o.id) ?? layout[o.id].y, floor);
+    layout[o.id] = { x: layout[o.id].x, y };
+    floor = Math.ceil((y + size(o.id).h + 10) / GRID) * GRID;
+  }
+  return layout;
 }
 

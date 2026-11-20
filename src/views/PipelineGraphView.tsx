@@ -45,7 +45,6 @@ import {
   MIXER_GUTTER,
   MIXER_PAD,
   MIXER_ROW,
-  autoLayout,
   cableMid,
   cablePath,
   graphBounds,
@@ -90,7 +89,7 @@ import { unusedFilters } from "../filters/usage.ts";
 import { MiniCurve } from "../components/MiniCurve.tsx";
 import { GroupEqDialog } from "./GroupEqDialog.tsx";
 import type { GroupEqTarget } from "./GroupEqDialog.tsx";
-import { GROUP_PREFIX, collapseGraph, entityFrames } from "../graph/groups.ts";
+import { GROUP_PREFIX, collapseGraph, entityFrames, layoutWithEntities } from "../graph/groups.ts";
 import { isParked } from "../filters/bypass.ts";
 import { bypassState, setNodeBypass } from "../eq/edit.ts";
 import type { EntityFrame } from "../graph/groups.ts";
@@ -965,7 +964,7 @@ export function PipelineGraphView() {
   const resolveDisplay = (g: Graph, c: CamillaConfig): Layout => {
     const vg = displayOf(g, c);
     const saved = layoutsRef.current[modeOf()];
-    if (!saved || Object.keys(saved).length === 0) return autoLayout(vg, c);
+    if (!saved || Object.keys(saved).length === 0) return layoutWithEntities(vg, g, c);
     const base: Layout = { ...saved };
     for (const n of vg.nodes) {
       const first = n.members?.[0];
@@ -1116,7 +1115,7 @@ export function PipelineGraphView() {
     if (graph && config) setPositions(resolveDisplay(graph, config));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groupsKey, grouped]);
-  const auto = useMemo(() => (vgraph && config ? autoLayout(vgraph, config) : {}), [vgraph, config]);
+  const auto = useMemo(() => (vgraph && graph && config ? layoutWithEntities(vgraph, graph, config) : {}), [vgraph, graph, config]);
   const compiled = useMemo(() => (graph && config ? compileGraph(graph, config) : null), [graph, config]);
   const pos = (id: string): Point => positions[id] ?? auto[id] ?? { x: 0, y: 0 };
   /** Rettangolo del riquadro di un'entità: i suoi nodi più un margine piccolo (il nome sta sul bordo). */
@@ -1243,8 +1242,8 @@ export function PipelineGraphView() {
   }, [list]);
 
   const rearrange = () => {
-    if (!vgraph || !config || refuseIfLocked()) return;
-    const next = { ...positionsRef.current, ...autoLayout(vgraph, config) };
+    if (!vgraph || !graph || !config || refuseIfLocked()) return;
+    const next = { ...positionsRef.current, ...layoutWithEntities(vgraph, graph, config) };
     positionsRef.current = next;
     setPositions(next);
     scheduleSave(next);

@@ -1,0 +1,219 @@
+# Config di prova: Audient EVO 16 in ASIO, impianto attivo a 3 vie stereo + 2 sub (8 uscite).
+# Ogni uscita è un'entità con 7 filtri: crossover (in comune con l'uscita gemella), EQ propri,
+# ritardo e guadagno. I due sub condividono anche le correzioni ambientali. Solo per la demo
+# (scripts/demo-camilla.mjs): nessun dispositivo reale viene aperto.
+title: EVO 16 - 3 vie + sub
+description: Test config modelled on an Audient EVO 16 (fake CamillaDSP)
+devices:
+  samplerate: 48000
+  chunksize: 1024
+  capture:
+    type: Wasapi
+    channels: 2
+    device: Demo Device 1
+    format: F32
+    labels: [L, R]
+  playback:
+    type: Asio
+    channels: 8
+    device: Audient USB Audio ASIO Driver
+    format: S32_LE
+filters:
+  XO_Woofer_HP:
+    type: BiquadCombo
+    parameters: { type: LinkwitzRileyHighpass, freq: 80, order: 4 }
+  XO_Woofer_LP:
+    type: BiquadCombo
+    parameters: { type: LinkwitzRileyLowpass, freq: 450, order: 4 }
+  XO_Mid_HP:
+    type: BiquadCombo
+    parameters: { type: LinkwitzRileyHighpass, freq: 450, order: 4 }
+  XO_Mid_LP:
+    type: BiquadCombo
+    parameters: { type: LinkwitzRileyLowpass, freq: 3200, order: 4 }
+  XO_Tweeter_HP:
+    type: BiquadCombo
+    parameters: { type: LinkwitzRileyHighpass, freq: 3200, order: 4 }
+  Tweeter_Shelf:
+    type: Biquad
+    parameters: { type: Highshelf, freq: 9000, q: 0.7, gain: -1.5 }
+  XO_Sub_LP:
+    type: BiquadCombo
+    parameters: { type: LinkwitzRileyLowpass, freq: 80, order: 4 }
+  Room_Sub_38:
+    type: Biquad
+    parameters: { type: Peaking, freq: 38, q: 5, gain: -6 }
+  Room_Sub_57:
+    type: Biquad
+    parameters: { type: Peaking, freq: 57, q: 4, gain: -4 }
+  W_L_PEQ_1:
+    type: Biquad
+    parameters: { type: Peaking, freq: 110, q: 1.8, gain: -2.5 }
+  W_L_PEQ_2:
+    type: Biquad
+    parameters: { type: Peaking, freq: 190, q: 2.5, gain: 1.5 }
+  W_L_PEQ_3:
+    type: Biquad
+    parameters: { type: Peaking, freq: 320, q: 3, gain: -2 }
+  W_R_PEQ_1:
+    type: Biquad
+    parameters: { type: Peaking, freq: 115, q: 1.8, gain: -3 }
+  W_R_PEQ_2:
+    type: Biquad
+    parameters: { type: Peaking, freq: 200, q: 2.2, gain: 1 }
+  W_R_PEQ_3:
+    type: Biquad
+    parameters: { type: Peaking, freq: 330, q: 3, gain: -1.5 }
+  M_L_PEQ_1:
+    type: Biquad
+    parameters: { type: Peaking, freq: 700, q: 2, gain: -1.5 }
+  M_L_PEQ_2:
+    type: Biquad
+    parameters: { type: Peaking, freq: 1250, q: 3, gain: 2 }
+  M_L_PEQ_3:
+    type: Biquad
+    parameters: { type: Peaking, freq: 2200, q: 4, gain: -2.5 }
+  M_R_PEQ_1:
+    type: Biquad
+    parameters: { type: Peaking, freq: 720, q: 2, gain: -2 }
+  M_R_PEQ_2:
+    type: Biquad
+    parameters: { type: Peaking, freq: 1300, q: 3, gain: 1.5 }
+  M_R_PEQ_3:
+    type: Biquad
+    parameters: { type: Peaking, freq: 2300, q: 4, gain: -2 }
+  T_L_PEQ_1:
+    type: Biquad
+    parameters: { type: Peaking, freq: 4500, q: 3, gain: -1.5 }
+  T_L_PEQ_2:
+    type: Biquad
+    parameters: { type: Peaking, freq: 7200, q: 4, gain: 1 }
+  T_L_PEQ_3:
+    type: Biquad
+    parameters: { type: Peaking, freq: 12500, q: 2, gain: -2 }
+  T_R_PEQ_1:
+    type: Biquad
+    parameters: { type: Peaking, freq: 4600, q: 3, gain: -1 }
+  T_R_PEQ_2:
+    type: Biquad
+    parameters: { type: Peaking, freq: 7400, q: 4, gain: 1.5 }
+  T_R_PEQ_3:
+    type: Biquad
+    parameters: { type: Peaking, freq: 12800, q: 2, gain: -2.5 }
+  S_L_PEQ_1:
+    type: Biquad
+    parameters: { type: Peaking, freq: 45, q: 6, gain: -3 }
+  S_L_PEQ_2:
+    type: Biquad
+    parameters: { type: Peaking, freq: 70, q: 3, gain: 2 }
+  S_R_PEQ_1:
+    type: Biquad
+    parameters: { type: Peaking, freq: 44, q: 6, gain: -3.5 }
+  S_R_PEQ_2:
+    type: Biquad
+    parameters: { type: Peaking, freq: 72, q: 3, gain: 1.5 }
+  W_L_Delay:
+    type: Delay
+    parameters: { delay: 0.0, unit: ms, subsample: false }
+  W_L_Gain:
+    type: Gain
+    parameters: { gain: 0.0, inverted: false, mute: false, scale: dB }
+  W_R_Delay:
+    type: Delay
+    parameters: { delay: 0.12, unit: ms, subsample: false }
+  W_R_Gain:
+    type: Gain
+    parameters: { gain: -0.3, inverted: false, mute: false, scale: dB }
+  M_L_Delay:
+    type: Delay
+    parameters: { delay: 0.35, unit: ms, subsample: false }
+  M_L_Gain:
+    type: Gain
+    parameters: { gain: -2.5, inverted: true, mute: false, scale: dB }
+  M_R_Delay:
+    type: Delay
+    parameters: { delay: 0.41, unit: ms, subsample: false }
+  M_R_Gain:
+    type: Gain
+    parameters: { gain: -2.8, inverted: true, mute: false, scale: dB }
+  T_L_Delay:
+    type: Delay
+    parameters: { delay: 0.52, unit: ms, subsample: false }
+  T_L_Gain:
+    type: Gain
+    parameters: { gain: -6.0, inverted: false, mute: false, scale: dB }
+  T_R_Delay:
+    type: Delay
+    parameters: { delay: 0.58, unit: ms, subsample: false }
+  T_R_Gain:
+    type: Gain
+    parameters: { gain: -6.2, inverted: false, mute: false, scale: dB }
+  S_L_Delay:
+    type: Delay
+    parameters: { delay: 2.8, unit: ms, subsample: false }
+  S_L_Gain:
+    type: Gain
+    parameters: { gain: 1.5, inverted: false, mute: false, scale: dB }
+  S_R_Delay:
+    type: Delay
+    parameters: { delay: 3.1, unit: ms, subsample: false }
+  S_R_Gain:
+    type: Gain
+    parameters: { gain: 1.2, inverted: false, mute: false, scale: dB }
+mixers:
+  Split:
+    labels: [Woofer L, Woofer R, Mid L, Mid R, Tweeter L, Tweeter R, Sub L, Sub R]
+    description: L -> woofer/mid/tweeter L, R -> woofer/mid/tweeter R, L+R -> both subs
+    channels: { in: 2, out: 8 }
+    mapping:
+      - dest: 0
+        sources: [{ channel: 0, gain: 0, inverted: false }]
+      - dest: 1
+        sources: [{ channel: 1, gain: 0, inverted: false }]
+      - dest: 2
+        sources: [{ channel: 0, gain: 0, inverted: false }]
+      - dest: 3
+        sources: [{ channel: 1, gain: 0, inverted: false }]
+      - dest: 4
+        sources: [{ channel: 0, gain: 0, inverted: false }]
+      - dest: 5
+        sources: [{ channel: 1, gain: 0, inverted: false }]
+      - dest: 6
+        sources: [{ channel: 0, gain: -6, inverted: false }, { channel: 1, gain: -6, inverted: false }]
+      - dest: 7
+        sources: [{ channel: 0, gain: -6, inverted: false }, { channel: 1, gain: -6, inverted: false }]
+pipeline:
+  - type: Mixer
+    name: Split
+  - type: Filter
+    description: Woofer L
+    channels: [0]
+    names: [XO_Woofer_HP, XO_Woofer_LP, W_L_PEQ_1, W_L_PEQ_2, W_L_PEQ_3, W_L_Delay, W_L_Gain]
+  - type: Filter
+    description: Woofer R
+    channels: [1]
+    names: [XO_Woofer_HP, XO_Woofer_LP, W_R_PEQ_1, W_R_PEQ_2, W_R_PEQ_3, W_R_Delay, W_R_Gain]
+  - type: Filter
+    description: Mid L
+    channels: [2]
+    names: [XO_Mid_HP, XO_Mid_LP, M_L_PEQ_1, M_L_PEQ_2, M_L_PEQ_3, M_L_Delay, M_L_Gain]
+  - type: Filter
+    description: Mid R
+    channels: [3]
+    names: [XO_Mid_HP, XO_Mid_LP, M_R_PEQ_1, M_R_PEQ_2, M_R_PEQ_3, M_R_Delay, M_R_Gain]
+  - type: Filter
+    description: Tweeter L
+    channels: [4]
+    names: [XO_Tweeter_HP, Tweeter_Shelf, T_L_PEQ_1, T_L_PEQ_2, T_L_PEQ_3, T_L_Delay, T_L_Gain]
+  - type: Filter
+    description: Tweeter R
+    channels: [5]
+    names: [XO_Tweeter_HP, Tweeter_Shelf, T_R_PEQ_1, T_R_PEQ_2, T_R_PEQ_3, T_R_Delay, T_R_Gain]
+  - type: Filter
+    description: Sub L
+    channels: [6]
+    names: [XO_Sub_LP, Room_Sub_38, Room_Sub_57, S_L_PEQ_1, S_L_PEQ_2, S_L_Delay, S_L_Gain]
+  - type: Filter
+    description: Sub R
+    channels: [7]
+    names: [XO_Sub_LP, Room_Sub_38, Room_Sub_57, S_R_PEQ_1, S_R_PEQ_2, S_R_Delay, S_R_Gain]

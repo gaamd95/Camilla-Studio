@@ -20,7 +20,6 @@ devices:
     channels: 4
     device: Demo Device 2
     format: F32
-    labels: [Front L, Front R, Sub, Aux]
 filters:
   L_HP:
     type: BiquadCombo
@@ -75,6 +74,7 @@ filters:
     parameters: { type: Notch, freq: 50, q: 10 }
 mixers:
   Split:
+    labels: [Front L, Front R, Sub, Aux]
     description: 2 in -> Front L, Front R, Sub (L+R), Aux (L+R)
     channels: { in: 2, out: 4 }
     mapping:

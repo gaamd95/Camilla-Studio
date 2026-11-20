@@ -177,11 +177,14 @@ function handle(command, arg) {
       config = next;
       return ok();
     }
-    case "GetChannelLabels":
+    case "GetChannelLabels": {
+      // come CamillaDSP 4: le uscite prendono i nomi dalle etichette dell'ultimo mixer della pipeline
+      const lastMixer = [...(config?.pipeline ?? [])].reverse().find((s) => s.type === "Mixer");
       return ok({
         capture: config?.devices?.capture?.labels ?? null,
-        playback: config?.devices?.playback?.labels ?? null,
+        playback: (lastMixer && config?.mixers?.[lastMixer.name]?.labels) ?? null,
       });
+    }
     case "GetSupportedDeviceTypes":
       return ok([
         ["Wasapi", "Asio", "File", "Stdout"],
