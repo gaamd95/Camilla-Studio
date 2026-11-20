@@ -37,24 +37,32 @@ const summary = (c: CamillaConfig, separated?: Set<string>) =>
 
 describe("collapseGraph", () => {
   it("raggruppa le catene della stessa categoria sugli stessi canali", () => {
-    expect(summary(issueConfig())).toEqual(["eq:b1+b2+b3+b4+b5+eq@2,3", "eq:e2+e3@1"]);
+    expect(summary(issueConfig())).toEqual(["crossover:xo@2,3", "dyn:d3@2,3", "eq:b1+b2+b3+b4+b5+eq@2,3", "eq:e2+e3@1", "eq:b1@2"]);
   });
 
-  it("crossover e ritardo restano da soli; lo stesso filtro su [2] non entra nel gruppo", () => {
+  it("un filtro da solo è un blocco del suo tipo; lo stesso filtro su [2] non entra nel gruppo grande", () => {
     const c = issueConfig();
-    const { graph } = collapseGraph(graphFromConfig(c), c);
+    const { graph, groups } = collapseGraph(graphFromConfig(c), c);
     const ids = graph.nodes.map((n) => n.id);
-    expect(ids).toContain("f:xo");
-    expect(ids).toContain("f:d3");
-    expect(ids).toContain("f:b1#2");
-    expect(ids.filter(isGroupId)).toHaveLength(2);
+    expect(ids).toContain("grp:f:xo");
+    expect(ids).toContain("grp:f:d3");
+    expect(ids).toContain("grp:f:b1#2");
+    expect(groups.get("grp:f:b1#2")!.members).toEqual(["f:b1#2"]);
+    expect(ids.filter(isGroupId)).toHaveLength(5);
+  });
+
+  it("un filtro da solo non collegato (libero) resta un blocco semplice", () => {
+    const c = issueConfig();
+    c.filters!.free = bell(500);
+    const { graph } = collapseGraph(graphFromConfig(c), c);
+    expect(graph.nodes.map((n) => n.id)).toContain("f:free");
   });
 
   it("i cavi esterni restano quelli dei blocchi veri, quelli interni spariscono", () => {
     const c = issueConfig();
     const full = graphFromConfig(c);
     const { graph, groups } = collapseGraph(full, c);
-    const g = [...groups.values()][0];
+    const g = [...groups.values()].sort((a, b) => b.members.length - a.members.length)[0];
     const first = g.members[0];
     const last = g.members[g.members.length - 1];
     const real = new Map(full.cables.map((c) => [c.id, c]));
@@ -72,13 +80,14 @@ describe("collapseGraph", () => {
   });
 
   it("un filtro separato spezza la catena", () => {
-    expect(summary(issueConfig(), new Set(["b3"]))).toEqual(["eq:b1+b2@2,3", "eq:b4+b5+eq@2,3", "eq:e2+e3@1"]);
+    // b3 separato a mano resta un blocco semplice (non un blocco da uno)
+    expect(summary(issueConfig(), new Set(["b3"]))).toEqual(["crossover:xo@2,3", "dyn:d3@2,3", "eq:b1+b2@2,3", "eq:b4+b5+eq@2,3", "eq:e2+e3@1", "eq:b1@2"]);
   });
 
-  it("bypass diverso: niente gruppo", () => {
+  it("bypass diverso: due blocchi separati invece di uno", () => {
     const c = issueConfig();
     c.pipeline![7] = fstep([1], ["e3"], true);
-    expect(summary(c)).toEqual(["eq:b1+b2+b3+b4+b5+eq@2,3"]);
+    expect(summary(c)).toEqual(["crossover:xo@2,3", "dyn:d3@2,3", "eq:b1+b2+b3+b4+b5+eq@2,3", "eq:e2@1", "eq:e3@1", "eq:b1@2"]);
   });
 
   it("il grafo vero resta intatto e si compila come prima", () => {

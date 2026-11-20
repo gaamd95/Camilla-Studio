@@ -18,6 +18,8 @@ export const CATEGORY_GLYPH: Record<FilterCategory, string> = { crossover: "⫽"
 
 /** Titolo del blocco: "Crossover + EQ" quando ci sono sia HP/LP sia campane. */
 export function groupTitle(config: CamillaConfig, category: FilterCategory, names: readonly string[]): string {
+  // un blocco con un filtro solo si chiama come il filtro (più chiaro di "EQ")
+  if (names.length === 1) return names[0];
   if (category === "eq" && names.some((n) => filterCategory(config.filters?.[n]) === "crossover")) return `${t("Crossover")} + EQ`;
   return t(CATEGORY_LABEL[category]);
 }
@@ -65,3 +67,6 @@ export function filterValues(config: CamillaConfig, name: string): string {
   if (typeof p.order === "number") parts.push(t("ordine {n}", { n: p.order }));
   return parts.join(" · ");
 }
+
+/** "1 filtro" / "N filtri". */
+export const filterCount = (n: number): string => (n === 1 ? t("1 filtro") : t("{n} filtri", { n }));

@@ -44,7 +44,7 @@ import { Help } from "../components/Help.tsx";
 import { GroupEqDialog } from "./GroupEqDialog.tsx";
 import type { GroupEqTarget } from "./GroupEqDialog.tsx";
 import { MiniCurve } from "../components/MiniCurve.tsx";
-import { CATEGORY_GLYPH, groupSummary, groupTitle } from "../pipeline/groupText.ts";
+import { CATEGORY_GLYPH, filterCount, groupSummary, groupTitle } from "../pipeline/groupText.ts";
 import {
   EQ_CATEGORIES,
   crossoverFreqs,
@@ -76,6 +76,9 @@ const typeIcon = (type: string | undefined) => {
   const found = TYPE_ICON[type ?? ""];
   return found ? { glyph: found.glyph, title: t(found.title) } : { glyph: "•", title: type ?? t("filtro mancante") };
 };
+
+/** Categorie per cui anche un filtro da solo si mostra come blocco (come nel grafo). */
+const SINGLE_BLOCK: ReadonlySet<string> = new Set(["eq", "crossover", "dyn", "fir"]);
 
 const structureWarning = () => t("Riordinare o aggiungere step ricostruisce la pipeline: possibile breve click nell'audio.");
 
@@ -695,7 +698,7 @@ function GroupItem({ config, run, group, where, outLabel, editing, setEditing, o
           <span className="pl-group-text">
             <b>{groupTitle(config, group.category, group.members.map((m) => m.name))}</b>
             <small>
-              {t("{n} filtri", { n: names.length })}
+              {filterCount(names.length)}
               {summary && ` · ${summary}`}
             </small>
           </span>
@@ -807,7 +810,10 @@ function RunBlock({ config, run, channelCount, chLabel, outLabel, separated, onD
       <div className="pl-body">
         <ul className="pl-filters pl-run">
           {run.groups.map((group) => {
-            if (group.members.length > 1) {
+            // anche un filtro da solo si mostra come blocco del suo tipo (curva o riassunto), tranne
+            // quelli separati a mano e i tipi senza blocco (limiter, dither, ...)
+            const asBlock = group.members.length > 1 || (SINGLE_BLOCK.has(group.category) && !separated.has(group.members[0].name));
+            if (asBlock) {
               return (
                 <GroupItem
                   key={group.key}

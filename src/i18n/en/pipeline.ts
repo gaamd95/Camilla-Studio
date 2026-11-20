@@ -168,6 +168,7 @@ const en: Record<string, string> = {
   // Grouped blocks (issue #4)
   "EQ del blocco": "Block EQ",
   "{n} filtri": "{n} filters",
+  "1 filtro": "1 filter",
   "Doppio clic sul grafico per aggiungere un filtro al blocco. La curva è la risposta dei soli filtri del blocco. Nella tabella i valori si scrivono direttamente e ⋮⋮ cambia l'ordine.": "Double-click the graph to add a filter to the block. The curve is the response of the block's filters only. In the table you type values directly and ⋮⋮ changes the order.",
   "inv": "inv",
   "Clic per vedere i filtri del blocco": "Click to see the block's filters",

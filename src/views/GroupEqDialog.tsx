@@ -7,6 +7,7 @@ import { eqChannelFor, MAIN_CHANNEL } from "../eq/plot.ts";
 import { filterState } from "../filters/usage.ts";
 import { deleteFilterEverywhere, removeFilterFromStep } from "../pipeline/edit.ts";
 import { addFilterToGroup } from "../pipeline/groups.ts";
+import { filterCount } from "../pipeline/groupText.ts";
 import type { FilterCategory, GroupMember } from "../pipeline/groups.ts";
 import { applyStructural } from "../state/eq.ts";
 import { useChannelLabels } from "../state/labels.ts";
@@ -86,7 +87,7 @@ export function GroupEqDialog({ target, locked, onClose, onLocked }: { target: G
         <header className="gr-eq-head">
           <strong>{target.category === "crossover" ? t("Crossover") : "EQ"}</strong>
           <span className="gr-eq-where">
-            {target.where} · {t("{n} filtri", { n: live.length })}
+            {target.where} · {filterCount(live.length)}
           </span>
           <span className="gr-eq-spacer" />
           <button type="button" className="ghost-button" onClick={onClose} aria-label={t("Chiudi")}>

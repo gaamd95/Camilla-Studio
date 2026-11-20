@@ -12,6 +12,7 @@ import {
   createFilter,
   deleteFilters,
   duplicateFilters,
+  unlinkFromOutput,
   usageOf,
 } from "../../src/filters/batch.ts";
 import { PALETTE } from "../../src/filters/catalog.ts";
@@ -144,5 +145,48 @@ describe("copia su altri canali", () => {
     expect(after[0]).toEqual(before[0]);
     expect(after[2]).toEqual(before[2]);
     expect(after[1]).toEqual([...before[1], "FR_PEQ_1", "FR_PEQ_2"]);
+  });
+});
+
+describe("scollega da un solo canale", () => {
+  const evo = (): CamillaConfig => YAML.parse(readFileSync(path.join(ROOT, "scripts/demo/evo16.yml"), "utf8")) as CamillaConfig;
+  const only = (before: string[][], after: string[][], channel: number, name: string) => {
+    for (let c = 0; c < before.length; c++) {
+      if (c === channel) expect(after[c]).toEqual(before[c].filter((n) => n !== name));
+      else expect(after[c]).toEqual(before[c]);
+    }
+  };
+
+  it("filtro di un'entità su due canali (Subs): lo step si divide, l'altro sub non cambia", () => {
+    const c = evo();
+    const next = unlinkFromOutput(c, "Subs_Limiter", 6)!;
+    only(processingPerChannel(c, 8), processingPerChannel(next, 8), 6, "Subs_Limiter");
+    const subs = next.pipeline!.filter((s) => s.type === "Filter" && s.description === "Subs") as FilterStep[];
+    expect(subs.map((s) => [s.channels, s.names])).toEqual([
+      [[6, 7], ["Subs_Shelf"]],
+      [[7], ["Subs_Limiter"]],
+    ]);
+  });
+
+  it("filtro in mezzo: prima, il filtro sugli altri canali, dopo", () => {
+    const c = evo();
+    const next = unlinkFromOutput(c, "Main_Tilt", 2)!;
+    only(processingPerChannel(c, 8), processingPerChannel(next, 8), 2, "Main_Tilt");
+    const main = next.pipeline!.filter((s) => s.type === "Filter" && s.description === "Main out") as FilterStep[];
+    expect(main.map((s) => [s.channels ?? null, s.names])).toEqual([
+      [[0, 1, 3, 4, 5, 6, 7], ["Main_Tilt"]],
+      [null, ["Main_Gain"]],
+    ]);
+  });
+
+  it("filtro condiviso da due entità a un canale: sparisce solo da quella del canale scelto", () => {
+    const c = evo();
+    const next = unlinkFromOutput(c, "Room_Sub_38", 7)!;
+    only(processingPerChannel(c, 8), processingPerChannel(next, 8), 7, "Room_Sub_38");
+    expect(next.pipeline).toHaveLength(c.pipeline!.length);
+  });
+
+  it("filtro che non agisce su quell'uscita: null", () => {
+    expect(unlinkFromOutput(evo(), "W_L_PEQ_1", 3)).toBeNull();
   });
 });

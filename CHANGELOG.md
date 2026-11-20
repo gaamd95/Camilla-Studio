@@ -13,6 +13,11 @@ above it. The section text becomes the GitHub release notes.
 
 ### Fixed
 
+- Graph: Undo now also undoes cable changes made while the graph is incomplete (e.g. a cable removed by
+  mistake): before, the button stayed disabled until the graph was valid again.
+- Graph: a block created with "+ Block" is always free; it no longer joins the entity whose frame happens
+  to be in the middle of the view (a right-click inside a frame still adds it to that entity).
+
 - Windows: "Quit (leave CamillaDSP running)" and updates now really leave CamillaDSP running. Studio
   started it as an attached child process, and Windows ended it together with Studio, so the audio
   stopped for a few seconds until the next Studio started it again.
@@ -26,6 +31,13 @@ above it. The section text becomes the GitHub release notes.
   delete icons next to Bypass, like the table rows.
 - Graph: drag an entity by its name tab to move it with everything inside; a click on the tab still opens
   its window.
+- EQ: "Disconnect" on a filter that acts on several outputs asks whether to disconnect it from the channel
+  being shown only (the entity is split so the other channels keep exactly the same processing) or from
+  all channels.
+- Graph: a cable can be grabbed anywhere along it, not only at its ports: the nearest end comes off and
+  follows the pointer (dropped on a free filter, the filter goes in the middle); a click still selects it.
+- A single filter is shown as a block of its kind too (mini curve for crossover and EQ, summary for delay
+  and gain, FIR), named after the filter, in the graph and in the Pipeline list.
 - `scripts/demo/evo16.yml`: a test config modelled on an Audient EVO 16 (3-way stereo + 2 subs, 7 filters
   per output, shared crossovers, a "Subs" entity on both subs and a "Main out" entity on all outputs).
 

@@ -96,7 +96,7 @@ import type { EntityFrame } from "../graph/groups.ts";
 import { EntityDialog } from "./EntityDialog.tsx";
 import type { CollapsedGraph, GraphGroup } from "../graph/groups.ts";
 import { EQ_CATEGORIES, filterCategory, groupKind, groupPipeline } from "../pipeline/groups.ts";
-import { CATEGORY_GLYPH, groupSummary, groupTitle } from "../pipeline/groupText.ts";
+import { CATEGORY_GLYPH, filterCount, groupSummary, groupTitle } from "../pipeline/groupText.ts";
 import { regroupFilters, separateFilters, setGroupingEnabled, useGroups, useSeparatedFilters } from "../state/groups.ts";
 import "./graph.css";
 import { dec, t } from "../i18n/index.ts";
@@ -140,8 +140,11 @@ type Gesture =
       kind: "reconnect";
       cableId: string;
       end: "from" | "to";
-      /** Iniziato su una porta già collegata: un tocco senza trascinare fa il collegamento a tocchi. */
-      tap?: { node: string; port: number; side: "in" | "out"; sx: number; sy: number; moved: boolean };
+      /**
+       * Iniziato su una porta già collegata o sul cavo: senza trascinare, un tocco sulla porta fa il
+       * collegamento a tocchi e un clic sul cavo lo seleziona (`select`).
+       */
+      tap?: { node: string; port: number; side: "in" | "out"; sx: number; sy: number; moved: boolean; select?: string };
     };
 
 interface Wire {
@@ -598,7 +601,7 @@ function GroupPanel({ group, ctx, onClose, onOpenEq }: { group: GraphGroup; ctx:
       <header>
         <div>
           <strong>
-            {CATEGORY_GLYPH[group.category]} {groupTitle(config, group.category, group.names)} · {t("{n} filtri", { n: group.members.length })}
+            {CATEGORY_GLYPH[group.category]} {groupTitle(config, group.category, group.names)} · {filterCount(group.members.length)}
           </strong>
           <small>{group.channels.map((c) => ctx.playback[c] ?? t("Canale {n}", { n: c + 1 })).join(", ")}</small>
         </div>
@@ -869,6 +872,14 @@ export function PipelineGraphView() {
   const storeConfig = useStudio((s) => s.config);
   const configPath = useStudio((s) => s.configPath);
   const past = useEq((s) => s.past.length);
+  // modifiche al grafo fatte mentre era incompleto (non ancora nella cronologia della config)
+  const [graphPastCount, setGraphPastCount] = useState(0);
+  const graphPastRef = useRef<Graph[]>([]);
+  const setGraphPast = (next: Graph[]) => {
+    graphPastRef.current = next;
+    setGraphPastCount(next.length);
+  };
+  const undoAnyRef = useRef<() => void>(() => undo());
   const future = useEq((s) => s.future.length);
   const error = useEq((s) => s.error);
   const playback = useChannelLabels("playback");
@@ -893,7 +904,8 @@ export function PipelineGraphView() {
   }, [graph]);
   const [wire, setWire] = useState<Wire | null>(null);
   const [dropCable, setDropCable] = useState<string | null>(null);
-  const [palette, setPalette] = useState<{ sx: number; sy: number; at: Point } | null>(null);
+  /** Palette dei blocchi aperta; `free`: aperta da "+ Blocco", il blocco nasce sempre libero. */
+  const [palette, setPalette] = useState<{ sx: number; sy: number; at: Point; free?: boolean } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [panel, setPanel] = useState<string | null>(null);
   const locked = useEditLock((l) => l.locked);
@@ -990,6 +1002,7 @@ export function PipelineGraphView() {
     const next = graphFromConfig(storeConfig);
     appliedSig.current = compiledStructureSig(compileGraph(next, storeConfig));
     setMixerOver({});
+    setGraphPast([]);
     setGraph(next);
     setPositions(resolveDisplay(next, storeConfig));
   }, [storeConfig]);
@@ -1164,10 +1177,14 @@ export function PipelineGraphView() {
    * invia nulla). `always` è per le sole definizioni (nuovo blocco, rinomina),
    * che non toccano il modo in cui i canali sono collegati.
    */
-  const commit = (nextGraph: Graph, nextConfig: CamillaConfig, always = false) => {
+  const commit = (nextGraph: Graph, nextConfig: CamillaConfig, always = false, record = true) => {
     const current = useStudio.getState().config;
     if (!current) return;
     const result = compileGraph(nextGraph, nextConfig);
+    // grafo incompleto: la modifica non arriva alla config (e alla sua cronologia), quindi la si
+    // ricorda qui per "Annulla"; appena il grafo vale e si applica, basta la cronologia della config
+    if (result.ok || always) setGraphPast([]);
+    else if (record && graph) setGraphPast([...graphPastRef.current, graph].slice(-50));
     let target = nextConfig;
     if (result.ok) {
       const sig = compiledStructureSig(result);
@@ -1193,6 +1210,19 @@ export function PipelineGraphView() {
       setMixerOver(over);
     }
   };
+
+  /** Annulla: prima le modifiche al grafo non ancora applicate (grafo incompleto), poi la config. */
+  const undoAny = () => {
+    const stack = graphPastRef.current;
+    if (stack.length > 0 && config) {
+      const prev = stack[stack.length - 1];
+      setGraphPast(stack.slice(0, -1));
+      commit(prev, config, false, false);
+      return;
+    }
+    undo();
+  };
+  undoAnyRef.current = undoAny;
 
   const remap = (idMap: Record<string, string>) => {
     const next: Layout = {};
@@ -1372,7 +1402,7 @@ export function PipelineGraphView() {
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) redo();
-        else undo();
+        else undoAnyRef.current();
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
         e.preventDefault();
         redo();
@@ -1460,7 +1490,7 @@ export function PipelineGraphView() {
   const selCable = selection?.type === "cable" ? graph.cables.find((c) => c.id === selection.id) : undefined;
 
   // ---- creazione di blocchi ----
-  const createBlock = (entry: PaletteEntry, at: Point) => {
+  const createBlock = (entry: PaletteEntry, at: Point, free = false) => {
     if (refuseIfLocked()) {
       setPalette(null);
       return;
@@ -1480,7 +1510,8 @@ export function PipelineGraphView() {
       const name = uniqueName({ ...cfg.filters, ...cfg.processors }, entry.baseName);
       const parameters = structuredClone(spec.parameters);
       // un filtro creato dentro il riquadro di un'entità entra in quell'entità (in coda al suo step)
-      const inside = spec.target === "filter" ? frames.find((f) => {
+      // solo con un punto scelto (tasto destro): da "+ Blocco" il blocco nasce libero
+      const inside = spec.target === "filter" && !free ? frames.find((f) => {
         const r = frameRect(f);
         return f.step >= 0 && r !== null && at.x >= r.x && at.x <= r.x + r.w && at.y >= r.y && at.y <= r.y + r.h;
       }) : undefined;
@@ -1551,7 +1582,7 @@ export function PipelineGraphView() {
   const openPaletteFromButton = () => {
     const rect = stage.current!.getBoundingClientRect();
     openPalette(rect.left + 24, rect.top + 24);
-    setPalette((p) => (p ? { ...p, at: toCanvas(rect.left + rect.width / 2 - 120, rect.top + rect.height / 2) } : p));
+    setPalette((p) => (p ? { ...p, at: toCanvas(rect.left + rect.width / 2 - 120, rect.top + rect.height / 2), free: true } : p));
   };
 
   // ---- interazioni del puntatore ----
@@ -1689,6 +1720,25 @@ export function PipelineGraphView() {
       return;
     }
     const cableEl = t.closest<SVGElement>("[data-cable]");
+    // trascinare un cavo dal centro: si stacca l'estremità più vicina e il cavo segue il puntatore
+    // (lasciato su un filtro libero lo mette in mezzo); un clic senza muoversi lo seleziona
+    if (cableEl && !lockedRef.current) {
+      const id = cableEl.dataset.cable!;
+      const shown = vgraph.cables.find((c) => c.id === id);
+      if (shown && graph.cables.some((c) => c.id === id)) {
+        const a = portAt(shown.from, "out");
+        const b = portAt(shown.to, "in");
+        const end = Math.hypot(p.x - b.x, p.y - b.y) <= Math.hypot(p.x - a.x, p.y - a.y) ? "to" : "from";
+        gesture.current = {
+          kind: "reconnect",
+          cableId: id,
+          end,
+          tap: { node: "", port: 0, side: "in", sx: e.clientX, sy: e.clientY, moved: false, select: id },
+        };
+        setWire({ anchor: end === "to" ? a : b, x: p.x, y: p.y, reverse: end === "from" });
+        return;
+      }
+    }
     const mixEl = t.closest<SVGElement>("[data-mix]");
     let clickMix: Selection | null = null;
     if (mixEl) {
@@ -1921,7 +1971,8 @@ export function PipelineGraphView() {
     } else if (g.kind === "reconnect") {
       // tocco su una porta collegata senza trascinare: come prima, collegamento a tocchi
       if (g.tap && !g.tap.moved) {
-        if (e.pointerType !== "mouse" && e.type === "pointerup") tapConnect({ node: g.tap.node, port: g.tap.port, side: g.tap.side });
+        if (g.tap.select) setSelection({ type: "cable", id: g.tap.select });
+        else if (e.pointerType !== "mouse" && e.type === "pointerup") tapConnect({ node: g.tap.node, port: g.tap.port, side: g.tap.side });
         return;
       }
       const moving = graph.cables.find((c) => c.id === g.cableId);
@@ -2052,7 +2103,7 @@ export function PipelineGraphView() {
   return (
     <div className="gr-view">
       <div className="gr-toolbar" data-ui>
-        <button type="button" className="ghost-button" disabled={past === 0} onClick={undo} title={t("Annulla (Ctrl+Z)")}>
+        <button type="button" className="ghost-button" disabled={past === 0 && graphPastCount === 0} onClick={undoAny} title={t("Annulla (Ctrl+Z)")}>
           ↶ {t("Annulla")}
         </button>
         <button type="button" className="ghost-button" disabled={future === 0} onClick={redo} title={t("Ripristina (Ctrl+Y)")}>
@@ -2346,13 +2397,13 @@ export function PipelineGraphView() {
                         {CATEGORY_GLYPH[group.category]}
                       </span>
                       <span className="gr-node-label">{groupTitle(config, group.category, group.names)}</span>
-                      {EQ_CATEGORIES.has(group.category) && <span className="gr-group-count">{t("{n} filtri", { n: group.members.length })}</span>}
+                      {EQ_CATEGORIES.has(group.category) && <span className="gr-group-count">{filterCount(group.members.length)}</span>}
                     </span>
                     {EQ_CATEGORIES.has(group.category) ? (
                       <MiniCurve config={config} names={group.names} width={size.w - 28} height={28} dim={group.bypassed} />
                     ) : (
                       <span className="gr-node-detail gr-group-summary">
-                        {t("{n} filtri", { n: group.members.length })} · {groupSummary(config, group.names)}
+                        {filterCount(group.members.length)} · {groupSummary(config, group.names)}
                       </span>
                     )}
                   </>
@@ -2447,7 +2498,7 @@ export function PipelineGraphView() {
           )}
         </div>
 
-        {palette && <BlockPalette x={palette.sx} y={palette.sy} onPick={(entry) => createBlock(entry, palette.at)} onClose={() => setPalette(null)} />}
+        {palette && <BlockPalette x={palette.sx} y={palette.sy} onPick={(entry) => createBlock(entry, palette.at, palette.free === true)} onClose={() => setPalette(null)} />}
         {toast && (
           <div className="gr-toast" role="alert" data-ui>
             <span>{toast}</span>

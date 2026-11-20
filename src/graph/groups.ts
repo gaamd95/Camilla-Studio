@@ -36,6 +36,9 @@ export interface CollapsedGraph {
 
 export const isGroupId = (id: string): boolean => id.startsWith(GROUP_PREFIX);
 
+/** Categorie per cui anche un filtro da solo si mostra come blocco (con curva o riassunto). */
+const SINGLE_BLOCK: ReadonlySet<FilterCategory> = new Set(["eq", "crossover", "dyn", "fir"]);
+
 /**
  * Raggruppa le catene di blocchi filtro. Un blocco segue il precedente quando
  * ogni porta d'uscita del primo va, da sola, alla stessa porta del secondo e il
@@ -91,10 +94,15 @@ export function collapseGraph(graph: Graph, config: CamillaConfig, separated: Re
   const groups = new Map<string, GraphGroup>();
   const memberOf = new Map<string, string>();
   for (const n of graph.nodes) {
-    if (!next.has(n.id) || hasPrev.has(n.id)) continue;
+    if (hasPrev.has(n.id)) continue;
+    // anche un filtro da solo diventa un blocco del suo tipo (curva o riassunto), se è collegato,
+    // non è stato separato a mano ed è di un tipo che ha un blocco (EQ, crossover, ritardo/guadagno, FIR)
+    if (!next.has(n.id)) {
+      const cat = categoryOf(n);
+      if (!cat || !SINGLE_BLOCK.has(cat) || !incoming.has(n.id)) continue;
+    }
     const members = [n.id];
     for (let id = next.get(n.id); id && members.length < 10_000; id = next.get(id)) members.push(id);
-    if (members.length < 2) continue;
     const id = `${GROUP_PREFIX}${n.id}`;
     const channels = (incoming.get(n.id) ?? []).slice().sort((a, b) => a.to.port - b.to.port).map((c) => c.channel);
     groups.set(id, {

@@ -89,5 +89,14 @@ const en: Record<string, string> = {
   "Copia indipendente con un nome nuovo": "Independent copy with a new name",
   "Come copia": "As a copy",
   "Svuota gli appunti": "Clear the clipboard",
+  // scollega da un solo canale
+  "Scollega: solo da questo canale o da tutti; resta definito (lo trovi in Filtri)": "Disconnect: from this channel only or from all; it stays defined (you find it in Filters)",
+  "Scollega «{name}»": "Disconnect \"{name}\"",
+  "Da qui non si può: scegli il canale nelle schede in alto, oppure scollega da tutti": "Not possible from here: pick the channel in the tabs on top, or disconnect from all",
+  "Solo da un canale": "From one channel only",
+  "Solo da {ch}": "From {ch} only",
+  "Sugli altri canali resta com'è": "It stays as it is on the other channels",
+  "Da tutti i canali": "From all channels",
+  "resta definito, lo trovi in Filtri": "it stays defined, you find it in Filters",
 };
 export default en;

@@ -3,7 +3,8 @@
 // Funzioni pure: ognuna restituisce una sola nuova config (un solo Annulla) e lascia
 // invariata quella di partenza. L'ordine dei filtri è sempre quello della selezione.
 
-import type { CamillaConfig, Filter } from "../types/camilla.ts";
+import type { CamillaConfig, Filter, PipelineStep } from "../types/camilla.ts";
+import { channelCounts, stepChannels } from "../eq/chain.ts";
 import { addFilterStep, addFilterToStep, deleteFilterEverywhere, duplicateFilter, uniqueName } from "../pipeline/edit.ts";
 import { setStepName } from "../pipeline/entities.ts";
 import type { PaletteEntry } from "./catalog.ts";
@@ -68,6 +69,50 @@ export function duplicateFilters(config: CamillaConfig, names: readonly string[]
 /** Elimina i filtri dalle definizioni e da ogni entità (le entità rimaste vuote spariscono). */
 export function deleteFilters(config: CamillaConfig, names: readonly string[]): CamillaConfig {
   return known(config, names).reduce(deleteFilterEverywhere, config);
+}
+
+// ---------------------------------------------------------------------------
+// Scollega da un solo canale
+// ---------------------------------------------------------------------------
+
+/**
+ * Toglie il filtro da un'uscita sola, lasciandolo sulle altre. Riguarda gli step Filter dopo
+ * l'ultimo mixer (lì i canali sono le uscite). Uno step su più canali applica tutti i suoi filtri
+ * a tutti i canali, quindi si divide: i filtri prima (tutti i canali), il filtro (solo gli altri
+ * canali), i filtri dopo (tutti i canali); l'ordine di ogni canale non cambia, tranne il filtro
+ * tolto. Null se il filtro non agisce su quell'uscita in nessuno step di questo tipo.
+ */
+export function unlinkFromOutput(config: CamillaConfig, name: string, output: number): CamillaConfig | null {
+  const pipeline = config.pipeline ?? [];
+  const lastMixer = pipeline.map((s) => s.type).lastIndexOf("Mixer");
+  const counts = channelCounts(config);
+  let changed = false;
+  const next: PipelineStep[] = [];
+  pipeline.forEach((s, i) => {
+    if (s.type !== "Filter" || i < lastMixer || !s.names.includes(name)) {
+      next.push(s);
+      return;
+    }
+    const chans = [...new Set(stepChannels(s, counts[i]))].sort((a, b) => a - b);
+    if (!chans.includes(output)) {
+      next.push(s);
+      return;
+    }
+    changed = true;
+    const rest = chans.filter((c) => c !== output);
+    if (rest.length === 0) {
+      const names = s.names.filter((n) => n !== name);
+      if (names.length > 0) next.push({ ...s, names });
+      return;
+    }
+    const pos = s.names.indexOf(name);
+    const before = s.names.slice(0, pos);
+    const after = s.names.slice(pos + 1).filter((n) => n !== name);
+    if (before.length > 0) next.push({ ...s, names: before });
+    next.push({ ...s, channels: rest, names: [name] });
+    if (after.length > 0) next.push({ ...s, names: after });
+  });
+  return changed ? { ...config, pipeline: next } : null;
 }
 
 /** Per la conferma: dove è usato ciascun filtro (indici degli step Filter). */

@@ -4,10 +4,10 @@ import { useEqInteraction } from "./eqInteraction.ts";
 import { canReorder, reorderFilter, slotFromItemId } from "../eq/reorder.ts";
 import { NumberField } from "./NumberField.tsx";
 import { addStudioNode, parseStudioName, removeFilter, setFilterKind, setNodeBypass, stepsUsing } from "../eq/edit.ts";
-import { deleteFilterEverywhere, removeFilterFromStep } from "../pipeline/edit.ts";
+import { deleteFilterEverywhere } from "../pipeline/edit.ts";
 import { askConfirm } from "../state/dialogs.ts";
 import { Icon } from "./Icon.tsx";
-import { LinkMenu } from "./LinkMenu.tsx";
+import { LinkMenu, UnlinkMenu, unlinkEverywhere } from "./LinkMenu.tsx";
 import { NODE_TYPES, ORDERS, convertNode, freqMax, newPeaking, widthLabel, withFreqGain, withWidth, GAIN_LIMIT_DB, FREQ_MIN_HZ } from "../eq/nodes.ts";
 import type { FilterParameters } from "../eq/nodes.ts";
 import { EqGraph } from "./EqGraph.tsx";
@@ -101,6 +101,8 @@ export function NodeTable({ views, labels, onGoMain, selection, readOnly = false
   const config = useStudio((s) => s.config);
   // menu "Collega a" (tasto destro sulla riga o icona della catena)
   const [linkMenu, setLinkMenu] = useState<{ name: string; x: number; y: number } | null>(null);
+  // menu "Scollega" (filtro su più uscite: solo da questo canale o da tutti)
+  const [unlinkMenu, setUnlinkMenu] = useState<UnlinkAt | null>(null);
   // trascinamento di una riga per la maniglia: cambia l'ordine dei filtri nella pipeline
   const [drag, setDrag] = useState<{ from: string; over: string | null; after: boolean } | null>(null);
   const slotOf = (name: string | null) => slotFromItemId(views.find((v) => v.node.name === name)?.itemId ?? null);
@@ -140,6 +142,9 @@ export function NodeTable({ views, labels, onGoMain, selection, readOnly = false
   return (
     <div className="eq-rows">
       {linkMenu && <LinkMenu name={linkMenu.name} x={linkMenu.x} y={linkMenu.y} channel={channel} onClose={() => setLinkMenu(null)} />}
+      {unlinkMenu && (
+        <UnlinkMenu name={unlinkMenu.name} x={unlinkMenu.x} y={unlinkMenu.y} channel={channel} outputs={unlinkMenu.outputs} onClose={() => setUnlinkMenu(null)} />
+      )}
       {views.map((view) => {
         // i filtri del Main visti da un canale si modificano nel Main
         const params = config && !readOnly && !view.locked ? paramsOf(config, view.node.name) : null;
@@ -255,11 +260,11 @@ export function NodeTable({ views, labels, onGoMain, selection, readOnly = false
                     className="ghost-button eq-row-icon"
                     aria-label={t("Scollega {name}", { name: view.node.name })}
                     title={
-                      view.shared
-                        ? t("Scollega: esce da tutte le entità che lo usano, ma resta definito (lo trovi in Filtri)")
+                      view.usedByOutputs.length > 1
+                        ? t("Scollega: solo da questo canale o da tutti; resta definito (lo trovi in Filtri)")
                         : t("Scollega: esce dalla sua entità, ma resta definito (lo trovi in Filtri)")
                     }
-                    onClick={() => unlinkFilter(config, view.node.name)}
+                    onClick={(e) => onUnlinkClick(config, view, e, setUnlinkMenu)}
                   >
                     <Icon name="unlink" size={16} />
                   </button>
@@ -313,13 +318,19 @@ function toggleBypass(config: CamillaConfig, view: NodeView): void {
   if (next) applyStructural(next);
 }
 
-/** Scollega: il filtro esce dalle entità che lo usano ma resta definito (lo si ritrova in Filtri). */
-function unlinkFilter(config: CamillaConfig, name: string): void {
-  const next = stepsUsing(config, name)
-    .slice()
-    .reverse()
-    .reduce((cfg, i) => removeFilterFromStep(cfg, i, name), config);
-  if (next !== config) applyStructural(next);
+type UnlinkAt = { name: string; outputs: number[]; x: number; y: number };
+
+/**
+ * Icona "scollega": un filtro su una sola uscita esce subito dalla sua entità; su più uscite si
+ * apre il menu per scegliere "solo da questo canale" o "da tutti".
+ */
+function onUnlinkClick(config: CamillaConfig, view: NodeView, e: { currentTarget: HTMLElement }, open: (at: UnlinkAt) => void): void {
+  if (view.usedByOutputs.length > 1) {
+    const r = e.currentTarget.getBoundingClientRect();
+    open({ name: view.node.name, outputs: view.usedByOutputs, x: r.left - 220, y: r.bottom + 4 });
+  } else {
+    unlinkEverywhere(config, view.node.name);
+  }
 }
 
 /** Elimina, dopo conferma: dalla config e da ogni entità. */
@@ -473,6 +484,7 @@ function NodeFields({ view, config, params, compact = false }: { view: NodeView;
 
 function NodePanel({ view, config, params, labels, onRemove, channel }: { view: NodeView; config: CamillaConfig; params: FilterParameters; labels: readonly string[]; onRemove: (() => void) | null; channel: number }) {
   const [linkAt, setLinkAt] = useState<{ x: number; y: number } | null>(null);
+  const [unlinkAt, setUnlinkAt] = useState<UnlinkAt | null>(null);
   const canLink = !view.studio && !view.bypassed;
   return (
     <div className="eq-node-panel">
@@ -513,11 +525,11 @@ function NodePanel({ view, config, params, labels, onRemove, channel }: { view: 
             className="ghost-button eq-row-icon"
             aria-label={t("Scollega {name}", { name: view.node.name })}
             title={
-              view.shared
-                ? t("Scollega: esce da tutte le entità che lo usano, ma resta definito (lo trovi in Filtri)")
+              view.usedByOutputs.length > 1
+                ? t("Scollega: solo da questo canale o da tutti; resta definito (lo trovi in Filtri)")
                 : t("Scollega: esce dalla sua entità, ma resta definito (lo trovi in Filtri)")
             }
-            onClick={() => unlinkFilter(config, view.node.name)}
+            onClick={(e) => onUnlinkClick(config, view, e, setUnlinkAt)}
           >
             <Icon name="unlink" size={16} />
           </button>
@@ -538,6 +550,9 @@ function NodePanel({ view, config, params, labels, onRemove, channel }: { view: 
           </button>
         )}
         {linkAt && <LinkMenu name={view.node.name} x={linkAt.x} y={linkAt.y} channel={channel} onClose={() => setLinkAt(null)} />}
+        {unlinkAt && (
+          <UnlinkMenu name={unlinkAt.name} x={unlinkAt.x} y={unlinkAt.y} channel={channel} outputs={unlinkAt.outputs} onClose={() => setUnlinkAt(null)} />
+        )}
       </div>
     </div>
   );
