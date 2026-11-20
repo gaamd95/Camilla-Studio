@@ -301,3 +301,27 @@ describe("file di log", () => {
     expect(small.text.startsWith("riga ")).toBe(true);
   });
 });
+
+describe("CamillaProcess: chiudere Studio lasciando acceso CamillaDSP", () => {
+  it("il processo gestito resta in esecuzione dopo l'uscita di Studio (shutdown(false))", async () => {
+    const { spawnSync } = await import("node:child_process");
+    const dir = mkdtempSync(path.join(tmpdir(), "camilla-studio-leave-"));
+    const port = await freePort();
+    const host = path.join(path.dirname(fileURLToPath(import.meta.url)), "leaveRunningHost.ts");
+    const out = spawnSync(process.execPath, [host, String(port), path.join(dir, "camilladsp.log"), DUMMY], { encoding: "utf8", timeout: 20_000 });
+    const pid = Number(/pid (\d+)/.exec(out.stdout)?.[1] ?? 0);
+    try {
+      expect(pid).toBeGreaterThan(0);
+      // Studio è uscito: il finto CamillaDSP deve rispondere ancora
+      await new Promise((r) => setTimeout(r, 500));
+      expect(await probeWebSocket(`ws://127.0.0.1:${port}`, 2000)).toBe(true);
+    } finally {
+      try {
+        if (pid) process.kill(pid);
+      } catch {
+        // già terminato
+      }
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  }, 30_000);
+});

@@ -106,10 +106,13 @@ export interface CamillaProcessOptions {
 function spawnHidden(exe: string, args: string[], logFd: number): ChildProcess {
   // stdout/stderr vanno direttamente sul file: così il processo non dipende da Studio
   // e può restare in esecuzione anche se Studio viene chiuso lasciandolo acceso.
+  // detached: su Windows Node mette i figli non staccati in un job che viene chiuso (e i figli
+  // uccisi) quando Studio esce: "Esci (lascia acceso CamillaDSP)" fermava comunque l'audio.
+  // Fermarlo resta compito di stopChild, quando l'utente lo chiede.
   return spawn(exe, args, {
     cwd: path.dirname(exe),
     windowsHide: true,
-    detached: false,
+    detached: true,
     stdio: ["ignore", logFd, logFd],
   });
 }

@@ -11,6 +11,12 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows: "Quit (leave CamillaDSP running)" and updates now really leave CamillaDSP running. Studio
+  started it as an attached child process, and Windows ended it together with Studio, so the audio
+  stopped for a few seconds until the next Studio started it again.
+
 ### Added
 
 - Pipeline list: each filter can be dragged onto another card (moves it; with Ctrl it is connected there
