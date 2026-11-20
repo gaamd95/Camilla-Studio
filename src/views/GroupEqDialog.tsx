@@ -77,6 +77,7 @@ export function GroupEqDialog({ target, locked, onClose, onLocked }: { target: G
         applyStructural(next);
         setNames((cur) => cur.filter((n) => n !== name));
       },
+      onRename: (from: string, to: string) => setNames((cur) => cur.map((n) => (n === from ? to : n))),
     }),
     [live, target.start, target.end, target.category],
   );

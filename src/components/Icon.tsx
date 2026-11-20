@@ -1,4 +1,4 @@
-export type IconName = "meters" | "channels" | "eq" | "mixer" | "pipeline" | "filters" | "configs" | "devices" | "system" | "lock" | "sync" | "sync-in" | "play" | "pause" | "next" | "previous" | "note" | "chevron-down" | "volume-low" | "volume-high" | "link" | "unlink" | "trash" | "copy";
+export type IconName = "meters" | "channels" | "eq" | "mixer" | "pipeline" | "filters" | "configs" | "devices" | "system" | "lock" | "sync" | "sync-in" | "play" | "pause" | "next" | "previous" | "note" | "chevron-down" | "volume-low" | "volume-high" | "link" | "unlink" | "trash" | "copy" | "rename";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   meters: (
@@ -134,6 +134,12 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <>
       <path d="M4 7h16M10 11v6M14 11v6" />
       <path d="M6 7l1 13h10l1-13M9 7V4h6v3" />
+    </>
+  ),
+  rename: (
+    <>
+      <path d="M4 20h4L19 9l-4-4L4 16v4z" />
+      <path d="M13 7l4 4" />
     </>
   ),
   /** segnaposto della copertina */

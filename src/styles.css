@@ -2324,3 +2324,10 @@ select.select {
 .eq-other:first-of-type { border-top: none; padding-top: 0; }
 .eq-other-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .eq-other-title small { color: var(--text-dim); font-size: 11.5px; }
+
+/* EQ: nome del filtro cliccabile per rinominarlo */
+.eq-rename { display: inline-flex; align-items: center; gap: 5px; padding: 1px 4px; margin: 0 -4px; border: 1px solid transparent; border-radius: 3px; background: none; color: inherit; font: inherit; cursor: pointer; min-width: 0; }
+.eq-rename b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eq-rename svg { color: var(--text-dim); opacity: 0.55; flex: none; }
+.eq-rename:hover, .eq-rename:focus-visible { border-color: var(--line); }
+.eq-rename:hover svg, .eq-rename:focus-visible svg { opacity: 1; color: var(--accent, currentColor); }

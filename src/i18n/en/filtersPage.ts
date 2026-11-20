@@ -106,5 +106,11 @@ const en: Record<string, string> = {
   "Aggiungi al blocco": "Add to the block",
   "Scegli il tipo: il filtro nasce dentro questo blocco (come col doppio clic sul grafico)": "Pick the type: the filter is created inside this block (like a double click on the graph)",
   "Filtro": "Filter",
+  // EQ: rinomina
+  "Rinomina «{name}»": "Rename “{name}”",
+  "Il nome cambia ovunque il filtro è usato. Si può annullare con Ctrl+Z.": "The name changes everywhere the filter is used. Ctrl+Z undoes it.",
+  "Nome non valido": "Invalid name",
+  "Clic per rinominare il filtro": "Click to rename the filter",
+  "Rinomina {name}": "Rename {name}",
 };
 export default en;

@@ -37,6 +37,8 @@ above it. The section text becomes the GitHub release notes.
   delete icons next to Bypass, like the table rows.
 - Graph: drag an entity by its name tab to move it with everything inside; a click on the tab still opens
   its window.
+- EQ page and block EQ window: click a filter's name (selected-filter panel, "Other filters") to rename
+  it; the new name is used everywhere the filter appears, and Ctrl+Z undoes it.
 - Block EQ window: a "+ Filter" button picks the type (bell, shelves, high/low-pass, notch, tilt) and
   creates the filter inside the block, without having to double-click on the graph.
 - Number fields (filter forms, EQ panel and table): after a click in the field, the mouse wheel changes

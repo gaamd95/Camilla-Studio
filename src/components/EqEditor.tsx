@@ -4,8 +4,8 @@ import { useEqInteraction } from "./eqInteraction.ts";
 import { canReorder, reorderFilter, slotFromItemId } from "../eq/reorder.ts";
 import { NumberField } from "./NumberField.tsx";
 import { addStudioNode, parseStudioName, removeFilter, setFilterKind, setNodeBypass, stepsUsing } from "../eq/edit.ts";
-import { deleteFilterEverywhere } from "../pipeline/edit.ts";
-import { askConfirm } from "../state/dialogs.ts";
+import { deleteFilterEverywhere, renameFilter } from "../pipeline/edit.ts";
+import { askConfirm, askText, showMessage } from "../state/dialogs.ts";
 import { Icon } from "./Icon.tsx";
 import { LinkMenu, UnlinkMenu, unlinkEverywhere, usePopover } from "./LinkMenu.tsx";
 import { FilterForm } from "./FilterForm.tsx";
@@ -339,6 +339,44 @@ function onUnlinkClick(config: CamillaConfig, view: NodeView, e: { currentTarget
   }
 }
 
+/** Chiede il nuovo nome e rinomina il filtro (definizione e ogni step che lo usa); null se annullato. */
+async function renameAsk(name: string): Promise<string | null> {
+  const to = await askText({
+    title: t("Rinomina «{name}»", { name }),
+    body: t("Il nome cambia ovunque il filtro è usato. Si può annullare con Ctrl+Z."),
+    input: { label: t("Nome"), value: name },
+    confirmLabel: t("Rinomina"),
+  });
+  const cfg = useStudio.getState().config;
+  if (to === null || to === name || !cfg) return null;
+  const next = renameFilter(cfg, name, to);
+  if (!next) {
+    await showMessage(t("Nome non valido"), t("Nome non valido o già usato da un altro filtro o processor"));
+    return null;
+  }
+  applyStructural(next);
+  return to;
+}
+
+/** Nome del filtro con la matita: clic per rinominarlo. */
+function RenameName({ name, onRenamed, className }: { name: string; onRenamed: (from: string, to: string) => void; className?: string }) {
+  return (
+    <button
+      type="button"
+      className={`eq-rename ${className ?? ""}`}
+      title={t("Clic per rinominare il filtro")}
+      aria-label={t("Rinomina {name}", { name })}
+      onClick={async () => {
+        const to = await renameAsk(name);
+        if (to) onRenamed(name, to);
+      }}
+    >
+      <b>{name}</b>
+      <Icon name="rename" size={13} />
+    </button>
+  );
+}
+
 /** Elimina, dopo conferma: dalla config e da ogni entità. */
 async function deleteFilterAsk(name: string, shared: boolean): Promise<void> {
   const ok = await askConfirm({
@@ -537,7 +575,7 @@ function NodeFields({ view, config, params, compact = false }: { view: NodeView;
   );
 }
 
-function NodePanel({ view, config, params, labels, onRemove, channel }: { view: NodeView; config: CamillaConfig; params: FilterParameters; labels: readonly string[]; onRemove: (() => void) | null; channel: number }) {
+function NodePanel({ view, config, params, labels, onRemove, channel, onRenamed }: { view: NodeView; config: CamillaConfig; params: FilterParameters; labels: readonly string[]; onRemove: (() => void) | null; channel: number; onRenamed: (from: string, to: string) => void }) {
   const [linkAt, setLinkAt] = useState<{ x: number; y: number } | null>(null);
   const [unlinkAt, setUnlinkAt] = useState<UnlinkAt | null>(null);
   const canLink = !view.bypassed;
@@ -546,7 +584,7 @@ function NodePanel({ view, config, params, labels, onRemove, channel }: { view: 
       <span className="eq-dot" style={{ background: view.color }}>
         {view.index + 1}
       </span>
-      <b className="eq-node-name">{view.node.name}</b>
+      <RenameName name={view.node.name} onRenamed={onRenamed} className="eq-node-name" />
       {view.shared && (
         <small className="eq-node-shared" title={t("Modificarlo cambia anche gli altri canali che lo usano")}>
           {view.locked ? `${t("filtro del Main")} · ` : ""}
@@ -690,6 +728,8 @@ export interface EqEditorProps {
     onAdd: (config: CamillaConfig, parameters: FilterParameters, type?: "Biquad" | "BiquadCombo") => string | null;
     /** Elimina un filtro del blocco (dalla config e dalla pipeline). */
     onRemove: (config: CamillaConfig, name: string) => void;
+    /** Un filtro del blocco ha cambiato nome. */
+    onRename?: (from: string, to: string) => void;
   };
 }
 
@@ -764,6 +804,10 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
   }, [selected]);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
+  const renamed = (from: string, to: string) => {
+    focus?.onRename?.(from, to);
+    setSelected((cur) => (cur === from ? to : cur));
+  };
   const [addAt, setAddAt] = useState<{ x: number; y: number } | null>(null);
   const closeAdd = useCallback(() => setAddAt(null), []);
   const addChoice = (choice: (typeof ADD_CHOICES)[number]) => {
@@ -1035,7 +1079,7 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
 
         {selectedView && selectedParams ? (
           <fieldset className="eq-readonly-fs" disabled={readOnly} ref={panelRef}>
-            <NodePanel view={selectedView} config={config} params={selectedParams} labels={labels} onRemove={removerFor(selectedView)} channel={shownChannel} />
+            <NodePanel view={selectedView} config={config} params={selectedParams} labels={labels} onRemove={removerFor(selectedView)} channel={shownChannel} onRenamed={renamed} />
           </fieldset>
         ) : null}
         {menu && (
@@ -1059,7 +1103,7 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
             {otherFilters.map((item) => (
               <div key={item.name} className="eq-other">
                 <div className="eq-other-title">
-                  <b>{item.name}</b>
+                  <RenameName name={item.name} onRenamed={renamed} />
                   <small>{t(typeLabel(item.filter!.type, item.filter!.parameters as unknown as Params))}</small>
                   {item.usedByOutputs.length > 1 && (
                     <small className="eq-node-shared">
