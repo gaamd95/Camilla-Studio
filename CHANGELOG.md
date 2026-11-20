@@ -15,6 +15,9 @@ above it. The section text becomes the GitHub release notes.
 
 - Graph: Undo now also undoes cable changes made while the graph is incomplete (e.g. a cable removed by
   mistake): before, the button stayed disabled until the graph was valid again.
+- EQ page and block EQ window: filters without a point to drag on the graph (tilt, graphic equalizer,
+  5-point PEQ, free biquad, Linkwitz transform, general notch, DiffEq) could not be edited there at all;
+  they now have their full form in an "Other filters" section under the graph.
 - Graph: a block created with "+ Block" is always free; it no longer joins the entity whose frame happens
   to be in the middle of the view (a right-click inside a frame still adds it to that entity).
 

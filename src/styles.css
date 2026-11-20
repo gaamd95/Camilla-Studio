@@ -2315,3 +2315,12 @@ select.select {
 .link-menu button b { font-size: 13px; }
 .link-menu button small { font-size: 11px; color: var(--text-dim); }
 .link-menu .link-menu-new { border-top: 1px solid var(--line); border-radius: 0 0 3px 3px; margin-top: 4px; color: var(--accent); }
+
+/* EQ: filtri senza nodo nel grafico (tilt, equalizzatore grafico, PEQ a 5 punti...) con il loro modulo */
+.eq-others { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 3px; min-width: 0; }
+.eq-others-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.eq-others-head small { color: var(--text-dim); font-size: 11.5px; }
+.eq-other { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+.eq-other:first-of-type { border-top: none; padding-top: 0; }
+.eq-other-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.eq-other-title small { color: var(--text-dim); font-size: 11.5px; }

@@ -98,5 +98,8 @@ const en: Record<string, string> = {
   "Sugli altri canali resta com'è": "It stays as it is on the other channels",
   "Da tutti i canali": "From all channels",
   "resta definito, lo trovi in Filtri": "it stays defined, you find it in Filters",
+  // EQ: filtri senza nodo
+  "Altri filtri": "Other filters",
+  "Senza un punto da trascinare nel grafico (tilt, equalizzatore grafico, PEQ a 5 punti, ...): si modificano qui.": "No point to drag on the graph (tilt, graphic equalizer, 5-point PEQ, ...): edit them here.",
 };
 export default en;

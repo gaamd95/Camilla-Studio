@@ -8,6 +8,12 @@ import { deleteFilterEverywhere } from "../pipeline/edit.ts";
 import { askConfirm } from "../state/dialogs.ts";
 import { Icon } from "./Icon.tsx";
 import { LinkMenu, UnlinkMenu, unlinkEverywhere } from "./LinkMenu.tsx";
+import { FilterForm } from "./FilterForm.tsx";
+import { typeLabel } from "../filters/catalog.ts";
+import type { Params } from "../filters/catalog.ts";
+
+/** Tipi di filtro "EQ" che possono non avere un nodo nel grafico (vedi otherFilters). */
+const OTHER_EQ_TYPES: ReadonlySet<string> = new Set(["Biquad", "BiquadCombo", "DiffEq"]);
 import { NODE_TYPES, ORDERS, convertNode, freqMax, newPeaking, widthLabel, withFreqGain, withWidth, GAIN_LIMIT_DB, FREQ_MIN_HZ } from "../eq/nodes.ts";
 import type { FilterParameters } from "../eq/nodes.ts";
 import { EqGraph } from "./EqGraph.tsx";
@@ -676,6 +682,20 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
     const all = buildNodeViews(config, fullChain);
     return only ? focusViews(all, only) : all;
   }, [config, fullChain, only]);
+  /**
+   * Filtri EQ della catena (o del blocco) che non hanno un nodo nel grafico: tilt, equalizzatore
+   * grafico, PEQ a 5 punti, biquad liberi, DiffEq. Si modificano con il modulo completo sotto.
+   */
+  const otherFilters = useMemo(() => {
+    if (!chain) return [];
+    const nodes = new Set(views.map((v) => v.node.name));
+    const seen = new Set<string>();
+    return chain.items.filter((item) => {
+      if (!item.filter || !OTHER_EQ_TYPES.has(item.filter.type) || nodes.has(item.name) || seen.has(item.name)) return false;
+      seen.add(item.name);
+      return true;
+    });
+  }, [chain, views]);
   const past = useEq((s) => s.past.length);
   const future = useEq((s) => s.future.length);
   const externalChange = useEq((s) => s.externalChange);
@@ -957,6 +977,29 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
         )}
 
         <ChainStrip items={chain.items} views={views} />
+
+        {otherFilters.length > 0 && (
+          <fieldset className="eq-readonly-fs eq-others" disabled={readOnly}>
+            <div className="eq-others-head">
+              <b>{t("Altri filtri")}</b>
+              <small>{t("Senza un punto da trascinare nel grafico (tilt, equalizzatore grafico, PEQ a 5 punti, ...): si modificano qui.")}</small>
+            </div>
+            {otherFilters.map((item) => (
+              <div key={item.name} className="eq-other">
+                <div className="eq-other-title">
+                  <b>{item.name}</b>
+                  <small>{t(typeLabel(item.filter!.type, item.filter!.parameters as unknown as Params))}</small>
+                  {item.usedByOutputs.length > 1 && (
+                    <small className="eq-node-shared">
+                      {t("condiviso")} · {outputsLabel(item.usedByOutputs, labels)} · {t("la modifica vale per tutti questi canali")}
+                    </small>
+                  )}
+                </div>
+                <FilterForm name={item.name} kind="filter" type={item.filter!.type} parameters={item.filter!.parameters as unknown as Record<string, unknown>} />
+              </div>
+            ))}
+          </fieldset>
+        )}
 
         {chain.warnings.length > 0 && (
           <ul className="eq-warnings">
