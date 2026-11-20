@@ -11,9 +11,16 @@ import {
   moveFilterInStep,
   removeFilterFromStep,
   setStepBypass,
+  uniqueName,
 } from "../pipeline/edit.ts";
 import { parsePrimary, primaryDef, primaryNumber, withPrimary } from "../filters/catalog.ts";
 import { parkedInStep } from "../filters/bypass.ts";
+import { channelTag, copyName } from "../filters/batch.ts";
+import { Icon } from "../components/Icon.tsx";
+import { LinkMenu } from "../components/LinkMenu.tsx";
+import { MAIN_CHANNEL } from "../eq/plot.ts";
+import { clearFilterClipboard, copyFilterToClipboard, useFilterClipboard } from "../state/filterClipboard.ts";
+import { moveFilterBetweenSteps } from "../filters/usage.ts";
 import { bypassState, setNodeBypass } from "../eq/edit.ts";
 import type { Params } from "../filters/catalog.ts";
 import {
@@ -170,8 +177,19 @@ function FilterItem({ config, step, position, name, outLabel, editing, setEditin
   const key = `${step}:${name}`;
   const open = editing === key;
   const shared = editable && open && filterUseCount(config, name) > 1;
+  const [linkAt, setLinkAt] = useState<{ x: number; y: number } | null>(null);
   return (
-    <li className="pl-filter" data-type={filter?.type ?? "missing"} data-open={open}>
+    <li
+      className="pl-filter"
+      data-type={filter?.type ?? "missing"}
+      data-open={open}
+      draggable={editable}
+      title={editable ? t("Trascina su un'altra scheda per spostarlo (con Ctrl: collegarlo anche lì)") : undefined}
+      onDragStart={(e) => {
+        e.dataTransfer.setData(FILTER_DRAG, JSON.stringify({ name, step }));
+        e.dataTransfer.effectAllowed = "copyMove";
+      }}
+    >
       <button
         type="button"
         className="pl-chip"
@@ -188,6 +206,40 @@ function FilterItem({ config, step, position, name, outLabel, editing, setEditin
       {filter && <PrimaryValue name={name} filter={filter} />}
       <span className="pl-filter-actions">
         {extra}
+        {filter && (
+          <button
+            type="button"
+            className="pl-mini pl-icon"
+            aria-label={t("Collega {name} a un'entità", { name })}
+            title={t("Collega a un'altra entità o a una nuova")}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setLinkAt({ x: r.left - 200, y: r.bottom + 4 });
+            }}
+          >
+            <Icon name="link" size={14} />
+          </button>
+        )}
+        {filter && (
+          <button
+            type="button"
+            className="pl-mini pl-icon"
+            aria-label={t("Copia {name}", { name })}
+            title={t("Copia: poi «Incolla» in un'altra scheda, collegato o come copia indipendente")}
+            onClick={() => copyFilterToClipboard(name)}
+          >
+            <Icon name="copy" size={14} />
+          </button>
+        )}
+        {linkAt && (
+          <LinkMenu
+            name={name}
+            x={linkAt.x}
+            y={linkAt.y}
+            channel={fs.channels?.length === 1 ? fs.channels[0] : MAIN_CHANNEL}
+            onClose={() => setLinkAt(null)}
+          />
+        )}
         {filter && bypassState(config, name) === "active" && (
           <button
             type="button"
@@ -331,6 +383,58 @@ function ParkedFilters({ config, steps }: { config: CamillaConfig; steps: number
   );
 }
 
+/** Tipo dei dati trascinati: un filtro di una scheda ({ name, step }). */
+const FILTER_DRAG = "application/x-camilla-filter";
+
+/** Lascia un filtro trascinato su una scheda: lo sposta lì, o con Ctrl/Alt lo collega anche lì. */
+function dropFilter(e: { dataTransfer: DataTransfer; ctrlKey: boolean; altKey: boolean; metaKey: boolean }, target: number): void {
+  const raw = e.dataTransfer.getData(FILTER_DRAG);
+  const config = useStudio.getState().config;
+  if (!raw || !config) return;
+  const { name, step } = JSON.parse(raw) as { name: string; step: number };
+  if (step === target) return;
+  const link = e.ctrlKey || e.altKey || e.metaKey;
+  const next = link ? addFilterToStep(config, target, name) : moveFilterBetweenSteps(config, step, target, name);
+  if (next !== config) applyStructural(next);
+}
+
+/** In fondo alla scheda: incolla il filtro copiato, collegato (stesso filtro) o come copia indipendente. */
+function PasteBar({ config, step, chLabel }: { config: CamillaConfig; step: number; chLabel: (i: number) => string }) {
+  const name = useFilterClipboard((s) => s.name);
+  const fs = config.pipeline?.[step];
+  if (!name || fs?.type !== "Filter" || !config.filters?.[name]) return null;
+  const has = fs.names.includes(name);
+  const pasteCopy = () => {
+    const ch = fs.channels?.length === 1 ? fs.channels[0] : null;
+    const tag = ch === null ? "Copy" : channelTag(chLabel(ch), ch);
+    const copy = uniqueName({ ...config.filters, ...config.processors }, copyName(name, tag));
+    const withCopy = { ...config, filters: { ...config.filters, [copy]: structuredClone(config.filters![name]) } };
+    applyStructural(addFilterToStep(withCopy, step, copy));
+  };
+  return (
+    <div className="pl-paste">
+      <span className="pl-paste-what">
+        <Icon name="copy" size={14} /> {t("Incolla «{name}»", { name })}
+      </span>
+      <button
+        type="button"
+        className="ghost-button"
+        disabled={has}
+        title={has ? t("Il filtro è già in questa entità") : t("Stesso filtro: cambiarlo cambia tutte le entità che lo usano")}
+        onClick={() => applyStructural(addFilterToStep(config, step, name))}
+      >
+        {t("Collegato")}
+      </button>
+      <button type="button" className="ghost-button" title={t("Copia indipendente con un nome nuovo")} onClick={pasteCopy}>
+        {t("Come copia")}
+      </button>
+      <button type="button" className="pl-mini" aria-label={t("Svuota gli appunti")} title={t("Svuota gli appunti")} onClick={clearFilterClipboard}>
+        ×
+      </button>
+    </div>
+  );
+}
+
 /** "+ filtro": aggiunge un filtro già definito in coda allo step. */
 function AddFilter({ config, step }: { config: CamillaConfig; step: number }) {
   const [adding, setAdding] = useState(false);
@@ -392,6 +496,8 @@ interface FrameContent {
   badge: ReactNode;
   /** Azione in più nell'intestazione (es. "Unisci in un'entità"). */
   headExtra?: ReactNode;
+  /** Step Filter in cui finisce un filtro trascinato su questa scheda. */
+  dropStep?: number;
   bypassed: boolean;
   onBypass: () => void;
   onDelete: () => void;
@@ -400,13 +506,31 @@ interface FrameContent {
 }
 
 /** Cornice comune: riordino, numero, tipo, canali, bypass, elimina. */
-function BlockFrame({ unit, drag, setBlockRef, onHandleDown, kindAttr, number, kind, badge, headExtra, bypassed, onBypass, onDelete, deleteLabel, children }: BlockFrameProps & FrameContent) {
+function BlockFrame({ unit, drag, setBlockRef, onHandleDown, kindAttr, number, kind, badge, headExtra, dropStep, bypassed, onBypass, onDelete, deleteLabel, children }: BlockFrameProps & FrameContent) {
   const dragging = drag?.from === unit;
   const dropping = drag !== null && drag.over === unit && drag.from !== unit;
+  // un filtro trascinato (HTML drag and drop) sopra questa scheda
+  const [dropOver, setDropOver] = useState(false);
   return (
     <article
       ref={(el) => setBlockRef(unit, el)}
       className="pl-step"
+      data-filter-drop={dropOver || undefined}
+      onDragOver={(e) => {
+        if (dropStep === undefined || !e.dataTransfer.types.includes(FILTER_DRAG)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = e.ctrlKey || e.altKey || e.metaKey ? "copy" : "move";
+        if (!dropOver) setDropOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropOver(false);
+      }}
+      onDrop={(e) => {
+        setDropOver(false);
+        if (dropStep === undefined) return;
+        e.preventDefault();
+        dropFilter(e, dropStep);
+      }}
       data-wire=""
       data-kind={kindAttr}
       data-bypassed={bypassed}
@@ -511,6 +635,7 @@ function StepBlock({ config, step, index, channelCount, chLabel, outLabel, onDel
           {fs.names.length === 0 && <li className="pl-empty">{t("nessun filtro")}</li>}
         </ul>
         <ParkedFilters config={config} steps={[index]} />
+        <PasteBar config={config} step={index} chLabel={chLabel} />
         <AddFilter config={config} step={index} />
       </div>
     );
@@ -532,6 +657,7 @@ function StepBlock({ config, step, index, channelCount, chLabel, outLabel, onDel
       onBypass={() => applyStructural(setStepBypass(config, index, !bypassed))}
       onDelete={() => onDelete(index, index)}
       deleteLabel={t("Elimina lo step {n}", { n: index + 1 })}
+      dropStep={fs ? index : undefined}
     >
       {body}
     </BlockFrame>
@@ -676,6 +802,7 @@ function RunBlock({ config, run, channelCount, chLabel, outLabel, separated, onD
       onBypass={() => applyStructural(setRangeBypass(config, run.start, run.end, !run.bypassed))}
       onDelete={() => onDelete(run.start, run.end)}
       deleteLabel={steps > 1 ? t("Elimina gli step {a}–{b}", { a: run.start + 1, b: run.end + 1 }) : t("Elimina lo step {n}", { n: run.start + 1 })}
+      dropStep={run.end}
     >
       <div className="pl-body">
         <ul className="pl-filters pl-run">
@@ -732,6 +859,7 @@ function RunBlock({ config, run, channelCount, chLabel, outLabel, separated, onD
           {run.groups.length === 0 && <li className="pl-empty">{t("nessun filtro")}</li>}
         </ul>
         <ParkedFilters config={config} steps={Array.from({ length: run.end - run.start + 1 }, (_, k) => run.start + k)} />
+        <PasteBar config={config} step={run.end} chLabel={chLabel} />
         <AddFilter config={config} step={run.end} />
       </div>
     </BlockFrame>

@@ -78,5 +78,16 @@ const en: Record<string, string> = {
   "Il filtro è già in questa entità": "The filter is already in this entity",
   "già collegato": "already connected",
   "Nuova entità…": "New entity…",
+  // vista elenco: trascina, collega, copia e incolla
+  "Trascina su un'altra scheda per spostarlo (con Ctrl: collegarlo anche lì)": "Drag onto another card to move it (with Ctrl: connect it there too)",
+  "Collega a un'altra entità o a una nuova": "Connect to another entity or a new one",
+  "Copia {name}": "Copy {name}",
+  "Copia: poi «Incolla» in un'altra scheda, collegato o come copia indipendente": "Copy: then \"Paste\" in another card, connected or as an independent copy",
+  "Incolla «{name}»": "Paste \"{name}\"",
+  "Stesso filtro: cambiarlo cambia tutte le entità che lo usano": "Same filter: changing it changes every entity that uses it",
+  "Collegato": "Connected",
+  "Copia indipendente con un nome nuovo": "Independent copy with a new name",
+  "Come copia": "As a copy",
+  "Svuota gli appunti": "Clear the clipboard",
 };
 export default en;

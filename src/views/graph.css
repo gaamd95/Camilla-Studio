@@ -573,3 +573,6 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 2;
 }
 .gr-entity-name:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+
+.gr-entity-name { cursor: grab; touch-action: none; }
+.gr-entity-name:active { cursor: grabbing; }

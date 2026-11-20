@@ -133,7 +133,7 @@ interface MixHit {
 
 type Gesture =
   | { kind: "pan"; sx: number; sy: number; ox: number; oy: number; moved: boolean; clickNode: string | null; clickCable: string | null; clickMix: Selection | null }
-  | { kind: "node"; id: string; sx: number; sy: number; orig: Point; moved: boolean; alt: boolean; cell: MixHit | null; value: boolean; group?: Record<string, Point> }
+  | { kind: "node"; id: string; sx: number; sy: number; orig: Point; moved: boolean; alt: boolean; cell: MixHit | null; value: boolean; group?: Record<string, Point>; entityStep?: number }
   | { kind: "marquee"; start: Point; moved: boolean }
   | { kind: "wire"; from: PortRef; side: "in" | "out"; sx: number; sy: number; moved: boolean }
   | {
@@ -1619,6 +1619,27 @@ export function PipelineGraphView() {
       setWire({ anchor: portAt(from, side), x: p.x, y: p.y, reverse: side === "in" });
       return;
     }
+    // linguetta del riquadro di un'entità: trascinandola si sposta l'entità intera, un clic la apre
+    const tabEl = t.closest<HTMLElement>("[data-entity-tab]");
+    if (tabEl) {
+      const f = frames.find((fr) => fr.entity === tabEl.dataset.entityTab);
+      if (f && f.nodes.length > 0) {
+        gesture.current = {
+          kind: "node",
+          id: f.nodes[0],
+          sx: e.clientX,
+          sy: e.clientY,
+          orig: pos(f.nodes[0]),
+          moved: false,
+          alt: false,
+          cell: null,
+          value: false,
+          group: Object.fromEntries(f.nodes.map((id) => [id, pos(id)])),
+          entityStep: f.step,
+        };
+        return;
+      }
+    }
     const handle = t.closest<SVGElement>("[data-cable-end]");
     if (handle) {
       const cable = graph.cables.find((c) => c.id === handle.dataset.cable);
@@ -1941,6 +1962,10 @@ export function PipelineGraphView() {
     } else if (g.kind === "node") {
       setGuides(null);
       if (!g.moved) {
+        if (g.entityStep !== undefined) {
+          if (!refuseIfLocked() && g.entityStep >= 0) setEntityStep(g.entityStep);
+          return;
+        }
         onNodeClick(g.id, g.cell, g.value);
         return;
       }
@@ -2156,10 +2181,13 @@ export function PipelineGraphView() {
                 <button
                   type="button"
                   className="gr-entity-name"
-                  data-ui
-                  title={t("Entità: {names}. Clic per nome, canali, bypass o per eliminarla.", { names: f.names.join(", ") })}
-                  onClick={() => {
-                    if (!refuseIfLocked() && f.step >= 0) setEntityStep(f.step);
+                  data-entity-tab={f.entity}
+                  title={t("Entità: {names}. Trascina per spostarla tutta; clic per nome, canali, bypass o per eliminarla.", { names: f.names.join(", ") })}
+                  onKeyDown={(e) => {
+                    if ((e.key === "Enter" || e.key === " ") && !refuseIfLocked() && f.step >= 0) {
+                      e.preventDefault();
+                      setEntityStep(f.step);
+                    }
                   }}
                 >
                   {f.name || t("Entità senza nome")}

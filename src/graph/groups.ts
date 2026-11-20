@@ -9,7 +9,7 @@
 import { filterCategory, groupKind, mergeCategory } from "../pipeline/groups.ts";
 import type { FilterCategory } from "../pipeline/groups.ts";
 import type { CamillaConfig } from "../types/camilla.ts";
-import { GRID, autoLayout, blockPorts, nodeSize } from "./model.ts";
+import { GRID, autoLayout, blockPorts, nodeSize, portPoint } from "./model.ts";
 import type { Cable, Graph, GraphNode, Layout } from "./model.ts";
 
 export const GROUP_PREFIX = "grp:";
@@ -258,14 +258,16 @@ export function layoutWithEntities(view: Graph, real: Graph, config: CamillaConf
     placed.push(u);
   }
 
-  // 4. ogni uscita all'altezza del nodo che la alimenta (cavi orizzontali), senza accavallarsi
+  // 4. ogni uscita con la porta alla stessa altezza della porta che la alimenta (cavo dritto)
   const outputs = view.nodes.filter((n) => n.kind === "output" && layout[n.id]);
   const target = new Map<string, number>();
   for (const o of outputs) {
     const c = view.cables.find((k) => k.to.node === o.id);
     const src = c ? byId.get(c.from.node) : undefined;
     if (!src || !layout[src.id]) continue;
-    target.set(o.id, snap(layout[src.id].y + size(src.id).h / 2 - size(o.id).h / 2));
+    const from = portPoint(src, config, layout[src.id], "out", c!.from.port).y;
+    const into = portPoint(o, config, { x: 0, y: 0 }, "in", 0).y;
+    target.set(o.id, from - into);
   }
   let floor = -Infinity;
   for (const o of outputs.slice().sort((a, b) => (target.get(a.id) ?? layout[a.id].y) - (target.get(b.id) ?? layout[b.id].y))) {

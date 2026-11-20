@@ -213,7 +213,7 @@ const en: Record<string, string> = {
   "Trascina la maniglia per spostare una scheda · Bypass ed elimina valgono per tutta la scheda · Filtri: tutti i filtri definiti, anche quelli non usati.": "Drag the handle to move a card · Bypass and delete apply to the whole card · Filters: every defined filter, unused ones too.",
   "Nuova entità": "New entity",
   "es. Front L": "e.g. Front L",
-  "Entità: {names}. Clic per nome, canali, bypass o per eliminarla.": "Entity: {names}. Click for name, channels, bypass or to delete it.",
+  "Entità: {names}. Trascina per spostarla tutta; clic per nome, canali, bypass o per eliminarla.": "Entity: {names}. Drag to move all of it; click for name, channels, bypass or to delete it.",
   "Entità {n}": "Entity {n}",
   "Bypass (l'entità non elabora il suono)": "Bypass (the entity does not process the sound)",
   "L'entità viene tolta dalla pipeline; i suoi filtri restano definiti (li trovi in Filtri).": "The entity is removed from the pipeline; its filters stay defined (you find them in Filters).",

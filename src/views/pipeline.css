@@ -306,3 +306,14 @@
 .pl-parked .pl-filter[data-parked="true"]:hover { opacity: 1; }
 .pl-parked-tag { margin-left: 8px; font-size: 10.5px; color: var(--yellow); text-transform: uppercase; letter-spacing: 0.05em; }
 .pl-reenable { width: auto; color: var(--accent); }
+
+/* filtro trascinato su una scheda, barra "Incolla", icone piccole nelle righe dei filtri */
+.pl-step[data-filter-drop="true"] { outline: 2px dashed var(--accent); outline-offset: 2px; background: color-mix(in srgb, var(--accent) 6%, var(--bg-raised)); }
+.pl-filter[draggable="true"] { cursor: grab; }
+.pl-icon { display: inline-flex; align-items: center; justify-content: center; }
+.pl-icon .icon { display: block; }
+.pl-paste {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 8px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 3px; font-size: 12px;
+}
+.pl-paste-what { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; color: var(--text-dim); }

@@ -1,6 +1,7 @@
 # Config di prova: Audient EVO 16 in ASIO, impianto attivo a 3 vie stereo + 2 sub (8 uscite).
 # Ogni uscita è un'entità con 7 filtri: crossover (in comune con l'uscita gemella), EQ propri,
-# ritardo e guadagno. I due sub condividono anche le correzioni ambientali. Solo per la demo
+# ritardo e guadagno. I due sub condividono anche le correzioni ambientali; l'entità "Subs"
+# lavora su entrambi i sub e "Main out" su tutte le uscite. Solo per la demo
 # (scripts/demo-camilla.mjs): nessun dispositivo reale viene aperto.
 title: EVO 16 - 3 vie + sub
 description: Test config modelled on an Audient EVO 16 (fake CamillaDSP)
@@ -160,6 +161,18 @@ filters:
   S_R_Gain:
     type: Gain
     parameters: { gain: 1.2, inverted: false, mute: false, scale: dB }
+  Subs_Shelf:
+    type: Biquad
+    parameters: { type: Lowshelf, freq: 35, q: 0.7, gain: 2.5 }
+  Subs_Limiter:
+    type: Limiter
+    parameters: { clip_limit: -3.0, soft_clip: true }
+  Main_Tilt:
+    type: BiquadCombo
+    parameters: { type: Tilt, gain: -1.0 }
+  Main_Gain:
+    type: Gain
+    parameters: { gain: -3.0, inverted: false, mute: false, scale: dB }
 mixers:
   Split:
     labels: [Woofer L, Woofer R, Mid L, Mid R, Tweeter L, Tweeter R, Sub L, Sub R]
@@ -217,3 +230,11 @@ pipeline:
     description: Sub R
     channels: [7]
     names: [XO_Sub_LP, Room_Sub_38, Room_Sub_57, S_R_PEQ_1, S_R_PEQ_2, S_R_Delay, S_R_Gain]
+  - type: Filter
+    description: Subs
+    channels: [6, 7]
+    names: [Subs_Shelf, Subs_Limiter]
+  - type: Filter
+    description: Main out
+    channels: null
+    names: [Main_Tilt, Main_Gain]

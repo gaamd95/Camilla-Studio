@@ -11,6 +11,23 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+
+- Pipeline list: each filter can be dragged onto another card (moves it; with Ctrl it is connected there
+  too), connected to another entity from its link icon, or copied and then pasted in another card,
+  connected (same filter) or as an independent copy with a new name.
+- EQ page: the panel of the selected filter (under the EQ response) has the connect, disconnect and
+  delete icons next to Bypass, like the table rows.
+- Graph: drag an entity by its name tab to move it with everything inside; a click on the tab still opens
+  its window.
+- `scripts/demo/evo16.yml`: a test config modelled on an Audient EVO 16 (3-way stereo + 2 subs, 7 filters
+  per output, shared crossovers, a "Subs" entity on both subs and a "Main out" entity on all outputs).
+
+### Changed
+
+- Graph auto layout: each entity is laid out as one solid block (its blocks on one row, centred), frames
+  never overlap, and every output lines up with the port that feeds it.
+
 ## [0.10.0] - 2026-11-20
 
 ### Fixed

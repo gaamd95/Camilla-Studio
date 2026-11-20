@@ -471,7 +471,9 @@ function NodeFields({ view, config, params, compact = false }: { view: NodeView;
   );
 }
 
-function NodePanel({ view, config, params, labels, onRemove }: { view: NodeView; config: CamillaConfig; params: FilterParameters; labels: readonly string[]; onRemove: (() => void) | null }) {
+function NodePanel({ view, config, params, labels, onRemove, channel }: { view: NodeView; config: CamillaConfig; params: FilterParameters; labels: readonly string[]; onRemove: (() => void) | null; channel: number }) {
+  const [linkAt, setLinkAt] = useState<{ x: number; y: number } | null>(null);
+  const canLink = !view.studio && !view.bypassed;
   return (
     <div className="eq-node-panel">
       <span className="eq-dot" style={{ background: view.color }}>
@@ -491,11 +493,51 @@ function NodePanel({ view, config, params, labels, onRemove }: { view: NodeView;
             {view.bypassed ? t("Riattiva") : t("Bypass")}
           </button>
         )}
-        {onRemove && (
+        {canLink && (
+          <button
+            type="button"
+            className="ghost-button eq-row-icon"
+            aria-label={t("Collega {name} a un'entità", { name: view.node.name })}
+            title={t("Collega a un'altra entità o a una nuova (anche col tasto destro sulla riga)")}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setLinkAt({ x: r.left - 220, y: r.bottom + 4 });
+            }}
+          >
+            <Icon name="link" size={16} />
+          </button>
+        )}
+        {canLink && stepsUsing(config, view.node.name).length > 0 && (
+          <button
+            type="button"
+            className="ghost-button eq-row-icon"
+            aria-label={t("Scollega {name}", { name: view.node.name })}
+            title={
+              view.shared
+                ? t("Scollega: esce da tutte le entità che lo usano, ma resta definito (lo trovi in Filtri)")
+                : t("Scollega: esce dalla sua entità, ma resta definito (lo trovi in Filtri)")
+            }
+            onClick={() => unlinkFilter(config, view.node.name)}
+          >
+            <Icon name="unlink" size={16} />
+          </button>
+        )}
+        {onRemove ? (
           <button type="button" className="ghost-button danger" onClick={onRemove}>
             {t("Elimina")}
           </button>
+        ) : (
+          <button
+            type="button"
+            className="ghost-button eq-row-icon eq-row-delete"
+            aria-label={t("Elimina {name}", { name: view.node.name })}
+            title={t("Elimina il filtro")}
+            onClick={() => void deleteFilterAsk(view.node.name, view.shared)}
+          >
+            <Icon name="trash" size={16} />
+          </button>
         )}
+        {linkAt && <LinkMenu name={view.node.name} x={linkAt.x} y={linkAt.y} channel={channel} onClose={() => setLinkAt(null)} />}
       </div>
     </div>
   );
@@ -886,7 +928,7 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
 
         {selectedView && selectedParams ? (
           <fieldset className="eq-readonly-fs" disabled={readOnly} ref={panelRef}>
-            <NodePanel view={selectedView} config={config} params={selectedParams} labels={labels} onRemove={removerFor(selectedView)} />
+            <NodePanel view={selectedView} config={config} params={selectedParams} labels={labels} onRemove={removerFor(selectedView)} channel={shownChannel} />
           </fieldset>
         ) : null}
         {menu && (
