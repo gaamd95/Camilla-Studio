@@ -100,6 +100,8 @@ export const BLOCK_PAD = 12;
 export const GROUP_W = 204;
 export const GROUP_H = 72;
 export const IO_W = 96;
+/** Le uscite sono un po’ più larghe: a destra c’è il tasto mute. */
+export const OUT_W = 120;
 export const IO_H = 46;
 /** Nodo Mixer: intestazione (titolo + colonne), corsia delle porte d'ingresso, celle, meter delle uscite. */
 export const MIXER_ROW = 30;
@@ -133,7 +135,7 @@ export function nodeSize(node: GraphNode, config: CamillaConfig): { w: number; h
     const { inputs, outputs } = portCounts(node, config);
     return { w: mixerWidth(inputs), h: MIXER_PAD + Math.max(inputs, outputs, 1) * MIXER_ROW + 8 };
   }
-  return { w: IO_W, h: IO_H };
+  return { w: node.kind === "output" ? OUT_W : IO_W, h: IO_H };
 }
 
 /** Posizione di una porta, dato l'angolo in alto a sinistra del nodo. */

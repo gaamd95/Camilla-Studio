@@ -580,10 +580,12 @@
 .gr-entity-name:active { cursor: grabbing; }
 
 /* Mute dell'uscita (riga dell'ultimo mixer) sul nodo di uscita */
-.gr-io-mute { position: absolute; top: 3px; right: 3px; min-width: 13px; height: 14px; padding: 0 2px; border: 1px solid var(--line); border-radius: 3px; background: transparent; color: var(--text-dim); font: 700 9px/12px inherit; cursor: pointer; }
+.gr-io-mute { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); width: 18px; height: 18px; padding: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 3px; background: transparent; color: var(--text-dim); font: 700 10px/1 var(--mono); cursor: pointer; }
 .gr-io-mute:hover { color: var(--text); }
 .gr-io-mute[aria-pressed="true"] { background: var(--red); color: #fff; border-color: var(--red); box-shadow: 0 0 8px rgba(255, 77, 79, 0.5); }
-.gr-node[data-kind="output"]:has(.gr-io-mute) .gr-node-label { padding-right: 10px; letter-spacing: -0.1px; }
+/* con il tasto mute: nome e meter a sinistra, il tasto a destra nella sua colonna */
+.gr-node[data-kind="output"]:has(.gr-io-mute) .gr-node-label { margin-right: 22px; }
+.gr-node[data-kind="output"]:has(.gr-io-mute) .gr-io-meter { right: 30px; }
 
 /* Mini-matrice: mute dell'uscita a fine riga */
 .gr-mx-rowmute { position: absolute; top: 5px; bottom: 5px; padding: 0; border: 1px solid var(--line); border-radius: 3px; background: transparent; color: var(--text-dim); font: 700 10px var(--mono); cursor: pointer; pointer-events: auto; }
