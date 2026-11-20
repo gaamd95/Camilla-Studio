@@ -42,3 +42,40 @@ describe("disposizione automatica: uscite", () => {
     expect(outs.map((n) => n.channel)).toEqual([0, 1, 2, 3]);
   });
 });
+
+// Mixer che incrocia i canali (uscita 1 dall'ingresso 2 e viceversa), senza entità: la disposizione
+// semplice potrebbe raddrizzare i cavi scambiando ingressi o uscite.
+const crossed = {
+  devices: { samplerate: 48000, chunksize: 1024, capture: { type: "Wasapi", channels: 3 }, playback: { type: "Wasapi", channels: 3 } },
+  mixers: {
+    X: {
+      channels: { in: 3, out: 3 },
+      mapping: [
+        { dest: 0, sources: [{ channel: 2, gain: 0 }] },
+        { dest: 1, sources: [{ channel: 1, gain: 0 }] },
+        { dest: 2, sources: [{ channel: 0, gain: 0 }] },
+      ],
+    },
+  },
+  filters: { a: gain(0), b: gain(0), c: gain(0) },
+  pipeline: [
+    { type: "Filter", channels: [2], names: ["a"] },
+    { type: "Mixer", name: "X" },
+    { type: "Filter", channels: [0], names: ["b"] },
+    { type: "Filter", channels: [2], names: ["c"] },
+  ],
+} as unknown as CamillaConfig;
+
+describe("disposizione automatica: ingressi e uscite sempre dall'1 in giù", () => {
+  for (const [name, cfg] of [["con entità", config], ["canali incrociati, senza entità", crossed]] as const) {
+    it(name, () => {
+      const real = graphFromConfig(cfg);
+      const view = collapseGraph(real, cfg, new Set()).graph;
+      const layout = layoutWithEntities(view, real, cfg);
+      for (const kind of ["input", "output"] as const) {
+        const nodes = view.nodes.filter((n) => n.kind === kind).sort((a, b) => layout[a.id].y - layout[b.id].y);
+        expect(nodes.map((n) => n.channel)).toEqual(nodes.map((_, i) => i));
+      }
+    });
+  }
+});

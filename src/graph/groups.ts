@@ -207,6 +207,23 @@ interface Unit {
  * che si sovrappongono vengono spinti in basso, l'entità tutta insieme (riquadro e nome compresi).
  */
 export function layoutWithEntities(view: Graph, real: Graph, config: CamillaConfig): Layout {
+  return keepIoOrder(view, layoutBlocks(view, real, config));
+}
+
+/**
+ * Ingressi e uscite sempre dall'1 in giù, come sulla scheda audio: i posti trovati dalla disposizione
+ * restano, ma vengono riassegnati in ordine di canale (mai la 3 sopra la 2).
+ */
+function keepIoOrder(view: Graph, layout: Layout): Layout {
+  for (const kind of ["input", "output"] as const) {
+    const nodes = view.nodes.filter((n) => n.kind === kind && layout[n.id]);
+    const slots = nodes.map((n) => layout[n.id]).sort((a, b) => a.y - b.y);
+    nodes.sort((a, b) => (a.channel ?? 0) - (b.channel ?? 0)).forEach((n, i) => (layout[n.id] = { x: layout[n.id].x, y: slots[i].y }));
+  }
+  return layout;
+}
+
+function layoutBlocks(view: Graph, real: Graph, config: CamillaConfig): Layout {
   const layout = autoLayout(view, config);
   const frames = entityFrames(real, view, config);
   if (frames.length === 0) return layout;

@@ -15,7 +15,9 @@ above it. The section text becomes the GitHub release notes.
 
 - Graph auto layout: outputs could come out in the wrong order (e.g. 1, 3, 2, 4) when the outputs are fed
   from different columns, for example a filter on all outputs followed by one on the subs only. They are
-  now always stacked in channel order, each still as close as possible to its cable.
+  now always stacked in channel order, each still as close as possible to its cable. The same rule is
+  enforced as a final step for inputs and outputs, whatever the shape of the pipeline (with or without
+  entities): channel 1 at the top, then 2, 3, ...
 
 ## [0.11.0] - 2026-11-20
 
