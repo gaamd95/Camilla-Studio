@@ -11,6 +11,8 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-11-20
+
 ### Fixed
 
 - Graph: Undo now also undoes cable changes made while the graph is incomplete (e.g. a cable removed by
@@ -306,7 +308,8 @@ First published version. In daily use on Windows with CamillaDSP 4.x.
 - Italian and English
 - Windows installer (`install.ps1`) that downloads and configures CamillaDSP, tray icon, autostart
 
-[Unreleased]: https://github.com/gaamd95/Camilla-Studio/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/gaamd95/Camilla-Studio/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/gaamd95/Camilla-Studio/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/gaamd95/Camilla-Studio/compare/v0.9.3...v0.10.0
 [0.9.3]: https://github.com/gaamd95/Camilla-Studio/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/gaamd95/Camilla-Studio/compare/v0.9.1...v0.9.2
