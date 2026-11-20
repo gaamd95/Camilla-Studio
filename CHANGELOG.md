@@ -21,6 +21,9 @@ above it. The section text becomes the GitHub release notes.
 - EQ: filters created on the EQ page (`eq_...`) had no link / disconnect icons. They now have them; when
   linked or disconnected they are renamed `peq_...` and become ordinary filters, so Studio no longer
   takes them for bypassed or puts them back in its own EQ step.
+- Graph: clicking a one-filter delay / gain block opened an intermediate box with the filter inside, to be
+  clicked again; it now opens the filter's settings directly. In that box (blocks with several filters)
+  the list of channels stays on one line instead of wrapping over the graph.
 - Graph: a block created with "+ Block" is always free; it no longer joins the entity whose frame happens
   to be in the middle of the view (a right-click inside a frame still adds it to that entity).
 

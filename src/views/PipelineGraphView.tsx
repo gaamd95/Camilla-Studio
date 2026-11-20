@@ -722,8 +722,9 @@ function GroupPeek({
         <strong>
           {CATEGORY_GLYPH[group.category]} {groupTitle(config, group.category, group.names)}
         </strong>
-        <small>{group.channels.map((c) => ctx.playback[c] ?? t("Canale {n}", { n: c + 1 })).join(", ")}</small>
-        <span className="gr-spacer" />
+        <small title={group.channels.map((c) => ctx.playback[c] ?? t("Canale {n}", { n: c + 1 })).join(", ")}>
+          {group.channels.map((c) => ctx.playback[c] ?? t("Canale {n}", { n: c + 1 })).join(", ")}
+        </small>
         <button type="button" className="ghost-button" onClick={onSettings} title={t("Bypass del blocco, Separa")}>
           ⋯
         </button>
@@ -1895,7 +1896,11 @@ export function PipelineGraphView() {
     const group = groupOf(node);
     if (group) {
       if (EQ_CATEGORIES.has(group.category)) openGroupEq(group);
-      else {
+      // un filtro solo: niente riquadro da aprire, subito le sue impostazioni
+      else if (group.members.length === 1) {
+        setPeek(null);
+        selectAndOpen({ type: "node", id: group.members[0] });
+      } else {
         setPanel(null);
         setPeek(node.id);
       }
