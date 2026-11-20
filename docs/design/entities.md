@@ -104,8 +104,9 @@ Done on `feature/entities`:
 - Step 3: Filters page (`src/views/FiltersView.tsx`, logic in `src/filters/batch.ts`); the modal Filters panel is gone.
 - Step 4: graph keeps entities when it compiles (`GraphNode.entity`) and draws a named frame per entity.
 
-Not done yet (follow-ups):
+Follow-ups done (issue #10, 2026-11-20):
 
-- Graph: drop a block from the palette into an existing frame; clicking the frame for channels, bypass and delete (today only the name is clickable).
-- List: clickable main value in the expanded filter rows (today a click on the name opens the form).
-- Bypass on a single block of an entity in the graph splits the step (CamillaDSP bypass is per step): explain it in the UI.
+- Graph: a filter created from the palette inside a frame joins that entity at the clicked point of the chain.
+- Graph: the frame name opens a window with name, channels, bypass and delete (`src/views/EntityDialog.tsx`).
+- List: clickable main value in the filter rows (delay, gain, limiter, loudness).
+- Graph: Bypass on a block of a multi-filter entity applies to the whole entity (`bypassTargets`), so the step is never split.

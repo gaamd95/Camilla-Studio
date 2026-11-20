@@ -41,14 +41,19 @@ above it. The section text becomes the GitHub release notes.
   (Shift+click for a range) with batch actions: create entity, add to entity, copy to channels
   (independent copies renamed `L_63` → `FR_63`, or linked), duplicate, delete. Each action is one undo
   step.
-- Graph: a dashed frame with the entity name around the blocks of each entity; click the name to rename
-  it.
+- Graph: a dashed frame with the entity name around the blocks of each entity. Click the name for a
+  window with name, channels, bypass and "Delete entity"; a filter created from the palette inside a
+  frame joins that entity, at the point of the chain where you clicked.
+- Pipeline list: the main value of delay, gain, limiter and loudness filters can be clicked and typed in
+  the filter rows, as in the graph blocks.
 - `scripts/demo-camilla.mjs`: a fake CamillaDSP to try the interface without audio (see CONTRIBUTING).
 
 ### Changed
 
 - Graph: editing the graph no longer splits entities into one step per filter; blocks of the same
   entity compile back into one step with its name.
+- Graph: Bypass on a block of an entity with several filters applies to the whole entity (in CamillaDSP
+  bypass belongs to the whole step), instead of splitting the step in three.
 
 ## [0.9.3] - 2026-11-19
 

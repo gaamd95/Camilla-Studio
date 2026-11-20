@@ -12,9 +12,12 @@ import {
   removeFilterFromStep,
   setStepBypass,
 } from "../pipeline/edit.ts";
+import { parsePrimary, primaryDef, primaryNumber, withPrimary } from "../filters/catalog.ts";
+import type { Params } from "../filters/catalog.ts";
 import {
   applyStructural,
   clearError,
+  commitParameters,
   redo,
   undo,
   useEq,
@@ -180,6 +183,7 @@ function FilterItem({ config, step, position, name, outLabel, editing, setEditin
         </span>
         {name}
       </button>
+      {filter && <PrimaryValue name={name} filter={filter} />}
       <span className="pl-filter-actions">
         {extra}
         <button
@@ -230,6 +234,50 @@ function FilterItem({ config, step, position, name, outLabel, editing, setEditin
         </div>
       )}
     </li>
+  );
+}
+
+/**
+ * Valore principale di un filtro (ritardo, guadagno, ...) da cliccare e scrivere, come nei blocchi
+ * del grafo: Invio o uscire applica, Esc annulla. Niente per i tipi senza un valore principale (EQ).
+ */
+function PrimaryValue({ name, filter }: { name: string; filter: Filter }) {
+  const [editing, setEditing] = useState(false);
+  const params = filter.parameters as unknown as Params;
+  const def = primaryDef(filter.type, params);
+  if (!def || def.readonly) return null;
+  const value = primaryNumber(def, params);
+  if (value === null) return null;
+  const shown = `${value}${def.unit ? ` ${def.unit}` : ""}`;
+  if (!editing) {
+    return (
+      <button type="button" className="pl-value" title={t("Clic per scrivere il valore")} onClick={() => setEditing(true)}>
+        {shown}
+      </button>
+    );
+  }
+  const finish = (text: string | null) => {
+    setEditing(false);
+    const v = text === null ? null : parsePrimary(text);
+    if (v !== null && v !== value) commitParameters(name, withPrimary(def, params, v) as never);
+  };
+  return (
+    <span className="pl-value-edit">
+      <input
+        className="eq-input"
+        defaultValue={String(value)}
+        inputMode="decimal"
+        aria-label={t("Valore di {name}", { name })}
+        autoFocus
+        onFocus={(e) => e.currentTarget.select()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") finish(e.currentTarget.value);
+          else if (e.key === "Escape") finish(null);
+        }}
+        onBlur={(e) => finish(e.currentTarget.value)}
+      />
+      {def.unit && <small>{def.unit}</small>}
+    </span>
   );
 }
 

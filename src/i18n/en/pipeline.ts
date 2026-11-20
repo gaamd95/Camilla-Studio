@@ -213,7 +213,15 @@ const en: Record<string, string> = {
   "Trascina la maniglia per spostare una scheda · Bypass ed elimina valgono per tutta la scheda · Filtri: tutti i filtri definiti, anche quelli non usati.": "Drag the handle to move a card · Bypass and delete apply to the whole card · Filters: every defined filter, unused ones too.",
   "Nuova entità": "New entity",
   "es. Front L": "e.g. Front L",
-  "Entità: {names}. Clic per rinominarla.": "Entity: {names}. Click to rename it.",
+  "Entità: {names}. Clic per nome, canali, bypass o per eliminarla.": "Entity: {names}. Click for name, channels, bypass or to delete it.",
+  "Entità {n}": "Entity {n}",
+  "Bypass (l'entità non elabora il suono)": "Bypass (the entity does not process the sound)",
+  "L'entità viene tolta dalla pipeline; i suoi filtri restano definiti (li trovi in Filtri).": "The entity is removed from the pipeline; its filters stay defined (you find them in Filters).",
+  "Sì, elimina l'entità": "Yes, delete the entity",
+  "Elimina entità": "Delete entity",
+  "Bypass e Riattiva valgono per tutta l'entità ({n} filtri): in CamillaDSP il bypass è dello step intero.": "Bypass and Enable apply to the whole entity ({n} filters): in CamillaDSP bypass belongs to the whole step.",
+  "Clic per scrivere il valore": "Click to type the value",
+  "Valore di {name}": "Value of {name}",
   "L'entità viene aggiunta in coda alla pipeline; poi si può trascinare dove serve e aggiungere altri filtri.": "The entity is added at the end of the pipeline; then you can drag it where it belongs and add more filters.",
 };
 export default en;

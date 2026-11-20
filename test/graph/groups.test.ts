@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compileGraph, graphFromConfig } from "../../src/graph/compile.ts";
-import { collapseGraph, entityFrames, isGroupId } from "../../src/graph/groups.ts";
+import { bypassTargets, collapseGraph, entityFrames, isGroupId } from "../../src/graph/groups.ts";
 import type { CamillaConfig, Filter, FilterStep, PipelineStep } from "../../src/types/camilla.ts";
 import { sampleConfig } from "../eq/sampleConfig.ts";
 
@@ -149,5 +149,33 @@ describe("entità nel grafo: gruppi e riquadri (issue #8)", () => {
     ]);
     // Front R: un gruppo Crossover + EQ e il ritardo da solo
     expect(frames[0].nodes).toHaveLength(2);
+  });
+});
+
+describe("bypass di un blocco di un'entità (issue #10)", () => {
+  it("bypassTargets porta con sé tutti i blocchi della stessa entità", async () => {
+    const { readFileSync } = await import("node:fs");
+    const YAML = (await import("yaml")).default;
+    const config = YAML.parse(readFileSync(new URL("../../scripts/demo/demo.yml", import.meta.url), "utf8")) as CamillaConfig;
+    const graph = graphFromConfig(config);
+    const id = (name: string) => graph.nodes.find((n) => n.filter === name)!.id;
+    expect(bypassTargets(graph, [id("Sub_Delay")]).map((x) => graph.nodes.find((n) => n.id === x)!.filter).sort()).toEqual(
+      ["Sub_Delay", "Sub_Gain", "Sub_LP", "Sub_PEQ_1", "Sub_PEQ_2"],
+    );
+    // passo vecchio stile da un filtro: solo lui
+    expect(bypassTargets(graph, [id("L_PEQ_1")])).toEqual([id("L_PEQ_1")]);
+  });
+
+  it("bypass di tutta l'entità: alla compilazione resta un solo step, in bypass", async () => {
+    const { readFileSync } = await import("node:fs");
+    const YAML = (await import("yaml")).default;
+    const config = YAML.parse(readFileSync(new URL("../../scripts/demo/demo.yml", import.meta.url), "utf8")) as CamillaConfig;
+    let graph = graphFromConfig(config);
+    const targets = bypassTargets(graph, [graph.nodes.find((n) => n.filter === "R_PEQ_1")!.id]);
+    graph = { ...graph, nodes: graph.nodes.map((n) => (targets.includes(n.id) ? { ...n, bypassed: true } : n)) };
+    const pipeline = compileGraph(graph, config).pipeline;
+    const r = pipeline.filter((s) => s.type === "Filter" && s.names.some((n) => n.startsWith("R_")));
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ bypassed: true, description: "Front R" });
   });
 });

@@ -57,6 +57,7 @@ import {
 import { blockPorts } from "../graph/model.ts";
 import type { Cable, Graph, GraphNode, Layout, Point, PortRef } from "../graph/model.ts";
 import {
+  addFilterToStep,
   addMixer,
   clampMixerDb,
   deleteFilterEverywhere,
@@ -87,11 +88,11 @@ import { unusedFilters } from "../filters/usage.ts";
 import { MiniCurve } from "../components/MiniCurve.tsx";
 import { GroupEqDialog } from "./GroupEqDialog.tsx";
 import type { GroupEqTarget } from "./GroupEqDialog.tsx";
-import { GROUP_PREFIX, collapseGraph, entityFrames } from "../graph/groups.ts";
-import { setStepName } from "../pipeline/entities.ts";
-import { askText } from "../state/dialogs.ts";
+import { GROUP_PREFIX, bypassTargets, collapseGraph, entityFrames } from "../graph/groups.ts";
+import type { EntityFrame } from "../graph/groups.ts";
+import { EntityDialog } from "./EntityDialog.tsx";
 import type { CollapsedGraph, GraphGroup } from "../graph/groups.ts";
-import { EQ_CATEGORIES, groupPipeline } from "../pipeline/groups.ts";
+import { EQ_CATEGORIES, filterCategory, groupKind, groupPipeline } from "../pipeline/groups.ts";
 import { CATEGORY_GLYPH, groupSummary, groupTitle } from "../pipeline/groupText.ts";
 import { regroupFilters, separateFilters, setGroupingEnabled, useGroups, useSeparatedFilters } from "../state/groups.ts";
 import "./graph.css";
@@ -518,12 +519,23 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
         </button>
       )}
       <fieldset className="gr-fieldset" disabled={ctx.locked}>
+      {bypassTargets(graph, [node.id]).length > 1 && (
+        <p className="gr-note">
+          {t("Bypass e Riattiva valgono per tutta l'entità ({n} filtri): in CamillaDSP il bypass è dello step intero.", {
+            n: bypassTargets(graph, [node.id]).length,
+          })}
+        </p>
+      )}
       <div className="gr-actions">
         <button
           type="button"
           className="ghost-button"
           aria-pressed={node.bypassed === true}
-          onClick={() => ctx.commit(updateNode(graph, node.id, { bypassed: node.bypassed !== true }), config)}
+          onClick={() => {
+            let g = graph;
+            for (const id of bypassTargets(graph, [node.id])) g = updateNode(g, id, { bypassed: node.bypassed !== true });
+            ctx.commit(g, config);
+          }}
         >
           {node.bypassed ? t("Riattiva") : t("Bypass")}
         </button>
@@ -561,7 +573,7 @@ function GroupPanel({ group, ctx, onClose, onOpenEq }: { group: GraphGroup; ctx:
   const bypassed = group.bypassed;
   const setBypass = () => {
     let g = graph;
-    for (const id of group.members) g = updateNode(g, id, { bypassed: !bypassed });
+    for (const id of bypassTargets(graph, group.members)) g = updateNode(g, id, { bypassed: !bypassed });
     ctx.commit(g, config);
   };
   return (
@@ -1076,6 +1088,10 @@ export function PipelineGraphView() {
   const vgraph = collapsed?.graph ?? graph;
   /** Riquadri delle entità (step Filter con nome o con più filtri) attorno ai loro nodi. */
   const frames = useMemo(() => (graph && vgraph && config ? entityFrames(graph, vgraph, config) : []), [graph, vgraph, config]);
+  /** Step dell'entità aperta nella sua finestra (clic sulla linguetta del riquadro). */
+  const [entityStep, setEntityStep] = useState<number | null>(null);
+  // con la finestra dell'entità aperta i tasti del grafo (Canc, frecce...) restano alla finestra
+  if (entityStep !== null) eqOpenRef.current = true;
   // gruppi accesi/spenti o filtri separati: posizioni per i nodi nuovi della vista
   const groupsKey = collapsed ? [...collapsed.groups.keys()].join("|") : "";
   useEffect(() => {
@@ -1085,6 +1101,23 @@ export function PipelineGraphView() {
   const auto = useMemo(() => (vgraph && config ? autoLayout(vgraph, config) : {}), [vgraph, config]);
   const compiled = useMemo(() => (graph && config ? compileGraph(graph, config) : null), [graph, config]);
   const pos = (id: string): Point => positions[id] ?? auto[id] ?? { x: 0, y: 0 };
+  /** Rettangolo del riquadro di un'entità: i suoi nodi più un margine piccolo (il nome sta sul bordo). */
+  const frameRect = (f: EntityFrame): { x: number; y: number; w: number; h: number } | null => {
+    if (!config || !vgraph) return null;
+    const byView = new Map(vgraph.nodes.map((n) => [n.id, n]));
+    const boxes = f.nodes.flatMap((id) => {
+      const node = byView.get(id);
+      if (!node) return [];
+      const at = pos(id);
+      const size = nodeSize(node, config);
+      return [{ x: at.x, y: at.y, r: at.x + size.w, b: at.y + size.h }];
+    });
+    if (boxes.length === 0) return null;
+    const PAD = 5;
+    const x = Math.min(...boxes.map((b) => b.x)) - PAD;
+    const y = Math.min(...boxes.map((b) => b.y)) - PAD;
+    return { x, y, w: Math.max(...boxes.map((b) => b.r)) + PAD - x, h: Math.max(...boxes.map((b) => b.b)) + PAD - y };
+  };
   const place = (id: string, at: Point) => {
     const next = { ...positionsRef.current, [id]: at };
     positionsRef.current = next;
@@ -1429,6 +1462,47 @@ export function PipelineGraphView() {
     } else {
       const name = uniqueName({ ...cfg.filters, ...cfg.processors }, entry.baseName);
       const parameters = structuredClone(spec.parameters);
+      // un filtro creato dentro il riquadro di un'entità entra in quell'entità (in coda al suo step)
+      const inside = spec.target === "filter" ? frames.find((f) => {
+        const r = frameRect(f);
+        return f.step >= 0 && r !== null && at.x >= r.x && at.x <= r.x + r.w && at.y >= r.y && at.y <= r.y + r.h;
+      }) : undefined;
+      if (inside && spec.target === "filter") {
+        const withFilter = { ...cfg, filters: { ...cfg.filters, [name]: { type: spec.type, description: null, parameters } as Filter } };
+        // posizione nella catena: dopo i filtri dell'entità che stanno a sinistra del punto
+        const byView = new Map((vgraph?.nodes ?? []).map((n) => [n.id, n]));
+        const ordered = inside.nodes
+          .map((id) => byView.get(id))
+          .filter((v): v is GraphNode => v !== undefined)
+          .sort((a, b) => pos(a.id).x - pos(b.id).x);
+        let index = 0;
+        let right: GraphNode | undefined;
+        let left: GraphNode | undefined;
+        for (const v of ordered) {
+          if (pos(v.id).x + nodeSize(v, cfg).w / 2 < at.x) {
+            index += v.kind === "group" ? (v.members?.length ?? 1) : 1;
+            left = v;
+          } else if (!right) right = v;
+        }
+        // il grafo si ricostruisce dalla config: il blocco nuovo (id f:<nome>) nasce dove si è cliccato;
+        // se però si unisce al gruppo alla sua destra (di cui diventa il primo blocco), prende il posto
+        // di quel gruppo, che così non si sposta (place salva anche lo schema delle posizioni)
+        const kindOf = (v: GraphNode | undefined): string | null => {
+          if (!v) return null;
+          if (v.kind === "group") return groupKind(collapsed?.groups.get(v.id)?.category ?? "other");
+          return v.filter ? groupKind(filterCategory(cfg.filters?.[v.filter])) : null;
+        };
+        const mine = groupKind(filterCategory(withFilter.filters[name]));
+        const size = nodeSize({ id: `f:${name}`, kind: "block", filter: name }, withFilter);
+        const joinsRight = grouped && right !== undefined && kindOf(right) === mine && kindOf(left) !== mine;
+        const spot = joinsRight && right ? pos(right.id) : { x: at.x - size.w / 2, y: at.y - size.h / 2 };
+        place(`f:${name}`, spot);
+        // il gruppo che nasce col blocco nuovo in testa ha id grp:f:<nome>: stesso posto
+        if (joinsRight) place(`${GROUP_PREFIX}f:${name}`, spot);
+        applyStructural(addFilterToStep(withFilter, inside.step, name, index));
+        setPalette(null);
+        return;
+      }
       if (spec.target === "filter") {
         cfg = { ...cfg, filters: { ...cfg.filters, [name]: { type: spec.type, description: null, parameters } as Filter } };
         const free = freeBlock(g, { filter: name });
@@ -2026,39 +2100,19 @@ export function PipelineGraphView() {
           </svg>
 
           {frames.map((f) => {
-            const boxes = f.nodes.flatMap((id) => {
-              const node = nodeById.get(id);
-              if (!node) return [];
-              const at = pos(id);
-              const size = nodeSize(node, config);
-              return [{ x: at.x, y: at.y, r: at.x + size.w, b: at.y + size.h }];
-            });
-            if (boxes.length === 0) return null;
-            // margine piccolo: le righe della disposizione automatica sono vicine; il nome sta sul bordo
-            const PAD = 5;
-            const x = Math.min(...boxes.map((b) => b.x)) - PAD;
-            const y = Math.min(...boxes.map((b) => b.y)) - PAD;
-            const w = Math.max(...boxes.map((b) => b.r)) + PAD - x;
-            const h = Math.max(...boxes.map((b) => b.b)) + PAD - y;
-            const rename = async () => {
-              if (refuseIfLocked() || f.step < 0) return;
-              const value = await askText({
-                title: t("Nome dell'entità"),
-                body: f.names.join(", "),
-                input: { label: t("Nome"), value: f.name, placeholder: t("es. Front L") },
-                confirmLabel: t("Rinomina"),
-              });
-              const current = useStudio.getState().config;
-              if (value !== null && current) applyStructural(setStepName(current, f.step, value));
-            };
+            const rect = frameRect(f);
+            if (!rect) return null;
+            const { x, y, w, h } = rect;
             return (
               <div key={f.entity} className="gr-entity" style={{ left: x, top: y, width: w, height: h }}>
                 <button
                   type="button"
                   className="gr-entity-name"
                   data-ui
-                  title={t("Entità: {names}. Clic per rinominarla.", { names: f.names.join(", ") })}
-                  onClick={() => void rename()}
+                  title={t("Entità: {names}. Clic per nome, canali, bypass o per eliminarla.", { names: f.names.join(", ") })}
+                  onClick={() => {
+                    if (!refuseIfLocked() && f.step >= 0) setEntityStep(f.step);
+                  }}
                 >
                   {f.name || t("Entità senza nome")}
                 </button>
@@ -2358,6 +2412,7 @@ export function PipelineGraphView() {
         )}
       </div>
       {groupEq && <GroupEqDialog target={groupEq} locked={locked} onLocked={refuseIfLocked} onClose={() => setGroupEq(null)} />}
+      {entityStep !== null && storeConfig && <EntityDialog config={storeConfig} step={entityStep} onClose={() => setEntityStep(null)} />}
       {eqOverlay && (
         <div className="gr-eq-backdrop" onPointerDown={(e) => e.target === e.currentTarget && setEqOverlay(null)}>
           <div className="gr-eq-card" role="dialog" aria-label={t("Editor EQ")}>
