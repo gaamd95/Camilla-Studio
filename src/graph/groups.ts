@@ -286,7 +286,7 @@ function layoutBlocks(view: Graph, real: Graph, config: CamillaConfig): Layout {
   // 4. colonne centrate: la colonna più alta (di solito le entità) resta dov'è; le altre si mettono al
   //    baricentro dei nodi a cui sono collegate (a sinistra: quelli che alimentano, a destra: quelli da
   //    cui ricevono), poi si allargano quel tanto che basta per non sovrapporsi
-  centerColumns(units, view, layout);
+  centerColumns(units, view, layout, config);
 
   // 5. ogni uscita con la porta alla stessa altezza della porta che la alimenta (cavo dritto)
   const outputs = view.nodes.filter((n) => n.kind === "output" && layout[n.id]);
@@ -323,8 +323,10 @@ function layoutBlocks(view: Graph, real: Graph, config: CamillaConfig): Layout {
  * alta; le colonne a sinistra si mettono al baricentro di ciò che alimentano, quelle a destra di ciò
  * da cui ricevono. Dentro una colonna l'ordine resta quello di partenza e nessuno si sovrappone.
  */
-function centerColumns(units: Unit[], view: Graph, layout: Layout): void {
+function centerColumns(units: Unit[], view: Graph, layout: Layout, config: CamillaConfig): void {
   if (units.length < 2) return;
+  const nodeById = new Map(view.nodes.map((n) => [n.id, n]));
+  const portY = (id: string, side: "in" | "out", port: number) => portPoint(nodeById.get(id)!, config, layout[id], side, port).y;
   const unitOf = new Map<string, Unit>();
   for (const u of units) for (const id of u.ids) unitOf.set(id, u);
   // colonne: intervalli orizzontali che si sovrappongono
@@ -353,16 +355,21 @@ function centerColumns(units: Unit[], view: Graph, layout: Layout): void {
     u.y += dy;
     u.b += dy;
   };
-  /** Baricentro dei vicini già sistemati (dall'altro lato della colonna), o null. */
+  /**
+   * Centro che allinea le porte dell'unità a quelle dei vicini già sistemati a cui è collegata
+   * (cavi il più possibile dritti), o null. Contano le porte vere, non il centro del vicino: un blocco
+   * sui canali 3-4 si mette davanti alle porte 3-4, non a metà di tutto il blocco che lo alimenta.
+   */
   const wanted = (u: Unit, side: "right" | "left", done: Set<Unit>): number | null => {
-    const ys: number[] = [];
+    const ds: number[] = [];
     for (const c of view.cables) {
       const from = unitOf.get(c.from.node);
       const to = unitOf.get(c.to.node);
-      if (side === "right" && from === u && to && to !== u && done.has(to)) ys.push(center(to));
-      if (side === "left" && to === u && from && from !== u && done.has(from)) ys.push(center(from));
+      if (!nodeById.has(c.from.node) || !nodeById.has(c.to.node) || !layout[c.from.node] || !layout[c.to.node]) continue;
+      if (side === "right" && from === u && to && to !== u && done.has(to)) ds.push(portY(c.to.node, "in", c.to.port) - portY(c.from.node, "out", c.from.port));
+      if (side === "left" && to === u && from && from !== u && done.has(from)) ds.push(portY(c.from.node, "out", c.from.port) - portY(c.to.node, "in", c.to.port));
     }
-    return ys.length > 0 ? ys.reduce((a, b) => a + b, 0) / ys.length : null;
+    return ds.length > 0 ? center(u) + ds.reduce((a, b) => a + b, 0) / ds.length : null;
   };
   const place = (col: Unit[], side: "right" | "left", done: Set<Unit>) => {
     const targets = col.map((u) => ({ u, c: wanted(u, side, done) ?? center(u) }));

@@ -11,6 +11,13 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- Graph auto layout: a block fed by only some ports of the previous one (e.g. a gain on the two subs after
+  a filter on all outputs) was centred on the whole previous block, so it sat in the middle of the other
+  cables and they crossed. Blocks now line up with the ports they are actually connected to, so the
+  cables stay straight and apart.
+
 ## [0.11.1] - 2026-11-20
 
 ### Fixed

@@ -79,3 +79,21 @@ describe("disposizione automatica: ingressi e uscite sempre dall'1 in giù", () 
     });
   }
 });
+
+describe("disposizione automatica: blocchi davanti alle porte che li alimentano", () => {
+  it("un blocco sui soli sub si allinea alle porte 3-4 del blocco precedente, non al suo centro", async () => {
+    const { portPoint } = await import("../../src/graph/model.ts");
+    const real = graphFromConfig(config);
+    const view = collapseGraph(real, config, new Set()).graph;
+    const layout = layoutWithEntities(view, real, config);
+    const by = new Map(view.nodes.map((n) => [n.id, n]));
+    const subTot = view.nodes.find((n) => n.members?.some((m) => m.includes("sub_tot")) || n.id.includes("sub_tot"))!;
+    const into = view.cables.filter((c) => c.to.node === subTot.id);
+    expect(into.length).toBe(2);
+    for (const c of into) {
+      const a = portPoint(by.get(c.from.node)!, config, layout[c.from.node], "out", c.from.port).y;
+      const b = portPoint(subTot, config, layout[subTot.id], "in", c.to.port).y;
+      expect(Math.abs(b - a)).toBeLessThanOrEqual(20); // entro un passo di griglia
+    }
+  });
+});
