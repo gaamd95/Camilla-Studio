@@ -11,6 +11,8 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-11-20
+
 ### Fixed
 
 - "CamillaDSP won't start" banner: CamillaDSP's colour codes no longer show up as garbage
@@ -27,6 +29,18 @@ above it. The section text becomes the GitHub release notes.
   on the PC are offered in a list above the name field.
 - "CamillaDSP won't start" banner: a device that exists but does not accept the config's sample format,
   sample rate or channel count is now reported as such, instead of "not available on this PC".
+- Grouped blocks (#4): consecutive filters of the same kind on the same channels are shown as one
+  block, in the Pipeline list and in the graph: "Crossover + EQ" with a mini curve, "Delay and gain" or
+  FIR with a short summary. Only a view: the config keeps its steps. "Ungroup" shows the filters one by
+  one, "Put back" regroups them.
+- Block EQ window: "EQ" on a block opens an EQ limited to its filters (curve, draggable nodes, table);
+  double-click adds a filter inside the block.
+- Graph: clicking a delay/gain or FIR group opens it in place, with the filters in a row; a click on a
+  block selects it and a click on its number types the value.
+- EQ table: type, frequency, gain and Q are edited directly in the rows, with a Bypass button per row;
+  drag a row by its handle to change the filter order (one undo step).
+- Every defined filter is visible and reusable, also the unused ones; removing the last use of a filter
+  shows a notice with Undo.
 - Entities (#8): a Filter step is an entity with a name (its `description`, so CamillaGUI sees the same
   name), its channels and its filters in order, shown in automatic sub-groups (Crossover + EQ, Delay and
   gain, FIR). Nothing is stored outside the config.
@@ -62,10 +76,11 @@ above it. The section text becomes the GitHub release notes.
 
 ### Changed
 
+- Graph: the mouse wheel changes a block value or a mixer cell only after you clicked it; otherwise it
+  zooms, so zooming out no longer nudges a value by accident.
+- EQ node panel and table: units go in the label or inside the field, so fields line up.
 - Graph: editing the graph no longer splits entities into one step per filter; blocks of the same
   entity compile back into one step with its name.
-- Graph: Bypass on a block of an entity with several filters applies to the whole entity (in CamillaDSP
-  bypass belongs to the whole step), instead of splitting the step in three.
 
 ## [0.9.3] - 2026-11-19
 
@@ -227,7 +242,8 @@ First published version. In daily use on Windows with CamillaDSP 4.x.
 - Italian and English
 - Windows installer (`install.ps1`) that downloads and configures CamillaDSP, tray icon, autostart
 
-[Unreleased]: https://github.com/gaamd95/Camilla-Studio/compare/v0.9.3...HEAD
+[Unreleased]: https://github.com/gaamd95/Camilla-Studio/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/gaamd95/Camilla-Studio/compare/v0.9.3...v0.10.0
 [0.9.3]: https://github.com/gaamd95/Camilla-Studio/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/gaamd95/Camilla-Studio/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/gaamd95/Camilla-Studio/compare/v0.9.0...v0.9.1
