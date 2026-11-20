@@ -221,6 +221,9 @@ const en: Record<string, string> = {
   "Elimina entità": "Delete entity",
   "Bypass e Riattiva valgono per tutta l'entità ({n} filtri): in CamillaDSP il bypass è dello step intero.": "Bypass and Enable apply to the whole entity ({n} filters): in CamillaDSP bypass belongs to the whole step.",
   "Clic per scrivere il valore": "Click to type the value",
+  "{name} è applicato su {ch}": "{name} is applied on {ch}",
+  "Il blocco agisce su {ch}": "The block acts on {ch}",
+  "Uscite su cui agisce": "Outputs it acts on",
   "Valore di {name}": "Value of {name}",
   "L'entità viene aggiunta in coda alla pipeline; poi si può trascinare dove serve e aggiungere altri filtri.": "The entity is added at the end of the pipeline; then you can drag it where it belongs and add more filters.",
 };

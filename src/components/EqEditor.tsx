@@ -7,7 +7,7 @@ import { addStudioNode, removeFilter, setFilterKind, setNodeBypass } from "../eq
 import { NODE_TYPES, ORDERS, convertNode, freqMax, newPeaking, widthLabel, withFreqGain, withWidth, GAIN_LIMIT_DB, FREQ_MIN_HZ } from "../eq/nodes.ts";
 import type { FilterParameters } from "../eq/nodes.ts";
 import { EqGraph } from "./EqGraph.tsx";
-import { chainHasFir, gainFactor, outputChannelCount } from "../eq/chain.ts";
+import { chainHasFir, gainFactor, outputChannelCount, filterOutputs } from "../eq/chain.ts";
 import type { ChainItem } from "../eq/chain.ts";
 import { linToDb } from "../eq/freq.ts";
 import { formatFreq, formatWidth, subtypeLabel } from "../eq/nodes.ts";
@@ -649,6 +649,21 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
     };
   };
   const selectedParams = selected ? paramsOf(config, selected) : null;
+  /**
+   * Uscite su cui agisce il filtro selezionato (si illuminano in alto). Senza selezione, nella
+   * finestra di un blocco: le uscite del blocco.
+   */
+  const appliedOn = new Set<number>(
+    config
+      ? selected
+        ? filterOutputs(config, selected)
+        : focus
+          ? focus.names.flatMap((n) => filterOutputs(config, n))
+          : []
+      : [],
+  );
+  const appliedTitle = (label: string) =>
+    selected ? t("{name} è applicato su {ch}", { name: selected, ch: label }) : t("Il blocco agisce su {ch}", { ch: label });
   const hasFir = chainHasFir(chain);
   const firLoading = chain.items.some(
     (item) => item.kind === "fir" && !item.response && item.note === t("curva del FIR in caricamento"),
@@ -676,12 +691,23 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
                 role="tab"
                 className="chip"
                 aria-selected={!isMain && i === shownChannel}
+                data-applied={appliedOn.has(i) || undefined}
+                title={appliedOn.has(i) ? appliedTitle(label) : undefined}
                 onClick={() => setChannel(i)}
               >
                 {label}
               </button>
             ))}
           </div>}
+          {!showChannels && labels.length > 0 && (
+            <div className="chips eq-applied" aria-label={t("Uscite su cui agisce")}>
+              {labels.map((label, i) => (
+                <span key={i} className="chip" data-applied={appliedOn.has(i) || undefined} title={appliedOn.has(i) ? appliedTitle(label) : undefined}>
+                  {label}
+                </span>
+              ))}
+            </div>
+          )}
           <div className="eq-toolbar-spacer" />
           <button type="button" className="ghost-button" disabled={readOnly || past === 0} onClick={undo} title={t("Annulla (Ctrl+Z)")}>
             ↶ {t("Annulla")}

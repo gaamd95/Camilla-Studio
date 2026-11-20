@@ -2278,3 +2278,16 @@ select.select {
 .conn[data-failed="true"] .conn-text {
   color: var(--red);
 }
+
+/* EQ: uscite su cui agisce il filtro selezionato (spia accesa sulla scheda del canale) */
+.chip[data-applied="true"] {
+  box-shadow: 0 0 0 1px var(--accent), 0 0 10px color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--text);
+}
+.chip[data-applied="true"]::after {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%;
+  background: var(--accent); vertical-align: middle;
+}
+/* finestra EQ di un blocco: solo spie, non si clicca */
+.eq-applied .chip { cursor: default; opacity: 0.55; }
+.eq-applied .chip[data-applied="true"] { opacity: 1; }
