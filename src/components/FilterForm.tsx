@@ -4,7 +4,7 @@ import type { FilterParameters } from "../eq/nodes.ts";
 import { defaultsForSubtype, fieldsFor, subtypeChoices } from "../filters/catalog.ts";
 import type { AltFieldDef, FieldDef, FormField, Params } from "../filters/catalog.ts";
 import { setProcessorParameters } from "../pipeline/edit.ts";
-import { applyStructural, commitParameters } from "../state/eq.ts";
+import { applyStructural, beginGesture, commitParameters, endGesture, previewParameters } from "../state/eq.ts";
 import { useStudio } from "../state/store.ts";
 import type { DelayParameters, GainParameters } from "../types/camilla.ts";
 import { DelayEditor } from "./DelayEditor.tsx";
@@ -94,7 +94,13 @@ function Optional({
   );
 }
 
-function FieldRow({ field, parameters, set }: { field: FieldDef; parameters: Params; set: (patch: Params) => void }) {
+/** Rotella su un campo: anteprima dal vivo (solo per i tipi aggiornati al volo) e chiusura. */
+interface Live {
+  live?: (patch: Params) => void;
+  liveEnd?: () => void;
+}
+
+function FieldRow({ field, parameters, set, live, liveEnd }: { field: FieldDef; parameters: Params; set: (patch: Params) => void } & Live) {
   const raw = parameters[field.key];
   const present = raw !== undefined && raw !== null;
   const toggle = (on: boolean) => set({ [field.key]: on ? (field.fallback ?? (field.kind === "bool" ? true : 0)) : null });
@@ -111,6 +117,8 @@ function FieldRow({ field, parameters, set }: { field: FieldDef; parameters: Par
             step={field.step}
             unit={field.unit}
             onCommit={(v) => set({ [field.key]: field.kind === "integer" ? Math.round(v) : v })}
+            onLive={live ? (v) => live({ [field.key]: field.kind === "integer" ? Math.round(v) : v }) : undefined}
+            onLiveEnd={liveEnd}
           />
         </Optional>
       );
@@ -157,7 +165,7 @@ function FieldRow({ field, parameters, set }: { field: FieldDef; parameters: Par
   }
 }
 
-function AltRow({ field, parameters, replace }: { field: AltFieldDef; parameters: Params; replace: (next: Params) => void }) {
+function AltRow({ field, parameters, replace, live, liveEnd }: { field: AltFieldDef; parameters: Params; replace: (next: Params) => void } & Live) {
   const current = field.choices.find((c) => typeof parameters[c.key] === "number") ?? field.choices[0];
   const value = typeof parameters[current.key] === "number" ? (parameters[current.key] as number) : current.fallback;
   const without = (): Params => {
@@ -194,6 +202,8 @@ function AltRow({ field, parameters, replace }: { field: AltFieldDef; parameters
         step={current.step}
         unit={current.unit}
         onCommit={(v) => replace({ ...without(), [current.key]: v })}
+        onLive={live ? (v) => live({ [current.key]: v }) : undefined}
+        onLiveEnd={liveEnd}
       />
     </>
   );
@@ -209,6 +219,17 @@ export function FilterForm({ name, kind, type, parameters }: FilterFormProps) {
   const choices = kind === "filter" ? subtypeChoices(type) : null;
   const fields: FormField[] = fieldsFor(type, parameters);
   const set = (patch: Params) => apply({ ...parameters, ...patch });
+  // rotella: i tipi aggiornati al volo da CamillaDSP si sentono a ogni scatto (un solo Annulla alla
+  // fine); gli altri si applicano quando la rotella si ferma (vedi NumberField)
+  const isLive = kind === "filter" && LIVE_TYPES.has(type);
+  const fresh = (): Params => (useStudio.getState().config?.filters?.[name]?.parameters as unknown as Params | undefined) ?? parameters;
+  const live = isLive
+    ? (patch: Params) => {
+        beginGesture();
+        previewParameters(name, { ...fresh(), ...patch } as FilterParameters);
+      }
+    : undefined;
+  const liveEnd = isLive ? endGesture : undefined;
 
   return (
     <div className="pl-editor fm-form">
@@ -230,9 +251,9 @@ export function FilterForm({ name, kind, type, parameters }: FilterFormProps) {
       )}
       {fields.map((field, i) =>
         "kind" in field && field.kind === "alt" ? (
-          <AltRow key={`alt${i}`} field={field} parameters={parameters} replace={apply} />
+          <AltRow key={`alt${i}`} field={field} parameters={parameters} replace={apply} live={live} liveEnd={liveEnd} />
         ) : (
-          <FieldRow key={(field as FieldDef).key} field={field as FieldDef} parameters={parameters} set={set} />
+          <FieldRow key={(field as FieldDef).key} field={field as FieldDef} parameters={parameters} set={set} live={live} liveEnd={liveEnd} />
         ),
       )}
       {fields.length === 0 && !choices && <p className="fm-hint">{t("Questo blocco non ha parametri.")}</p>}

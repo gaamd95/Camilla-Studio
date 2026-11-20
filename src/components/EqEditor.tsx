@@ -23,7 +23,7 @@ import { linToDb } from "../eq/freq.ts";
 import { formatFreq, formatWidth, subtypeLabel } from "../eq/nodes.ts";
 import { DB_RANGES, MAIN_CHANNEL, buildNodeViews, computeViewChain, focusViews } from "../eq/plot.ts";
 import type { NodeView } from "../eq/plot.ts";
-import { applyStructural, clearError, commitParameters, dismissExternalChange, ensureFirCurves, redo, undo, useEq } from "../state/eq.ts";
+import { applyStructural, beginGesture, clearError, commitParameters, dismissExternalChange, endGesture, ensureFirCurves, previewParameters, redo, undo, useEq } from "../state/eq.ts";
 import { useChannelLabels } from "../state/labels.ts";
 import { useStudio } from "../state/store.ts";
 import type { CamillaConfig, DelayParameters, GainParameters } from "../types/camilla.ts";
@@ -373,6 +373,15 @@ function compactWidthUnit(kind: NodeView["node"]["widthKind"]): [string | undefi
  * il grafico e nelle righe della tabella (`compact`). Nella tabella ogni campo è una cella,
  * e quelli che il tipo non ha diventano un trattino, così le colonne restano allineate.
  */
+/** Rotella su un campo del nodo: anteprima dal vivo sui parametri più recenti (un solo Annulla alla fine). */
+function liveParameters(name: string, next: (params: FilterParameters) => FilterParameters): void {
+  const config = useStudio.getState().config;
+  const params = config ? paramsOf(config, name) : null;
+  if (!params) return;
+  beginGesture();
+  previewParameters(name, next(params));
+}
+
 function NodeFields({ view, config, params, compact = false }: { view: NodeView; config: CamillaConfig; params: FilterParameters; compact?: boolean }) {
   const { node } = view;
   const name = node.name;
@@ -444,6 +453,8 @@ function NodeFields({ view, config, params, compact = false }: { view: NodeView;
           max={freqMax(samplerate)}
           step={1}
           onCommit={(v) => commitParameters(name, withFreqGain(params, v, node.gain, samplerate))}
+          onLive={(v) => liveParameters(name, (p) => withFreqGain(p, v, node.gain, samplerate))}
+          onLiveEnd={endGesture}
         />,
       )}
       {cell(
@@ -458,6 +469,8 @@ function NodeFields({ view, config, params, compact = false }: { view: NodeView;
             max={GAIN_LIMIT_DB}
             step={0.1}
             onCommit={(v) => commitParameters(name, withFreqGain(params, node.freq, v, samplerate))}
+            onLive={(v) => liveParameters(name, (p) => withFreqGain(p, node.freq, v, samplerate))}
+            onLiveEnd={endGesture}
           />
         ) : null,
       )}
@@ -481,6 +494,8 @@ function NodeFields({ view, config, params, compact = false }: { view: NodeView;
             value={node.width}
             step={widthKind === "slope" ? 0.5 : 0.01}
             onCommit={(v) => commitParameters(name, withWidth(params, widthKind, v))}
+            onLive={(v) => liveParameters(name, (p) => withWidth(p, widthKind, v))}
+            onLiveEnd={endGesture}
           />
         ) : null,
       )}

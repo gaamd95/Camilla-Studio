@@ -34,6 +34,9 @@ above it. The section text becomes the GitHub release notes.
   delete icons next to Bypass, like the table rows.
 - Graph: drag an entity by its name tab to move it with everything inside; a click on the tab still opens
   its window.
+- Number fields (filter forms, EQ panel and table): after a click in the field, the mouse wheel changes
+  the value by one step (Shift: a tenth) and you hear it right away; a whole wheel movement is one undo
+  step. Typing and Enter work as before. Before, the value was applied only when leaving the field.
 - EQ: "Disconnect" on a filter that acts on several outputs asks whether to disconnect it from the channel
   being shown only (the entity is split so the other channels keep exactly the same processing) or from
   all channels.
