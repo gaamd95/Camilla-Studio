@@ -5,6 +5,7 @@
 
 import type { CamillaConfig, Filter, PipelineStep } from "../types/camilla.ts";
 import { channelCounts, stepChannels } from "../eq/chain.ts";
+import { STUDIO_STEP_DESCRIPTION } from "../eq/edit.ts";
 import { addFilterStep, addFilterToStep, deleteFilterEverywhere, duplicateFilter, uniqueName } from "../pipeline/edit.ts";
 import { setStepName } from "../pipeline/entities.ts";
 import type { PaletteEntry } from "./catalog.ts";
@@ -109,7 +110,10 @@ export function unlinkFromOutput(config: CamillaConfig, name: string, output: nu
     const before = s.names.slice(0, pos);
     const after = s.names.slice(pos + 1).filter((n) => n !== name);
     if (before.length > 0) next.push({ ...s, names: before });
-    next.push({ ...s, channels: rest, names: [name] });
+    const piece: PipelineStep = { ...s, channels: rest, names: [name] };
+    // non è lo step dell'EQ per questi canali: senza la sua descrizione Studio non ci aggiunge nodi
+    if (piece.type === "Filter" && piece.description === STUDIO_STEP_DESCRIPTION) delete piece.description;
+    next.push(piece);
     if (after.length > 0) next.push({ ...s, names: after });
   });
   return changed ? { ...config, pipeline: next } : null;

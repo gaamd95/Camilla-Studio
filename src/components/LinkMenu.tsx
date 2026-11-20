@@ -6,7 +6,8 @@ import { createEntity, unlinkFromOutput } from "../filters/batch.ts";
 import { t } from "../i18n/index.ts";
 import { MAIN_CHANNEL } from "../eq/plot.ts";
 import { stepName } from "../pipeline/entities.ts";
-import { addFilterToStep, removeFilterFromStep } from "../pipeline/edit.ts";
+import { addFilterToStep, removeFilterFromStep, renameFilter } from "../pipeline/edit.ts";
+import { parseStudioName } from "../eq/edit.ts";
 import { askText } from "../state/dialogs.ts";
 import { applyStructural } from "../state/eq.ts";
 import { useChannelLabels } from "../state/labels.ts";
@@ -24,8 +25,22 @@ export interface LinkMenuProps {
   onClose: () => void;
 }
 
+/**
+ * Un filtro creato dall'EQ (`eq_<canali>_<n>`) ha nel nome lo step di Studio a cui appartiene: per
+ * collegarlo altrove o scollegarlo diventa un filtro normale (`peq_<canali>_<n>`), altrimenti
+ * Studio lo crederebbe in bypass o lo rimetterebbe nel suo step.
+ */
+export function releaseStudio(config: CamillaConfig, name: string): { config: CamillaConfig; name: string } {
+  if (!parseStudioName(name)) return { config, name };
+  const base = `p${name}`;
+  let next = base;
+  for (let k = 2; config.filters?.[next] || config.processors?.[next]; k++) next = `${base}_${k}`;
+  const renamed = renameFilter(config, name, next);
+  return renamed ? { config: renamed, name: next } : { config, name };
+}
+
 /** Menu a comparsa: resta dentro lo schermo, si chiude con un clic fuori o con Esc. */
-function usePopover(x: number, y: number, onClose: () => void) {
+export function usePopover(x: number, y: number, onClose: () => void) {
   const ref = useRef<HTMLDivElement>(null);
   // posizione dentro lo schermo, misurata dopo il primo disegno (le voci hanno due righe)
   const [at, setAt] = useState({ left: x, top: y });
@@ -77,7 +92,8 @@ export function LinkMenu({ name, x, y, channel, onClose }: LinkMenuProps) {
     });
     const cfg = useStudio.getState().config;
     if (value === null || !cfg) return;
-    applyStructural(createEntity(cfg, [name], channel === MAIN_CHANNEL ? null : [channel], value));
+    const rel = releaseStudio(cfg, name);
+    applyStructural(createEntity(rel.config, [rel.name], channel === MAIN_CHANNEL ? null : [channel], value));
   };
   return (
     <div ref={ref} className="link-menu" role="menu" aria-label={t("Collega {name} a", { name })} style={{ left: at.left, top: at.top }}>
@@ -93,7 +109,8 @@ export function LinkMenu({ name, x, y, channel, onClose }: LinkMenuProps) {
             disabled={has}
             title={has ? t("Il filtro è già in questa entità") : undefined}
             onClick={() => {
-              applyStructural(addFilterToStep(config, i, name));
+              const rel = releaseStudio(config, name);
+              applyStructural(addFilterToStep(rel.config, i, rel.name));
               onClose();
             }}
           >
@@ -113,10 +130,11 @@ export function LinkMenu({ name, x, y, channel, onClose }: LinkMenuProps) {
 }
 
 /** Scollega da tutti i canali: il filtro esce da ogni step che lo usa, ma resta definito. */
-export function unlinkEverywhere(config: CamillaConfig, name: string): void {
+export function unlinkEverywhere(original: CamillaConfig, studioName: string): void {
+  const { config, name } = releaseStudio(original, studioName);
   const steps = (config.pipeline ?? []).flatMap((s, i) => (s.type === "Filter" && s.names.includes(name) ? [i] : []));
   const next = steps.reverse().reduce((cfg, i) => removeFilterFromStep(cfg, i, name), config);
-  if (next !== config) applyStructural(next);
+  if (next !== original) applyStructural(next);
 }
 
 export interface UnlinkMenuProps {
@@ -137,7 +155,8 @@ export function UnlinkMenu({ name, x, y, channel, outputs, onClose }: UnlinkMenu
   const { ref, at } = usePopover(x, y, onClose);
   if (!config) return null;
   const outLabel = (c: number) => labels[c] ?? `Out ${c + 1}`;
-  const here = channel === MAIN_CHANNEL ? null : unlinkFromOutput(config, name, channel);
+  const rel = releaseStudio(config, name);
+  const here = channel === MAIN_CHANNEL ? null : unlinkFromOutput(rel.config, rel.name, channel);
   return (
     <div ref={ref} className="link-menu" role="menu" aria-label={t("Scollega {name}", { name })} style={{ left: at.left, top: at.top }}>
       <div className="link-menu-title">{t("Scollega «{name}»", { name })}</div>

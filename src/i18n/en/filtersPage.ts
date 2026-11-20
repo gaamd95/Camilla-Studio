@@ -101,5 +101,10 @@ const en: Record<string, string> = {
   // EQ: filtri senza nodo
   "Altri filtri": "Other filters",
   "Senza un punto da trascinare nel grafico (tilt, equalizzatore grafico, PEQ a 5 punti, ...): si modificano qui.": "No point to drag on the graph (tilt, graphic equalizer, 5-point PEQ, ...): edit them here.",
+  // EQ del blocco: "+ Filtro"
+  "Aggiungi un filtro al blocco": "Add a filter to the block",
+  "Aggiungi al blocco": "Add to the block",
+  "Scegli il tipo: il filtro nasce dentro questo blocco (come col doppio clic sul grafico)": "Pick the type: the filter is created inside this block (like a double click on the graph)",
+  "Filtro": "Filter",
 };
 export default en;

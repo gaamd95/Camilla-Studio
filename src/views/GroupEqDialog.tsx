@@ -57,10 +57,10 @@ export function GroupEqDialog({ target, locked, onClose, onLocked }: { target: G
   const focus = useMemo(
     () => ({
       names: live,
-      onAdd: (cfg: CamillaConfig, parameters: FilterParameters) => {
+      onAdd: (cfg: CamillaConfig, parameters: FilterParameters, type: "Biquad" | "BiquadCombo" = "Biquad") => {
         const members = membersOf(cfg, target.start, target.end, live);
         const added = addFilterToGroup(cfg, { key: "", category: target.category, members }, {
-          type: "Biquad",
+          type,
           description: null,
           parameters,
         } as unknown as Filter);

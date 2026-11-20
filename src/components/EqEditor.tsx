@@ -7,7 +7,7 @@ import { addStudioNode, parseStudioName, removeFilter, setFilterKind, setNodeByp
 import { deleteFilterEverywhere } from "../pipeline/edit.ts";
 import { askConfirm } from "../state/dialogs.ts";
 import { Icon } from "./Icon.tsx";
-import { LinkMenu, UnlinkMenu, unlinkEverywhere } from "./LinkMenu.tsx";
+import { LinkMenu, UnlinkMenu, unlinkEverywhere, usePopover } from "./LinkMenu.tsx";
 import { FilterForm } from "./FilterForm.tsx";
 import { typeLabel } from "../filters/catalog.ts";
 import type { Params } from "../filters/catalog.ts";
@@ -174,7 +174,7 @@ export function NodeTable({ views, labels, onGoMain, selection, readOnly = false
           title={selection ? t("Clic per modificare il filtro") : undefined}
           onClick={() => selection?.select(view.node.name)}
           onContextMenu={(e) => {
-            if (readOnly || view.bypassed || view.studio) return;
+            if (readOnly || view.bypassed) return;
             e.preventDefault();
             setLinkMenu({ name: view.node.name, x: e.clientX, y: e.clientY });
           }}
@@ -246,7 +246,7 @@ export function NodeTable({ views, labels, onGoMain, selection, readOnly = false
                     {view.bypassed ? t("Riattiva") : t("Bypass")}
                   </button>
                 )}
-                {!readOnly && !view.studio && !view.bypassed && (
+                {!readOnly && !view.bypassed && (
                   <button
                     type="button"
                     className="ghost-button eq-row-icon"
@@ -260,7 +260,7 @@ export function NodeTable({ views, labels, onGoMain, selection, readOnly = false
                     <Icon name="link" size={16} />
                   </button>
                 )}
-                {!readOnly && !view.studio && !view.bypassed && stepsUsing(config, view.node.name).length > 0 && (
+                {!readOnly && !view.bypassed && stepsUsing(config, view.node.name).length > 0 && (
                   <button
                     type="button"
                     className="ghost-button eq-row-icon"
@@ -373,6 +373,40 @@ function compactWidthUnit(kind: NodeView["node"]["widthKind"]): [string | undefi
  * il grafico e nelle righe della tabella (`compact`). Nella tabella ogni campo è una cella,
  * e quelli che il tipo non ha diventano un trattino, così le colonne restano allineate.
  */
+/** Filtri che "+ Filtro" sa creare in un blocco, con valori di partenza sensati. */
+const ADD_CHOICES: ReadonlyArray<{ label: string; type: "Biquad" | "BiquadCombo"; parameters: FilterParameters }> = [
+  ...NODE_TYPES.map((nt) => {
+    const freq = /Highpass/.test(nt.subtype) ? 80 : /Lowpass/.test(nt.subtype) ? 2000 : nt.subtype === "Lowshelf" ? 100 : nt.subtype === "Highshelf" ? 8000 : 1000;
+    const made = convertNode({ name: "", filterType: nt.filterType, subtype: nt.subtype, freq, gain: 0, widthKind: null, width: null }, nt);
+    if (/LinkwitzRiley/.test(nt.subtype)) (made.parameters as Record<string, unknown>).order = 4;
+    return { label: nt.label, type: made.type, parameters: made.parameters };
+  }),
+  { label: "Tilt", type: "BiquadCombo", parameters: { type: "Tilt", gain: 0 } as unknown as FilterParameters },
+];
+
+/** Menu "+ Filtro": sceglie il tipo e lo crea dentro il blocco. */
+function AddFilterMenu({ x, y, onPick, onClose }: { x: number; y: number; onPick: (choice: (typeof ADD_CHOICES)[number]) => void; onClose: () => void }) {
+  const { ref, at } = usePopover(x, y, onClose);
+  return (
+    <div ref={ref} className="link-menu" role="menu" aria-label={t("Aggiungi un filtro al blocco")} style={{ left: at.left, top: at.top }}>
+      <div className="link-menu-title">{t("Aggiungi al blocco")}</div>
+      {ADD_CHOICES.map((c) => (
+        <button
+          key={c.label}
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onPick(c);
+            onClose();
+          }}
+        >
+          <b>{t(c.label)}</b>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** Rotella su un campo del nodo: anteprima dal vivo sui parametri più recenti (un solo Annulla alla fine). */
 function liveParameters(name: string, next: (params: FilterParameters) => FilterParameters): void {
   const config = useStudio.getState().config;
@@ -506,7 +540,7 @@ function NodeFields({ view, config, params, compact = false }: { view: NodeView;
 function NodePanel({ view, config, params, labels, onRemove, channel }: { view: NodeView; config: CamillaConfig; params: FilterParameters; labels: readonly string[]; onRemove: (() => void) | null; channel: number }) {
   const [linkAt, setLinkAt] = useState<{ x: number; y: number } | null>(null);
   const [unlinkAt, setUnlinkAt] = useState<UnlinkAt | null>(null);
-  const canLink = !view.studio && !view.bypassed;
+  const canLink = !view.bypassed;
   return (
     <div className="eq-node-panel">
       <span className="eq-dot" style={{ background: view.color }}>
@@ -653,7 +687,7 @@ export interface EqEditorProps {
    */
   focus?: {
     names: readonly string[];
-    onAdd: (config: CamillaConfig, parameters: FilterParameters) => string | null;
+    onAdd: (config: CamillaConfig, parameters: FilterParameters, type?: "Biquad" | "BiquadCombo") => string | null;
     /** Elimina un filtro del blocco (dalla config e dalla pipeline). */
     onRemove: (config: CamillaConfig, name: string) => void;
   };
@@ -730,6 +764,14 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
   }, [selected]);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
+  const [addAt, setAddAt] = useState<{ x: number; y: number } | null>(null);
+  const closeAdd = useCallback(() => setAddAt(null), []);
+  const addChoice = (choice: (typeof ADD_CHOICES)[number]) => {
+    const cfg = useStudio.getState().config;
+    if (!cfg || !focus) return;
+    const added = focus.onAdd(cfg, choice.parameters, choice.type);
+    if (added) setSelected(added);
+  };
 
   const attach = useEqInteraction({
     readOnly,
@@ -879,6 +921,21 @@ export function EqEditor({ channel, onChannelChange, initialSelected = null, sho
             </div>
           )}
           <div className="eq-toolbar-spacer" />
+          {focus && (
+            <button
+              type="button"
+              className="ghost-button"
+              disabled={readOnly}
+              title={t("Scegli il tipo: il filtro nasce dentro questo blocco (come col doppio clic sul grafico)")}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setAddAt({ x: r.left, y: r.bottom + 4 });
+              }}
+            >
+              + {t("Filtro")}
+            </button>
+          )}
+          {addAt && <AddFilterMenu x={addAt.x} y={addAt.y} onPick={addChoice} onClose={closeAdd} />}
           <button type="button" className="ghost-button" disabled={readOnly || past === 0} onClick={undo} title={t("Annulla (Ctrl+Z)")}>
             ↶ {t("Annulla")}
           </button>

@@ -18,6 +18,9 @@ above it. The section text becomes the GitHub release notes.
 - EQ page and block EQ window: filters without a point to drag on the graph (tilt, graphic equalizer,
   5-point PEQ, free biquad, Linkwitz transform, general notch, DiffEq) could not be edited there at all;
   they now have their full form in an "Other filters" section under the graph.
+- EQ: filters created on the EQ page (`eq_...`) had no link / disconnect icons. They now have them; when
+  linked or disconnected they are renamed `peq_...` and become ordinary filters, so Studio no longer
+  takes them for bypassed or puts them back in its own EQ step.
 - Graph: a block created with "+ Block" is always free; it no longer joins the entity whose frame happens
   to be in the middle of the view (a right-click inside a frame still adds it to that entity).
 
@@ -34,6 +37,8 @@ above it. The section text becomes the GitHub release notes.
   delete icons next to Bypass, like the table rows.
 - Graph: drag an entity by its name tab to move it with everything inside; a click on the tab still opens
   its window.
+- Block EQ window: a "+ Filter" button picks the type (bell, shelves, high/low-pass, notch, tilt) and
+  creates the filter inside the block, without having to double-click on the graph.
 - Number fields (filter forms, EQ panel and table): after a click in the field, the mouse wheel changes
   the value by one step (Shift: a tenth) and you hear it right away; a whole wheel movement is one undo
   step. Typing and Enter work as before. Before, the value was applied only when leaving the field.
