@@ -29,7 +29,9 @@ import {
   dropInvalidPorts,
   freeBlock,
   freeMixer,
+  freePortPair,
   insertOnCable,
+  insertOnCableAt,
   isFree,
   liftBlock,
   moveCableEnd,
@@ -135,7 +137,13 @@ type Gesture =
   | { kind: "node"; id: string; sx: number; sy: number; orig: Point; moved: boolean; alt: boolean; cell: MixHit | null; value: boolean; group?: Record<string, Point> }
   | { kind: "marquee"; start: Point; moved: boolean }
   | { kind: "wire"; from: PortRef; side: "in" | "out"; sx: number; sy: number; moved: boolean }
-  | { kind: "reconnect"; cableId: string; end: "from" | "to" };
+  | {
+      kind: "reconnect";
+      cableId: string;
+      end: "from" | "to";
+      /** Iniziato su una porta già collegata: un tocco senza trascinare fa il collegamento a tocchi. */
+      tap?: { node: string; port: number; side: "in" | "out"; sx: number; sy: number; moved: boolean };
+    };
 
 interface Wire {
   anchor: Point;
@@ -1596,6 +1604,18 @@ export function PipelineGraphView() {
     if (portEl) {
       const side = portEl.dataset.side as "in" | "out";
       const from: PortRef = { node: portEl.dataset.node!, port: Number(portEl.dataset.index) };
+      // porta già collegata: un cavo nuovo da qui non sarebbe valido (un'uscita non si divide,
+      // un ingresso accetta un solo cavo), quindi si prende in mano il cavo che c'è
+      const existing =
+        side === "in"
+          ? graph.cables.find((c) => c.to.node === from.node && c.to.port === from.port)
+          : graph.cables.find((c) => c.from.node === from.node && c.from.port === from.port);
+      if (existing) {
+        const end = side === "in" ? "to" : "from";
+        gesture.current = { kind: "reconnect", cableId: existing.id, end, tap: { ...from, side, sx: e.clientX, sy: e.clientY, moved: false } };
+        setWire({ anchor: end === "to" ? portAt(existing.from, "out") : portAt(existing.to, "in"), x: p.x, y: p.y, reverse: end === "from" });
+        return;
+      }
       gesture.current = { kind: "wire", from, side, sx: e.clientX, sy: e.clientY, moved: false };
       setWire({ anchor: portAt(from, side), x: p.x, y: p.y, reverse: side === "in" });
       return;
@@ -1697,6 +1717,7 @@ export function PipelineGraphView() {
     if (!g) return;
     if (g.kind === "wire" || g.kind === "reconnect") {
       if (g.kind === "wire" && !g.moved && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) > TAP_MOVE_PX) g.moved = true;
+      if (g.kind === "reconnect" && g.tap && !g.tap.moved && Math.hypot(e.clientX - g.tap.sx, e.clientY - g.tap.sy) > TAP_MOVE_PX) g.tap.moved = true;
       const p = toCanvas(e.clientX, e.clientY);
       setWire((w) => (w ? { ...w, x: p.x, y: p.y } : w));
     } else if (g.kind === "node") {
@@ -1878,7 +1899,25 @@ export function PipelineGraphView() {
         setToast(r.reason);
       }
     } else if (g.kind === "reconnect") {
-      const target = dropTarget(e, g.end === "to" ? "in" : "out", g.end === "to" ? (graph.cables.find((c) => c.id === g.cableId)?.from.node ?? "") : (graph.cables.find((c) => c.id === g.cableId)?.to.node ?? ""));
+      // tocco su una porta collegata senza trascinare: come prima, collegamento a tocchi
+      if (g.tap && !g.tap.moved) {
+        if (e.pointerType !== "mouse" && e.type === "pointerup") tapConnect({ node: g.tap.node, port: g.tap.port, side: g.tap.side });
+        return;
+      }
+      const moving = graph.cables.find((c) => c.id === g.cableId);
+      const exclude = g.end === "to" ? (moving?.from.node ?? "") : (moving?.to.node ?? "");
+      const want = g.end === "to" ? "in" : "out";
+      // su una porta libera di un blocco (ingresso o uscita): il blocco va in mezzo al cavo
+      const anySide = dropTarget(e, want, exclude) ?? dropTarget(e, want === "in" ? "out" : "in", exclude);
+      if (anySide && freePortPair(graph, anySide.node, anySide.port)) {
+        const inserted = insertOnCableAt(graph, anySide.node, g.cableId, anySide.port);
+        if (inserted) {
+          commit(inserted, config);
+          setSelection(null);
+          return;
+        }
+      }
+      const target = dropTarget(e, want, exclude);
       if (!target) return;
       const r = moveCableEnd(graph, config, g.cableId, g.end, target);
       if (r.ok) {

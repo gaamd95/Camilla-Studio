@@ -515,3 +515,24 @@ describe("entità nel grafo (issue #8)", () => {
     expect(shape(rebuilt).find((s) => s[0] === "Front R")).toEqual(["Front R", ["R_HP", "R_PEQ_1", "R_Shelf", "R_Delay"]]);
   });
 });
+
+describe("cavo lasciato sulla porta libera di un blocco (inserimento)", () => {
+  it("insertOnCableAt mette il blocco in mezzo al cavo sulla porta scelta", async () => {
+    const { freePortPair, insertOnCableAt } = await import("../../src/graph/edit.ts");
+    const config = sampleConfig();
+    config.filters!.extra = { type: "Gain", description: null, parameters: { gain: 0 } };
+    const graph = graphFromConfig(config);
+    const extra = firstFilter(graph, "extra");
+    const cable = graph.cables.find((c) => c.to.node === "out:0")!;
+    expect(freePortPair(graph, extra.id, 0)).toBe(true);
+    const next = insertOnCableAt(graph, extra.id, cable.id, 0)!;
+    expect(next.cables.find((c) => c.id === cable.id)).toBeUndefined();
+    expect(channelsInto(next, extra.id)).toEqual([0]);
+    expect(next.cables.some((c) => c.from.node === extra.id && c.to.node === "out:0")).toBe(true);
+    const rebuilt = applyCompiled(config, compileGraph(next, config));
+    expect(chainSignature(rebuilt, 0).at(-1)?.name).toBe("extra");
+    // porta ormai occupata, o blocco che è già un capo del cavo: niente
+    expect(freePortPair(next, extra.id, 0)).toBe(false);
+    expect(insertOnCableAt(next, extra.id, next.cables.find((c) => c.to.node === "out:0")!.id, 0)).toBeNull();
+  });
+});

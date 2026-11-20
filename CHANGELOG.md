@@ -55,6 +55,9 @@ above it. The section text becomes the GitHub release notes.
   Filters) and to delete it.
 - EQ: the output tabs of the channels the selected filter acts on light up; the block EQ window shows the
   same as a row of indicators.
+- Graph: drag a cable onto a free filter block (its free input or output port, or the block itself) and
+  the block is inserted in the middle of the cable. Dragging from a port that already has a cable now
+  picks up that cable instead of starting a new (invalid) one.
 - `scripts/demo-camilla.mjs`: a fake CamillaDSP to try the interface without audio (see CONTRIBUTING).
 
 ### Changed

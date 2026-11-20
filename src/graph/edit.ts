@@ -140,6 +140,29 @@ export function insertOnCable(graph: Graph, nodeId: string, cableId: string): Gr
   return { ...graph, cables };
 }
 
+/** La coppia di porte `port` di un blocco è del tutto libera: niente in ingresso né in uscita. */
+export function freePortPair(graph: Graph, nodeId: string, port: number): boolean {
+  const node = graph.nodes.find((n) => n.id === nodeId);
+  if (node?.kind !== "block" || port < 0 || port >= blockPorts(node)) return false;
+  return !graph.cables.some((c) => (c.to.node === nodeId && c.to.port === port) || (c.from.node === nodeId && c.from.port === port));
+}
+
+/**
+ * Come insertOnCable, ma sulla coppia di porte scelta: l'estremità di un cavo lasciata su una
+ * porta libera di un blocco (ingresso o uscita) mette il blocco in mezzo al cavo.
+ * Null se la coppia non è libera o il blocco riceve già quel canale.
+ */
+export function insertOnCableAt(graph: Graph, nodeId: string, cableId: string, port: number): Graph | null {
+  const cable = graph.cables.find((c) => c.id === cableId);
+  if (!cable || cable.from.node === nodeId || cable.to.node === nodeId) return null;
+  if (!freePortPair(graph, nodeId, port)) return null;
+  if (ins(graph, nodeId).some((c) => c.channel === cable.channel)) return null;
+  const into: PortRef = { node: nodeId, port };
+  const cables = graph.cables.filter((c) => c.id !== cableId);
+  cables.push(makeCable(cable.from, into, cable.channel), makeCable(into, cable.to, cable.channel));
+  return { ...graph, cables };
+}
+
 /** Cambia il numero di porte di un blocco: le nuove sono vuote, quelle tolte (le ultime) perdono i cavi. */
 export function setBlockPorts(graph: Graph, nodeId: string, count: number): Graph {
   const node = graph.nodes.find((n) => n.id === nodeId);
