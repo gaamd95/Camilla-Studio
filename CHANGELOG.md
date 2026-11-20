@@ -11,6 +11,8 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-11-20
+
 ### Fixed
 
 - Graph auto layout: outputs could come out in the wrong order (e.g. 1, 3, 2, 4) when the outputs are fed
@@ -316,7 +318,8 @@ First published version. In daily use on Windows with CamillaDSP 4.x.
 - Italian and English
 - Windows installer (`install.ps1`) that downloads and configures CamillaDSP, tray icon, autostart
 
-[Unreleased]: https://github.com/gaamd95/Camilla-Studio/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/gaamd95/Camilla-Studio/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/gaamd95/Camilla-Studio/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/gaamd95/Camilla-Studio/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/gaamd95/Camilla-Studio/compare/v0.9.3...v0.10.0
 [0.9.3]: https://github.com/gaamd95/Camilla-Studio/compare/v0.9.2...v0.9.3
