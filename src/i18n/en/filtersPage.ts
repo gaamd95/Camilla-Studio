@@ -49,5 +49,15 @@ const en: Record<string, string> = {
   "Creati {n} filtri: {names}": "Created {n} filters: {names}",
   "Filtri aggiunti su {channels}": "Filters added on {channels}",
   "Apre la pagina Filtri: tutti i filtri definiti, dove sono usati, azioni su più filtri": "Opens the Filters page: every defined filter, where it is used, actions on several filters",
+  // bypass di un singolo filtro
+  "Filtro in bypass: Riattiva lo rimette al suo posto nella catena": "Filter in bypass: Enable puts it back in its place in the chain",
+  "Filtro in bypass: Riattiva lo rimette al suo posto nella catena.": "Filter in bypass: Enable puts it back in its place in the chain.",
+  "in bypass": "bypassed",
+  "In bypass: Riattiva lo rimette al suo posto nella catena.": "Bypassed: Enable puts it back in its place in the chain.",
+  "Bypass spegne solo questo filtro, in tutte le entità che lo usano.": "Bypass turns off only this filter, in every entity that uses it.",
+  "Spegne solo questo filtro; per tutta l'entità usa il nome sul riquadro": "Turns off only this filter; for the whole entity use the name on the frame",
+  "Bypass di {name}": "Bypass {name}",
+  "Bypass: spegne solo questo filtro (si riattiva dalla scheda)": "Bypass: turns off only this filter (enable it again from the card)",
+  "Riattiva: il filtro torna al suo posto nella catena": "Enable: the filter goes back to its place in the chain",
 };
 export default en;

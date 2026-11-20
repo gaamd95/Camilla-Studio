@@ -300,3 +300,9 @@
 .pl-value-edit { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
 .pl-value-edit .eq-input { width: 72px; padding: 2px 6px; font-family: var(--mono); font-size: 12px; }
 .pl-value-edit small { font-size: 11px; color: var(--text-dim); }
+
+/* filtri in bypass nella scheda della loro entità */
+.pl-parked .pl-filter[data-parked="true"] { opacity: 0.6; border-style: dashed; }
+.pl-parked .pl-filter[data-parked="true"]:hover { opacity: 1; }
+.pl-parked-tag { margin-left: 8px; font-size: 10.5px; color: var(--yellow); text-transform: uppercase; letter-spacing: 0.05em; }
+.pl-reenable { width: auto; color: var(--accent); }

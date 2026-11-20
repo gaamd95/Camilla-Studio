@@ -17,6 +17,7 @@ import { deleteUnusedFilters, filterInventory, moveFilterBetweenSteps, stepsAcce
 import type { FilterEntry } from "../filters/usage.ts";
 import { t } from "../i18n/index.ts";
 import { stepName } from "../pipeline/entities.ts";
+import { bypassState, setNodeBypass } from "../eq/edit.ts";
 import { addFilterToStep, renameFilter } from "../pipeline/edit.ts";
 import { filterValues } from "../pipeline/groupText.ts";
 import { filterCategory } from "../pipeline/groups.ts";
@@ -136,8 +137,8 @@ function FilterRow({ config, entry, category, selected, open, locked, outLabel, 
               );
             })
           ) : entry.state === "parked" ? (
-            <span className="fp-badge" data-state="parked" title={t("Filtro dell'EQ in bypass: si riattiva dalla pagina EQ")}>
-              {t("EQ in bypass")}
+            <span className="fp-badge" data-state="parked" title={t("Filtro in bypass: Riattiva lo rimette al suo posto nella catena")}>
+              {t("in bypass")}
             </span>
           ) : (
             <span className="fp-badge" data-state="unused" title={t("Definito nella config ma non usato da nessuno step: non elabora il suono")}>
@@ -197,6 +198,26 @@ function FilterRow({ config, entry, category, selected, open, locked, outLabel, 
               </label>
             )}
           </div>
+          {bypassState(config, name) !== "unsupported" && (
+            <div className="fv-detail-row">
+              <button
+                type="button"
+                className="ghost-button"
+                aria-pressed={bypassState(config, name) === "bypassed"}
+                onClick={() => {
+                  const next = setNodeBypass(config, name, bypassState(config, name) !== "bypassed");
+                  if (next) applyStructural(next);
+                }}
+              >
+                {bypassState(config, name) === "bypassed" ? t("Riattiva") : t("Bypass")}
+              </button>
+              <small className="fp-note">
+                {bypassState(config, name) === "bypassed"
+                  ? t("In bypass: Riattiva lo rimette al suo posto nella catena.")
+                  : t("Bypass spegne solo questo filtro, in tutte le entità che lo usano.")}
+              </small>
+            </div>
+          )}
           {entry.steps.length > 1 && <small className="pl-shared">{t("Usato in più entità: la modifica vale per tutte")}</small>}
           <FilterForm name={name} kind="filter" type={filter.type} parameters={filter.parameters as unknown as Record<string, unknown>} />
         </fieldset>

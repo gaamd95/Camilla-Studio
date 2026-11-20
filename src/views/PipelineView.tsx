@@ -13,6 +13,8 @@ import {
   setStepBypass,
 } from "../pipeline/edit.ts";
 import { parsePrimary, primaryDef, primaryNumber, withPrimary } from "../filters/catalog.ts";
+import { parkedInStep } from "../filters/bypass.ts";
+import { bypassState, setNodeBypass } from "../eq/edit.ts";
 import type { Params } from "../filters/catalog.ts";
 import {
   applyStructural,
@@ -186,6 +188,20 @@ function FilterItem({ config, step, position, name, outLabel, editing, setEditin
       {filter && <PrimaryValue name={name} filter={filter} />}
       <span className="pl-filter-actions">
         {extra}
+        {filter && bypassState(config, name) === "active" && (
+          <button
+            type="button"
+            className="pl-mini"
+            aria-label={t("Bypass di {name}", { name })}
+            title={t("Bypass: spegne solo questo filtro (si riattiva dalla scheda)")}
+            onClick={() => {
+              const next = setNodeBypass(config, name, true);
+              if (next) applyStructural(next);
+            }}
+          >
+            ⏸
+          </button>
+        )}
         <button
           type="button"
           className="pl-mini"
@@ -278,6 +294,40 @@ function PrimaryValue({ name, filter }: { name: string; filter: Filter }) {
       />
       {def.unit && <small>{def.unit}</small>}
     </span>
+  );
+}
+
+/** Filtri in bypass che tornerebbero in questi step: si vedono spenti nella scheda, con Riattiva. */
+function ParkedFilters({ config, steps }: { config: CamillaConfig; steps: number[] }) {
+  const names = [...new Set(steps.flatMap((i) => parkedInStep(config, i)))];
+  if (names.length === 0) return null;
+  return (
+    <ul className="pl-filters pl-parked">
+      {names.map((name) => (
+        <li key={name} className="pl-filter" data-type={config.filters?.[name]?.type ?? "missing"} data-parked="true">
+          <span className="pl-chip">
+            <span className="pl-ico" aria-hidden="true">
+              ⏸
+            </span>
+            {name}
+            <small className="pl-parked-tag">{t("in bypass")}</small>
+          </span>
+          <span className="pl-filter-actions">
+            <button
+              type="button"
+              className="pl-mini pl-reenable"
+              title={t("Riattiva: il filtro torna al suo posto nella catena")}
+              onClick={() => {
+                const next = setNodeBypass(config, name, false);
+                if (next) applyStructural(next);
+              }}
+            >
+              {t("Riattiva")}
+            </button>
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -460,6 +510,7 @@ function StepBlock({ config, step, index, channelCount, chLabel, outLabel, onDel
           ))}
           {fs.names.length === 0 && <li className="pl-empty">{t("nessun filtro")}</li>}
         </ul>
+        <ParkedFilters config={config} steps={[index]} />
         <AddFilter config={config} step={index} />
       </div>
     );
@@ -680,6 +731,7 @@ function RunBlock({ config, run, channelCount, chLabel, outLabel, separated, onD
           })}
           {run.groups.length === 0 && <li className="pl-empty">{t("nessun filtro")}</li>}
         </ul>
+        <ParkedFilters config={config} steps={Array.from({ length: run.end - run.start + 1 }, (_, k) => run.start + k)} />
         <AddFilter config={config} step={run.end} />
       </div>
     </BlockFrame>

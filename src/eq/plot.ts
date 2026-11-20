@@ -3,7 +3,7 @@
 import type { CamillaConfig } from "../types/camilla.ts";
 import { computeChannelChain, filterOutputs, outputChannelCount } from "./chain.ts";
 import type { ChainOptions, ChannelChain } from "./chain.ts";
-import { bypassState, parkedStudioFilters, parseStudioName } from "./edit.ts";
+import { bypassState, parkedChannels, parkedStudioFilters, parseStudioName } from "./edit.ts";
 import type { BypassState } from "./edit.ts";
 import { nodeFromFilter } from "./nodes.ts";
 import type { EqNode } from "./nodes.ts";
@@ -204,7 +204,8 @@ export function buildNodeViews(config: CamillaConfig, chain: ChannelChain): Node
     if (item.kind === "eq") add(item.name, item.bypassed, item.shared, item.usedByOutputs, item.id);
   }
   for (const name of parkedStudioFilters(config, main ? 0 : chain.channel)) {
-    const channels = parseStudioName(name)?.channels ?? [chain.channel];
+    const parked = parkedChannels(config, name);
+    const channels = parked.length > 0 ? parked : [chain.channel];
     if (main && !coversAllOutputs(channels, outputs)) continue;
     add(name, true, channels.length > 1, channels, null);
   }

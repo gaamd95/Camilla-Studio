@@ -145,10 +145,13 @@ describe("bypass", () => {
     expect(setNodeBypass(config, "low_Boost", false)).toBe(config);
   });
 
-  it("filtro esterno in uno step con altri filtri: non gestito", () => {
+  it("filtro esterno in uno step con altri filtri: tolto con promemoria e rimesso al suo posto", () => {
     const config = sampleConfig();
-    expect(bypassState(config, "Left_gain")).toBe("unsupported");
-    expect(setNodeBypass(config, "Left_gain", true)).toBeNull();
+    expect(bypassState(config, "Left_gain")).toBe("active");
+    const off = setNodeBypass(config, "Left_gain", true)!;
+    expect(bypassState(off, "Left_gain")).toBe("bypassed");
+    expect((off.pipeline ?? []).some((s) => s.type === "Filter" && s.names.includes("Left_gain"))).toBe(false);
+    expect(setNodeBypass(off, "Left_gain", false)).toEqual(config);
   });
 });
 

@@ -4,11 +4,12 @@
 import type { CamillaConfig, FilterStep } from "../types/camilla.ts";
 import { filterOutputs } from "../eq/chain.ts";
 import { parseStudioName, stepsUsing } from "../eq/edit.ts";
+import { isParked } from "./bypass.ts";
 import { addFilterToStep, deleteFilterEverywhere, removeFilterFromStep } from "../pipeline/edit.ts";
 
 /**
  * - `used`: almeno uno step Filter lo nomina;
- * - `parked`: filtro dell'EQ di Studio in bypass (definito ma tolto dal suo step apposta);
+ * - `parked`: filtro in bypass (definito ma tolto dal suo step apposta: di Studio o con promemoria);
  * - `unused`: definito ma non nominato da nessuno step.
  */
 export type FilterState = "used" | "parked" | "unused";
@@ -25,7 +26,7 @@ export interface FilterEntry {
 
 export function filterState(config: CamillaConfig, name: string): FilterState {
   if (stepsUsing(config, name).length > 0) return "used";
-  return parseStudioName(name) ? "parked" : "unused";
+  return parseStudioName(name) || isParked(config, name) ? "parked" : "unused";
 }
 
 /** Tutti i filtri definiti, in ordine alfabetico. */

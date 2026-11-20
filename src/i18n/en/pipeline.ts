@@ -219,7 +219,6 @@ const en: Record<string, string> = {
   "L'entità viene tolta dalla pipeline; i suoi filtri restano definiti (li trovi in Filtri).": "The entity is removed from the pipeline; its filters stay defined (you find them in Filters).",
   "Sì, elimina l'entità": "Yes, delete the entity",
   "Elimina entità": "Delete entity",
-  "Bypass e Riattiva valgono per tutta l'entità ({n} filtri): in CamillaDSP il bypass è dello step intero.": "Bypass and Enable apply to the whole entity ({n} filters): in CamillaDSP bypass belongs to the whole step.",
   "Clic per scrivere il valore": "Click to type the value",
   "{name} è applicato su {ch}": "{name} is applied on {ch}",
   "Il blocco agisce su {ch}": "The block acts on {ch}",

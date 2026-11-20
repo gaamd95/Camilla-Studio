@@ -88,7 +88,9 @@ import { unusedFilters } from "../filters/usage.ts";
 import { MiniCurve } from "../components/MiniCurve.tsx";
 import { GroupEqDialog } from "./GroupEqDialog.tsx";
 import type { GroupEqTarget } from "./GroupEqDialog.tsx";
-import { GROUP_PREFIX, bypassTargets, collapseGraph, entityFrames } from "../graph/groups.ts";
+import { GROUP_PREFIX, collapseGraph, entityFrames } from "../graph/groups.ts";
+import { isParked } from "../filters/bypass.ts";
+import { bypassState, setNodeBypass } from "../eq/edit.ts";
 import type { EntityFrame } from "../graph/groups.ts";
 import { EntityDialog } from "./EntityDialog.tsx";
 import type { CollapsedGraph, GraphGroup } from "../graph/groups.ts";
@@ -457,7 +459,7 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
       <header>
         <div>
           <strong>{name}</strong>
-          <small>{def ? typeLabel(def.type, def.parameters) : t("Non definito")}{free ? ` · ${t("non collegato")}` : ""}</small>
+          <small>{def ? typeLabel(def.type, def.parameters) : t("Non definito")}{free ? ` · ${node.filter !== undefined && isParked(config, name) ? t("in bypass") : t("non collegato")}` : ""}</small>
         </div>
         <button type="button" className="ghost-button" onClick={onClose} aria-label={t("Chiudi pannello")}>
           ✕
@@ -519,26 +521,33 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
         </button>
       )}
       <fieldset className="gr-fieldset" disabled={ctx.locked}>
-      {bypassTargets(graph, [node.id]).length > 1 && (
-        <p className="gr-note">
-          {t("Bypass e Riattiva valgono per tutta l'entità ({n} filtri): in CamillaDSP il bypass è dello step intero.", {
-            n: bypassTargets(graph, [node.id]).length,
-          })}
-        </p>
+      {node.filter !== undefined && isParked(config, name) && (
+        <p className="gr-note">{t("Filtro in bypass: Riattiva lo rimette al suo posto nella catena.")}</p>
       )}
       <div className="gr-actions">
-        <button
-          type="button"
-          className="ghost-button"
-          aria-pressed={node.bypassed === true}
-          onClick={() => {
-            let g = graph;
-            for (const id of bypassTargets(graph, [node.id])) g = updateNode(g, id, { bypassed: node.bypassed !== true });
-            ctx.commit(g, config);
-          }}
-        >
-          {node.bypassed ? t("Riattiva") : t("Bypass")}
-        </button>
+        {node.filter !== undefined && bypassState(config, name) !== "unsupported" ? (
+          <button
+            type="button"
+            className="ghost-button"
+            aria-pressed={bypassState(config, name) === "bypassed"}
+            title={t("Spegne solo questo filtro; per tutta l'entità usa il nome sul riquadro")}
+            onClick={() => {
+              const next = setNodeBypass(config, name, bypassState(config, name) !== "bypassed");
+              if (next) applyStructural(next);
+            }}
+          >
+            {bypassState(config, name) === "bypassed" ? t("Riattiva") : t("Bypass")}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="ghost-button"
+            aria-pressed={node.bypassed === true}
+            onClick={() => ctx.commit(updateNode(graph, node.id, { bypassed: node.bypassed !== true }), config)}
+          >
+            {node.bypassed ? t("Riattiva") : t("Bypass")}
+          </button>
+        )}
         <button type="button" className="ghost-button" disabled={ctx.locked} onClick={duplicate}>
           {t("Duplica")}
         </button>
@@ -571,10 +580,11 @@ function GroupPanel({ group, ctx, onClose, onOpenEq }: { group: GraphGroup; ctx:
   const { graph, config } = ctx;
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
   const bypassed = group.bypassed;
+  // spegne (o riaccende) i filtri del blocco, uno per uno, in una sola modifica
   const setBypass = () => {
-    let g = graph;
-    for (const id of bypassTargets(graph, group.members)) g = updateNode(g, id, { bypassed: !bypassed });
-    ctx.commit(g, config);
+    let next = config;
+    for (const name of group.names) next = setNodeBypass(next, name, !bypassed) ?? next;
+    applyStructural(next);
   };
   return (
     <aside className="gr-panel" data-ui>
@@ -2150,7 +2160,7 @@ export function PipelineGraphView() {
                 {n.kind === "mixer" && (
                   <>
                     <span className="gr-node-title">{t("Mixer · {name}", { name: n.mixer ?? "" })}</span>
-                    {free && <span className="gr-free-tag">{t("non collegato")}</span>}
+                    {free && <span className="gr-free-tag">{n.filter !== undefined && isParked(config, n.filter) ? t("in bypass") : t("non collegato")}</span>}
                     {config.mixers?.[n.mixer ?? ""] && (() => {
                       const mixer = config.mixers![n.mixer!];
                       const cells = patchCells(mixer);
@@ -2254,7 +2264,7 @@ export function PipelineGraphView() {
                           title={prim !== null && !prim.def.readonly && !free ? t("Clic sul valore per modificarlo · dopo il clic, rotella: regola") : undefined}
                         >
                           {free
-                            ? t("non collegato")
+                            ? n.filter !== undefined && isParked(config, n.filter) ? t("in bypass") : t("non collegato")
                             : prim && preview?.key === `p:${n.id}`
                               ? primaryText(prim.type, prim.def, prim.params, preview.value)
                               : blockDetail(config, n)}

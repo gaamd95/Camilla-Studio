@@ -1,6 +1,7 @@
 // Camilla Studio - modifiche alla config fatte dall'EQ grafico.
 // Funzioni pure: ricevono una config e ne restituiscono una nuova.
 
+import { isParked, parkFilter, readMarker, unparkFilter } from "../filters/bypass.ts";
 import type { CamillaConfig, Filter, FilterStep, PipelineStep } from "../types/camilla.ts";
 import type { FilterParameters } from "./nodes.ts";
 import { t } from "../i18n/index.ts";
@@ -168,7 +169,8 @@ export type BypassState = "active" | "bypassed" | "unsupported";
  * - filtro di Studio: in bypass = definito ma tolto dal suo step (il nome dice
  *   a quale step tornare);
  * - altro filtro, solo in step dove è l'unico: si usa il bypass dello step;
- * - altro filtro in uno step con più filtri: non gestito da qui.
+ * - altro filtro in uno step con più filtri (un'entità): si toglie dagli step con un promemoria
+ *   nella sua description, e riattivandolo torna al suo posto (filters/bypass.ts).
  */
 export function bypassState(config: CamillaConfig, name: string): BypassState {
   const pipeline = config.pipeline ?? [];
@@ -177,9 +179,12 @@ export function bypassState(config: CamillaConfig, name: string): BypassState {
     if (steps.length === 0) return "bypassed";
     return steps.every((i) => pipeline[i].bypassed) ? "bypassed" : "active";
   }
+  if (isParked(config, name)) return "bypassed";
   if (steps.length === 0) return "unsupported";
-  if (!steps.every((i) => (pipeline[i] as FilterStep).names.length === 1)) return "unsupported";
-  return steps.every((i) => pipeline[i].bypassed) ? "bypassed" : "active";
+  if (steps.every((i) => (pipeline[i] as FilterStep).names.length === 1)) {
+    return steps.every((i) => pipeline[i].bypassed) ? "bypassed" : "active";
+  }
+  return "active";
 }
 
 /** Mette o toglie il bypass a un nodo; null se per quel filtro non è possibile. */
@@ -195,21 +200,34 @@ export function setNodeBypass(config: CamillaConfig, name: string, bypassed: boo
   if (studio && steps.length === 0) {
     return { ...config, pipeline: appendToStudioStep(config, normalizeChannels(studio.channels), name) };
   }
+  if (!studio && !bypassed && isParked(config, name)) return unparkFilter(config, name);
+  if (!studio && bypassed && steps.some((i) => (pipeline[i] as FilterStep).names.length > 1)) return parkFilter(config, name);
   // step con un solo filtro (o step di Studio in bypass per intero): bypass dello step
   const next = [...pipeline];
   for (const i of steps) next[i] = { ...next[i], bypassed };
   return { ...config, pipeline: next };
 }
 
-/** Filtri di Studio in bypass (definiti ma fuori dalla pipeline) che riguardano un canale. */
+/**
+ * Filtri in bypass (definiti ma fuori dalla pipeline) che riguardano un canale: quelli di Studio
+ * (il nome dice i canali) e quelli spenti con il promemoria (che ricorda le uscite).
+ */
 export function parkedStudioFilters(config: CamillaConfig, channel: number): string[] {
   const out: string[] = [];
   for (const name of Object.keys(config.filters ?? {})) {
     const studio = parseStudioName(name);
-    if (!studio || !studio.channels.includes(channel)) continue;
-    if (stepsUsing(config, name).length === 0) out.push(name);
+    if (studio) {
+      if (studio.channels.includes(channel) && stepsUsing(config, name).length === 0) out.push(name);
+    } else if (isParked(config, name) && (readMarker(config.filters?.[name])?.outputs ?? []).includes(channel)) {
+      out.push(name);
+    }
   }
   return out;
+}
+
+/** Canali di un filtro in bypass (dal nome per quelli di Studio, dal promemoria per gli altri). */
+export function parkedChannels(config: CamillaConfig, name: string): number[] {
+  return parseStudioName(name)?.channels ?? readMarker(config.filters?.[name])?.outputs ?? [];
 }
 
 // ---------------------------------------------------------------------------

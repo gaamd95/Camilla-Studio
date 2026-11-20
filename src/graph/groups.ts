@@ -172,14 +172,3 @@ export function entityFrames(graph: Graph, view: Graph, config: CamillaConfig): 
   return frames;
 }
 
-/**
- * Blocchi da mettere in bypass insieme a `ids`: in CamillaDSP il bypass vale per lo step intero,
- * quindi un blocco di un'entità con più filtri porta con sé tutti i blocchi della stessa entità
- * (altrimenti alla compilazione lo step si dividerebbe in tre).
- */
-export function bypassTargets(graph: Graph, ids: readonly string[]): string[] {
-  const entities = new Set(graph.nodes.filter((n) => ids.includes(n.id) && n.entity).map((n) => n.entity));
-  const out = new Set(ids);
-  for (const n of graph.nodes) if (n.entity && entities.has(n.entity) && n.kind === "block") out.add(n.id);
-  return [...out];
-}
