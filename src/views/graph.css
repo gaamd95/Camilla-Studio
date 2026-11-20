@@ -578,3 +578,9 @@
 
 .gr-entity-name { cursor: grab; touch-action: none; }
 .gr-entity-name:active { cursor: grabbing; }
+
+/* Mute dell'uscita (riga dell'ultimo mixer) sul nodo di uscita */
+.gr-io-mute { position: absolute; top: 3px; right: 3px; min-width: 13px; height: 14px; padding: 0 2px; border: 1px solid var(--line); border-radius: 3px; background: transparent; color: var(--text-dim); font: 700 9px/12px inherit; cursor: pointer; }
+.gr-io-mute:hover { color: var(--text); }
+.gr-io-mute[aria-pressed="true"] { background: rgba(255, 77, 79, 0.16); color: var(--red); border-color: var(--red); }
+.gr-node[data-kind="output"]:has(.gr-io-mute) .gr-node-label { padding-right: 10px; letter-spacing: -0.1px; }

@@ -14,7 +14,7 @@ import {
   fitPipelineToDevices,
   createFirstMixer,
 } from "../pipeline/edit.ts";
-import { applyStructural, clearError, redo, undo, useEq } from "../state/eq.ts";
+import { applyStructural, clearError, endGesture, previewStructural, redo, undo, useEq } from "../state/eq.ts";
 import { useChannelLabels } from "../state/labels.ts";
 import { useStudio } from "../state/store.ts";
 import type { CamillaConfig, Mixer } from "../types/camilla.ts";
@@ -105,6 +105,8 @@ function Inspector({ config, name, cell, label, outName, liveDb, onPreview, onSe
         max={PATCH_MAX_DB}
         step={0.1}
         onCommit={(v) => onSet(clampUi(v))}
+        onLive={(v) => previewStructural(setMixerSourceGain(useStudio.getState().config ?? config, name, cell.dest, cell.channel, clampUi(v)))}
+        onLiveEnd={endGesture}
       />
       <input
         type="range"
@@ -223,13 +225,16 @@ function MixerMatrix({ name, mixer, config, mode }: { name: string; mixer: Mixer
       if (w) window.clearTimeout(w.timer);
       const step = e.shiftKey ? WHEEL_FINE : WHEEL;
       const db = clampUi(base + (wheelDeltaY(e) < 0 ? step : -step));
+      // ogni scatto va subito a CamillaDSP; alla fine della rotella una sola voce di Annulla
       const timer = window.setTimeout(() => {
         wheel.current = null;
         setPreview(null);
-        sendGain(dest, channel, db);
+        endGesture();
       }, WHEEL_DEBOUNCE_MS);
       wheel.current = { timer, key, db };
       setPreview({ key, db });
+      const { config: c, name: n } = latest.current;
+      previewStructural(setMixerSourceGain(c, n, dest, channel, db));
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => {

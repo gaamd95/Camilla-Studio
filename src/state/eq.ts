@@ -201,6 +201,41 @@ function sendFullConfig(config: CamillaConfig): void {
   });
 }
 
+/** Invii "dal vivo" di config intere (guadagni del mixer con la rotella): uno alla volta, solo l'ultimo. */
+const structuralLive: { busy: boolean; next: CamillaConfig | null } = { busy: false, next: null };
+function sendLatest(config: CamillaConfig): void {
+  if (structuralLive.busy) {
+    structuralLive.next = config;
+    return;
+  }
+  structuralLive.busy = true;
+  live
+    .applyConfig(config)
+    .catch((error: unknown) => useEq.setState({ error: describeError(error) }))
+    .finally(() => {
+      structuralLive.busy = false;
+      const next = structuralLive.next;
+      structuralLive.next = null;
+      if (next) sendLatest(next);
+      else scheduleVerify();
+    });
+}
+
+/**
+ * Cambio di config da far sentire subito durante un gesto (rotella su un guadagno del mixer): la
+ * config va a CamillaDSP senza accodarsi (conta solo l'ultima) e `endGesture` lascia una sola voce
+ * di cronologia.
+ */
+export function previewStructural(next: CamillaConfig): void {
+  if (editBlocked()) return;
+  const current = currentConfig();
+  if (!current || next === current) return;
+  if (!gesture) gesture = { before: current };
+  useStudio.setState({ config: next });
+  if (useEq.getState().error) useEq.setState({ error: null });
+  sendLatest(next);
+}
+
 /** Porta config di lavoro e CamillaDSP su `target` con il minor disturbo possibile. */
 function transition(target: CamillaConfig): void {
   const current = currentConfig();

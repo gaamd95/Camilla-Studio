@@ -77,7 +77,7 @@ import {
   toggleMixerSource,
   uniqueName,
 } from "../pipeline/edit.ts";
-import { applyStructural, clearError, commitParameters, redo, undo, useEq } from "../state/eq.ts";
+import { applyStructural, clearError, commitParameters, endGesture, previewStructural, redo, undo, useEq } from "../state/eq.ts";
 import { activeConfigName, effectiveMeta, setMetaDraft, useConfigFiles } from "../state/configFiles.ts";
 import { useChannelLabels } from "../state/labels.ts";
 import { useStudio } from "../state/store.ts";
@@ -823,6 +823,11 @@ function MixCableEditor({ sel, at, config, locked, onClose }: { sel: Extract<Sel
         step={0.5}
         value={Number.isFinite(db) ? db : -60}
         onCommit={(v) => applyStructural(setMixerSourceGain(config, mixer, dest, channel, v))}
+        onLive={(v) => {
+          const c = useStudio.getState().config;
+          if (c) previewStructural(setMixerSourceGain(c, mixer, dest, channel, v));
+        }}
+        onLiveEnd={endGesture}
       />
       <label className="pl-check">
         <input type="checkbox" checked={source.inverted === true} onChange={(e) => applyStructural(setMixerSourceInverted(config, mixer, dest, channel, e.currentTarget.checked))} />
@@ -1072,7 +1077,8 @@ export function PipelineGraphView() {
     }
   };
   /** Rotella su un valore: anteprima locale e un solo invio dopo l'ultimo scatto. */
-  const nudge = (key: string, base: number, next: (cur: number) => number, apply: (v: number) => void) => {
+  /** `live`: chiamata a ogni scatto con il valore nuovo (per farlo sentire subito). */
+  const nudge = (key: string, base: number, next: (cur: number) => number, apply: (v: number) => void, live?: (v: number) => void) => {
     const w = wheelRef.current;
     if (w && w.key !== key) {
       window.clearTimeout(w.timer);
@@ -1088,6 +1094,7 @@ export function PipelineGraphView() {
     }, WHEEL_DEBOUNCE_MS);
     wheelRef.current = { key, value, timer, apply };
     setPreview({ key, value });
+    live?.(value);
   };
   useEffect(
     () => () => {
@@ -1351,9 +1358,10 @@ export function PipelineGraphView() {
           const cell = patchCells(config.mixers![node.mixer!])[dest]?.[channel];
           if (cell?.connected) {
             const mixer = node.mixer!;
-            nudge(`m:${mixer}|${dest}|${channel}`, Number.isFinite(cell.db) ? cell.db : PATCH_MIN_DB, (cur) => clampMixerDb(cur + dir * (e.shiftKey ? 0.1 : 0.5)), (v) => {
+            // ogni scatto va subito a CamillaDSP; alla fine della rotella una sola voce di Annulla
+            nudge(`m:${mixer}|${dest}|${channel}`, Number.isFinite(cell.db) ? cell.db : PATCH_MIN_DB, (cur) => clampMixerDb(cur + dir * (e.shiftKey ? 0.1 : 0.5)), () => endGesture(), (v) => {
               const c = useStudio.getState().config;
-              if (c) applyStructural(setMixerSourceGain(c, mixer, dest, channel, v));
+              if (c) previewStructural(setMixerSourceGain(c, mixer, dest, channel, v));
             });
             return;
           }
@@ -2460,6 +2468,34 @@ export function PipelineGraphView() {
                   <>
                     <span className="gr-node-label">{labelOf(n)}</span>
                     <NodeMeter side={n.kind === "input" ? "capture" : "playback"} channel={n.channel ?? 0} className="gr-io-meter" />
+                    {n.kind === "output" && (() => {
+                      // mute dell'uscita = mute della riga nell'ultimo mixer (lo stesso "M" della Matrice)
+                      const steps = config.pipeline ?? [];
+                      const at = steps.map((s) => s.type).lastIndexOf("Mixer");
+                      const mixName = at >= 0 ? (steps[at] as { name: string }).name : null;
+                      const mixDef = mixName ? config.mixers?.[mixName] : undefined;
+                      const ch = n.channel ?? 0;
+                      if (!mixName || !mixDef || ch >= mixDef.channels.out) return null;
+                      const muted = mutedOutputs(mixDef)[ch] === true;
+                      return (
+                        <button
+                          type="button"
+                          className="gr-io-mute"
+                          data-ui
+                          aria-pressed={muted}
+                          title={muted ? t("Riattiva l'uscita {name}", { name: labelOf(n) }) : t("Silenzia l'uscita {name}", { name: labelOf(n) })}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (refuseIfLocked()) return;
+                            const c = useStudio.getState().config;
+                            if (c) applyStructural(setMixerDestMute(c, mixName, ch, !muted));
+                          }}
+                        >
+                          M
+                        </button>
+                      );
+                    })()}
                   </>
                 )}
                 {Array.from({ length: counts.inputs }, (_, i) => {

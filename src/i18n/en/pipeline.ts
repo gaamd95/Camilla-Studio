@@ -226,5 +226,6 @@ const en: Record<string, string> = {
   "Uscite su cui agisce": "Outputs it acts on",
   "Valore di {name}": "Value of {name}",
   "L'entità viene aggiunta in coda alla pipeline; poi si può trascinare dove serve e aggiungere altri filtri.": "The entity is added at the end of the pipeline; then you can drag it where it belongs and add more filters.",
+  "Riattiva l'uscita {name}": "Unmute output {name}",
 };
 export default en;
