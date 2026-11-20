@@ -258,7 +258,12 @@ export function layoutWithEntities(view: Graph, real: Graph, config: CamillaConf
     placed.push(u);
   }
 
-  // 4. ogni uscita con la porta alla stessa altezza della porta che la alimenta (cavo dritto)
+  // 4. colonne centrate: la colonna più alta (di solito le entità) resta dov'è; le altre si mettono al
+  //    baricentro dei nodi a cui sono collegate (a sinistra: quelli che alimentano, a destra: quelli da
+  //    cui ricevono), poi si allargano quel tanto che basta per non sovrapporsi
+  centerColumns(units, view, layout);
+
+  // 5. ogni uscita con la porta alla stessa altezza della porta che la alimenta (cavo dritto)
   const outputs = view.nodes.filter((n) => n.kind === "output" && layout[n.id]);
   const target = new Map<string, number>();
   for (const o of outputs) {
@@ -269,12 +274,91 @@ export function layoutWithEntities(view: Graph, real: Graph, config: CamillaConf
     const into = portPoint(o, config, { x: 0, y: 0 }, "in", 0).y;
     target.set(o.id, from - into);
   }
+  // impilate senza accavallarsi, poi tutto il gruppo spostato in modo da restare centrato sulle porte
+  const sorted = outputs.slice().sort((a, b) => (target.get(a.id) ?? layout[a.id].y) - (target.get(b.id) ?? layout[b.id].y));
   let floor = -Infinity;
-  for (const o of outputs.slice().sort((a, b) => (target.get(a.id) ?? layout[a.id].y) - (target.get(b.id) ?? layout[b.id].y))) {
-    const y = Math.max(target.get(o.id) ?? layout[o.id].y, floor);
+  let drift = 0;
+  for (const o of sorted) {
+    const want = target.get(o.id) ?? layout[o.id].y;
+    const y = Math.max(want, floor);
+    drift += y - want;
     layout[o.id] = { x: layout[o.id].x, y };
-    floor = Math.ceil((y + size(o.id).h + 10) / GRID) * GRID;
+    floor = y + size(o.id).h + 10;
+  }
+  if (sorted.length > 0 && drift > 0) {
+    const shift = drift / sorted.length;
+    for (const o of sorted) layout[o.id] = { x: layout[o.id].x, y: layout[o.id].y - shift };
   }
   return layout;
+}
+
+/**
+ * Colonne (unità che si sovrappongono in orizzontale) centrate sui vicini. Ancora: la colonna più
+ * alta; le colonne a sinistra si mettono al baricentro di ciò che alimentano, quelle a destra di ciò
+ * da cui ricevono. Dentro una colonna l'ordine resta quello di partenza e nessuno si sovrappone.
+ */
+function centerColumns(units: Unit[], view: Graph, layout: Layout): void {
+  if (units.length < 2) return;
+  const unitOf = new Map<string, Unit>();
+  for (const u of units) for (const id of u.ids) unitOf.set(id, u);
+  // colonne: intervalli orizzontali che si sovrappongono
+  const byX = units.slice().sort((a, b) => a.x - b.x);
+  const columns: Unit[][] = [];
+  let end = -Infinity;
+  for (const u of byX) {
+    if (columns.length > 0 && u.x < end - 1) {
+      columns[columns.length - 1].push(u);
+      end = Math.max(end, u.r);
+    } else {
+      columns.push([u]);
+      end = u.r;
+    }
+  }
+  if (columns.length < 2) return;
+  const height = (col: Unit[]) => Math.max(...col.map((u) => u.b)) - Math.min(...col.map((u) => u.y));
+  let anchor = 0;
+  columns.forEach((col, i) => {
+    if (height(col) > height(columns[anchor])) anchor = i;
+  });
+  const center = (u: Unit) => (u.y + u.b) / 2;
+  const move = (u: Unit, dy: number) => {
+    if (dy === 0) return;
+    for (const id of u.ids) layout[id] = { x: layout[id].x, y: layout[id].y + dy };
+    u.y += dy;
+    u.b += dy;
+  };
+  /** Baricentro dei vicini già sistemati (dall'altro lato della colonna), o null. */
+  const wanted = (u: Unit, side: "right" | "left", done: Set<Unit>): number | null => {
+    const ys: number[] = [];
+    for (const c of view.cables) {
+      const from = unitOf.get(c.from.node);
+      const to = unitOf.get(c.to.node);
+      if (side === "right" && from === u && to && to !== u && done.has(to)) ys.push(center(to));
+      if (side === "left" && to === u && from && from !== u && done.has(from)) ys.push(center(from));
+    }
+    return ys.length > 0 ? ys.reduce((a, b) => a + b, 0) / ys.length : null;
+  };
+  const place = (col: Unit[], side: "right" | "left", done: Set<Unit>) => {
+    const targets = col.map((u) => ({ u, c: wanted(u, side, done) ?? center(u) }));
+    targets.sort((a, b) => a.c - b.c || a.u.y - b.u.y);
+    // dall'alto: ognuno al suo baricentro, spinto giù se tocca il precedente
+    let floor = -Infinity;
+    let drift = 0;
+    for (const { u, c } of targets) {
+      const h = u.b - u.y;
+      const top = Math.max(c - h / 2, floor);
+      drift += top - (c - h / 2);
+      move(u, top - u.y);
+      floor = u.b + 30;
+    }
+    // il gruppo spinto in giù torna su di metà, così resta centrato sui baricentri
+    if (drift > 0) for (const { u } of targets) move(u, -drift / targets.length);
+    for (const { u } of targets) done.add(u);
+  };
+  const done = new Set<Unit>(columns[anchor]);
+  for (let i = anchor - 1; i >= 0; i--) place(columns[i], "right", done);
+  for (let i = anchor + 1; i < columns.length; i++) place(columns[i], "left", done);
+  // sulla griglia, come lo Snap
+  for (const u of units) move(u, snap(u.y) - u.y);
 }
 

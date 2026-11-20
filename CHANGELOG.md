@@ -32,7 +32,9 @@ above it. The section text becomes the GitHub release notes.
 ### Changed
 
 - Graph auto layout: each entity is laid out as one solid block (its blocks on one row, centred), frames
-  never overlap, and every output lines up with the port that feeds it.
+  never overlap; columns are centred on what they connect to (inputs and mixer in the middle of the
+  entities they feed, a "Main out" entity in the middle of what it receives) and the outputs are stacked
+  centred on the block that feeds them.
 
 ## [0.10.0] - 2026-11-20
 

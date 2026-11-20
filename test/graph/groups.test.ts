@@ -202,3 +202,29 @@ describe("disposizione automatica con le entità come blocchi fisici", () => {
     expect(await check(config)).toBe(4);
   });
 });
+
+describe("disposizione automatica centrata (EVO 16)", () => {
+  it("mixer al centro delle entità, Main out al centro di ciò che riceve, uscite centrate", async () => {
+    const { readFileSync } = await import("node:fs");
+    const YAML = (await import("yaml")).default;
+    const { nodeSize } = await import("../../src/graph/model.ts");
+    const { layoutWithEntities } = await import("../../src/graph/groups.ts");
+    const config = YAML.parse(readFileSync(new URL("../../scripts/demo/evo16.yml", import.meta.url), "utf8")) as CamillaConfig;
+    const real = graphFromConfig(config);
+    const view = collapseGraph(real, config).graph;
+    const layout = layoutWithEntities(view, real, config);
+    const byId = new Map(view.nodes.map((n) => [n.id, n]));
+    const mid = (id: string) => layout[id].y + nodeSize(byId.get(id)!, config).h / 2;
+    const frames = entityFrames(real, view, config);
+    const perOutput = frames.filter((f) => !["Subs", "Main out"].includes(f.name));
+    const entityMids = perOutput.map((f) => mid(f.nodes[0]));
+    const stackMid = (Math.min(...entityMids) + Math.max(...entityMids)) / 2;
+    const mixer = view.nodes.find((n) => n.kind === "mixer")!;
+    expect(Math.abs(mid(mixer.id) - stackMid)).toBeLessThan(60);
+    const mainOut = frames.find((f) => f.name === "Main out")!;
+    expect(Math.abs(mid(mainOut.nodes[0]) - stackMid)).toBeLessThan(60);
+    const outs = view.nodes.filter((n) => n.kind === "output").map((n) => mid(n.id));
+    const outsMid = (Math.min(...outs) + Math.max(...outs)) / 2;
+    expect(Math.abs(outsMid - mid(mainOut.nodes[mainOut.nodes.length - 1]))).toBeLessThan(40);
+  });
+});
