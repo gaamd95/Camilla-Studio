@@ -10,7 +10,8 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..")
 
 // install.ps1 vero (Windows PowerShell 5.1), in una copia del repository e in cartelle temporanee.
 // Le funzioni si provano caricando lo script con CAMILLA_STUDIO_INSTALL_LIB=1 (non esegue nulla).
-describe.skipIf(process.platform !== "win32")("install.ps1: scelta della config esistente (#2)", () => {
+// ogni prova avvia un PowerShell vero: sui runner Windows di GitHub può superare i 5 s predefiniti
+describe.skipIf(process.platform !== "win32")("install.ps1: scelta della config esistente (#2)", { timeout: 30_000 }, () => {
   let dir: string;
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
