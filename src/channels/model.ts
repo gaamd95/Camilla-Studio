@@ -1,7 +1,7 @@
 // Camilla Studio - modello della vista "Canali": una strip per uscita più il Main.
 // Funzione pura: riusa le catene di `computeChannelChain` / `computeViewChain`.
 
-import { ownGainIn } from "./mute.ts";
+import { outputItems, ownGainIn } from "./mute.ts";
 import { gainFactor } from "../eq/chain.ts";
 import type { ChainItem, ChannelChain } from "../eq/chain.ts";
 import { linToDb } from "../eq/freq.ts";
@@ -191,27 +191,29 @@ export function buildStrips(
   labels: StripLabels,
 ): StripModel[] {
   const outputs = chains.length;
+  // le strisce d'ingresso hanno la loro fila: non compaiono nel Main né nelle uscite
+  const mainItems = outputItems(config, main.items);
   const strips: StripModel[] = [
     {
       channel: MAIN_CHANNEL,
       isMain: true,
       title: "MAIN",
       source: null,
-      blocks: buildBlocks(main.items, MAIN_CHANNEL, true),
+      blocks: buildBlocks(mainItems, MAIN_CHANNEL, true),
       hasMain: false,
       ownGain: null,
     },
   ];
   chains.forEach((chain, channel) => {
-    const own = chain.items.filter((i) => i.kind !== "mixer" && !coversAllOutputs(i.usedByOutputs, outputs));
-    const ownGain = ownGainIn(chain.items, channel, outputs);
+    const own = outputItems(config, chain.items).filter((i) => !coversAllOutputs(i.usedByOutputs, outputs));
+    const ownGain = ownGainIn(config, chain.items, channel, outputs);
     strips.push({
       channel,
       isMain: false,
       title: labels.playback[channel] ?? `Out ${channel + 1}`,
       source: sourceText(config, chain, channel, labels),
       blocks: buildBlocks(own, channel, false),
-      hasMain: main.items.length > 0,
+      hasMain: mainItems.length > 0,
       ownGain,
     });
   });

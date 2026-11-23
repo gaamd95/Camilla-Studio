@@ -3,6 +3,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerE
 import { addOwnGain, CH_GAIN_MAX_DB, CH_GAIN_MIN_DB } from "../channels/edit.ts";
 import { buildStrips, formatSignedDb, gainDb } from "../channels/model.ts";
 import { muteTitle, muteWhere, outputMute, setOutputMute } from "../channels/mute.ts";
+import { addInputGain, inputChannelCount, inputGainOf, inputGainParams, inputMuteTitle, setInputMute } from "../channels/inputs.ts";
 import type { BlockModel, StripModel } from "../channels/model.ts";
 import { DelayEditor } from "../components/DelayEditor.tsx";
 import { GainEditor } from "../components/GainEditor.tsx";
@@ -213,6 +214,54 @@ function BlockButton({
       <span className="ch-block-label">{block.label}</span>
       {block.detail && <span className="ch-block-detail">{block.detail}</span>}
     </button>
+  );
+}
+
+/** Striscia d'ingresso (issue #13): misuratore di cattura, Gain d'ingresso prima del mixer, mute. */
+function InputStrip({ channel, label, last }: { channel: number; label: string; last: boolean }) {
+  const config = useStudio((s) => s.config);
+  if (!config) return null;
+  const name = inputGainOf(config, channel);
+  const params = inputGainParams(config, channel);
+  const muted = params?.mute === true;
+  return (
+    <section className="ch-strip" data-input="true" data-last-input={last} aria-label={label}>
+      <header className="ch-head">
+        <h2 title={label}>{label}</h2>
+        <span className="ch-source" title={t("Ingresso: agisce prima del mixer, su tutte le uscite che lo usano")}>
+          {t("ingresso")}
+        </span>
+      </header>
+      <div className="ch-blocks">
+        <span className="ch-empty">{t("prima del mixer")}</span>
+      </div>
+      <footer className="ch-foot">
+        <div className="ch-levels">
+          <div className="ch-meter">
+            <MeterBank side="capture" labels={[label]} indices={[channel]} />
+          </div>
+          {name && params ? <ChannelFader name={name} label={label} params={params} /> : null}
+        </div>
+        <div className="ch-gain-row">
+          <button
+            type="button"
+            className="ch-mute"
+            aria-pressed={muted}
+            title={inputMuteTitle(muted, label)}
+            onClick={() => applyStructural(setInputMute(config, channel, !muted))}
+          >
+            M
+          </button>
+          {name && params ? (
+            <span className="ch-db">{formatSignedDb(gainDb(params))}</span>
+          ) : (
+            <button type="button" className="ghost-button ch-add-gain" onClick={() => applyStructural(addInputGain(config, channel).config)}>
+              {t("Aggiungi guadagno")}
+            </button>
+          )}
+        </div>
+      </footer>
+    </section>
   );
 }
 
@@ -443,6 +492,9 @@ export function ChannelsView() {
         <LabelEditor side="playback" />
       </div>
       <div className="ch-console">
+        {Array.from({ length: inputChannelCount(config) }, (_, c) => (
+          <InputStrip key={`in${c}`} channel={c} label={capture[c] ?? `In ${c + 1}`} last={c === inputChannelCount(config) - 1} />
+        ))}
         {strips.map((strip) => {
           const f = strip.ownGain ? config.filters?.[strip.ownGain] : undefined;
           return (

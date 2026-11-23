@@ -4,8 +4,10 @@ import { NumberField } from "../components/NumberField.tsx";
 import { PATCH_MAX_DB, PATCH_MIN_DB, formatGain, patchCells } from "../mixer/patch.ts";
 import type { PatchCell } from "../mixer/patch.ts";
 import { rowMuted, setRowMute } from "../channels/mute.ts";
+import { inputChannelCount, inputMuteTitle, inputMuted, setInputMute } from "../channels/inputs.ts";
 import {
   clampMixerDb,
+  mixerSteps,
   setMixerSourceGain,
   setMixerSourceInverted,
   setMixerSourceMute,
@@ -173,6 +175,7 @@ function MixerMatrix({ name, mixer, config, mode }: { name: string; mixer: Mixer
   const playbackLabels = useChannelLabels("playback");
   const mixerNames = (config.pipeline ?? []).flatMap((s) => (s.type === "Mixer" ? [s.name] : []));
   const isFirst = mixerNames[0] === name || mixerNames.length === 0;
+  const inputsMixer = mixerSteps(config)[0] === name;
   const isLast = mixerNames[mixerNames.length - 1] === name || mixerNames.length === 0;
   const inLabel = (i: number) => (isFirst ? captureLabels[i] : undefined) ?? `In ${i + 1}`;
   const outLabel = (i: number) => {
@@ -351,11 +354,26 @@ function MixerMatrix({ name, mixer, config, mode }: { name: string; mixer: Mixer
           style={{ gridTemplateColumns: `minmax(56px, auto) repeat(${ins.length}, var(--mx-col)) 76px` }}
         >
           <div className="mx-corner" />
-          {ins.map((i) => (
-            <div key={i} className="mx-colhead" role="columnheader" title={inLabel(i)}>
-              {inLabel(i)}
-            </div>
-          ))}
+          {ins.map((i) => {
+            // primo mixer: le colonne sono gli ingressi del DSP, con il loro mute (issue #13)
+            const inMuted = inputsMixer && inputMuted(config, i);
+            return (
+              <div key={i} className="mx-colhead" role="columnheader" title={inLabel(i)} data-muted={inMuted}>
+                <span className="mx-colname">{inLabel(i)}</span>
+                {inputsMixer && i < inputChannelCount(config) && (
+                  <button
+                    type="button"
+                    className="mute-button mx-colmute"
+                    aria-pressed={inMuted}
+                    title={inputMuteTitle(inMuted, inLabel(i))}
+                    onClick={() => send(setInputMute(config, i, !inMuted))}
+                  >
+                    M
+                  </button>
+                )}
+              </div>
+            );
+          })}
           <div className="mx-headcap" />
           {cells.map((row, dest) => {
             const rowMuted = outMuted[dest] === true;

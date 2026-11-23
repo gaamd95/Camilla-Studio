@@ -6,6 +6,7 @@
 // (creato se manca); riattivare toglie il mute da tutti e due.
 
 import { addOwnGain } from "./edit.ts";
+import { isInputStep } from "./inputs.ts";
 import { computeChannelChain, outputChannelCount } from "../eq/chain.ts";
 import type { ChainItem } from "../eq/chain.ts";
 import { coversAllOutputs } from "../eq/plot.ts";
@@ -13,9 +14,14 @@ import { isDestMuted, mixerSteps, setMixerDestMute } from "../pipeline/edit.ts";
 import type { CamillaConfig, GainParameters } from "../types/camilla.ts";
 import { t } from "../i18n/index.ts";
 
+/** Item della catena di un'uscita che appartengono all'uscita: niente mixer, niente strisce d'ingresso. */
+export function outputItems(config: CamillaConfig, items: readonly ChainItem[]): ChainItem[] {
+  return items.filter((i) => i.kind !== "mixer" && !isInputStep(config.pipeline?.[i.stepIndex]));
+}
+
 /** Primo Gain usato solo da questa uscita, tra gli item della sua catena (null se non c'è). */
-export function ownGainIn(items: readonly ChainItem[], channel: number, outputs: number): string | null {
-  const own = items.filter((i) => i.kind !== "mixer" && !coversAllOutputs(i.usedByOutputs, outputs));
+export function ownGainIn(config: CamillaConfig, items: readonly ChainItem[], channel: number, outputs: number): string | null {
+  const own = outputItems(config, items).filter((i) => !coversAllOutputs(i.usedByOutputs, outputs));
   const gain = own.find((i) => i.kind === "gain" && !i.shared && i.usedByOutputs.length === 1 && i.usedByOutputs[0] === channel);
   return gain?.name ?? null;
 }
@@ -23,7 +29,7 @@ export function ownGainIn(items: readonly ChainItem[], channel: number, outputs:
 /** Il Gain proprio dell'uscita `channel` (lo stesso che la pagina Canali mostra col fader). */
 export function ownGainOf(config: CamillaConfig, channel: number): string | null {
   const chain = computeChannelChain(config, channel, []);
-  return ownGainIn(chain.items, channel, outputChannelCount(config));
+  return ownGainIn(config, chain.items, channel, outputChannelCount(config));
 }
 
 /** L'ultimo mixer attivo: le sue uscite sono le uscite del DSP. */

@@ -208,3 +208,8 @@ g[data-sel="true"] > .mx-cable { stroke-width: 5; opacity: 1; }
     min-width: 36px;
     min-height: 36px;
   } }
+/* mute degli ingressi in testa alle colonne del primo mixer (issue #13) */
+.mx-colhead { flex-direction: column; gap: 3px; align-items: center; justify-content: flex-end; }
+.mx-colname { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mx-colhead[data-muted="true"] .mx-colname { color: var(--text-faint); text-decoration: line-through; }
+.mx-colmute { flex: none; width: auto; font-size: 10px; padding: 1px 8px; min-width: 0; }

@@ -599,3 +599,6 @@
 .gr-peek-more { min-height: 0 !important; height: 20px; min-width: 22px; display: inline-flex; align-items: center; justify-content: center; }
 .gr-peek-node .gr-node-text { padding-right: 20px; min-width: 0; }
 .gr-peek-node .gr-node-label { overflow: hidden; text-overflow: ellipsis; }
+/* mute degli ingressi (issue #13): stesso tasto delle uscite */
+.gr-node[data-kind="input"]:has(.gr-io-mute) .gr-node-label { margin-right: 22px; }
+.gr-node[data-kind="input"]:has(.gr-io-mute) .gr-io-meter { right: 30px; }

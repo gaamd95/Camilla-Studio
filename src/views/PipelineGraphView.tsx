@@ -14,6 +14,7 @@ import { MAIN_CHANNEL, eqChannelFor } from "../eq/plot.ts";
 import { outputChannelCount } from "../eq/chain.ts";
 import { PATCH_MIN_DB, patchCells } from "../mixer/patch.ts";
 import { muteTitle, outputMute, rowMuted, setOutputMute, setRowMute } from "../channels/mute.ts";
+import { inputMuteTitle, inputMuted, setInputMute } from "../channels/inputs.ts";
 import { EQ_TYPES, glyphFor, parsePrimary, primaryDef, primaryNumber, stepPrimary, typeLabel, withPrimary } from "../filters/catalog.ts";
 import type { PaletteEntry, Params, PrimaryDef } from "../filters/catalog.ts";
 import { readableDb } from "./MixerView.tsx";
@@ -2493,6 +2494,29 @@ export function PipelineGraphView() {
                   <>
                     <span className="gr-node-label">{labelOf(n)}</span>
                     <NodeMeter side={n.kind === "input" ? "capture" : "playback"} channel={n.channel ?? 0} className="gr-io-meter" />
+                    {n.kind === "input" && (() => {
+                      // mute dell'ingresso: lo stesso "M" di Canali e Mixer (Gain d'ingresso prima del mixer)
+                      const ch = n.channel ?? 0;
+                      const muted = inputMuted(config, ch);
+                      return (
+                        <button
+                          type="button"
+                          className="gr-io-mute"
+                          data-ui
+                          aria-pressed={muted}
+                          title={inputMuteTitle(muted, labelOf(n))}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (refuseIfLocked()) return;
+                            const c = useStudio.getState().config;
+                            if (c) applyStructural(setInputMute(c, ch, !muted));
+                          }}
+                        >
+                          M
+                        </button>
+                      );
+                    })()}
                     {n.kind === "output" && (() => {
                       // mute dell'uscita: lo stesso "M" di Canali e Mixer (riga dell'ultimo mixer o Gain del canale)
                       const ch = n.channel ?? 0;
