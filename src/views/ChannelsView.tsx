@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { addOwnGain, CH_GAIN_MAX_DB, CH_GAIN_MIN_DB } from "../channels/edit.ts";
 import { buildStrips, formatSignedDb, gainDb } from "../channels/model.ts";
+import { muteTitle, muteWhere, outputMute, setOutputMute } from "../channels/mute.ts";
 import type { BlockModel, StripModel } from "../channels/model.ts";
 import { DelayEditor } from "../components/DelayEditor.tsx";
 import { GainEditor } from "../components/GainEditor.tsx";
@@ -267,24 +268,31 @@ function Strip({
               <ChannelFader name={strip.ownGain} label={strip.title} params={gainParams} />
             ) : null}
           </div>
-          {strip.ownGain && gainParams ? (
-            <div className="ch-gain-row">
-              <button
-                type="button"
-                className="ch-mute"
-                aria-pressed={gainParams.mute === true}
-                title={t("Muto (sul filtro Gain del canale)")}
-                onClick={() => commitParameters(strip.ownGain!, asParams({ ...gainParams, mute: !gainParams.mute }))}
-              >
-                M
-              </button>
+          <div className="ch-gain-row">
+            {config && (() => {
+              // stesso stato del Mixer e del Grafo: muta se lo è nel mixer o sul Gain del canale
+              const mute = outputMute(config, strip.channel);
+              return (
+                <button
+                  type="button"
+                  className="ch-mute"
+                  aria-pressed={mute.muted}
+                  data-where={muteWhere(mute) ?? undefined}
+                  title={muteTitle(mute, strip.title)}
+                  onClick={() => applyStructural(setOutputMute(config, strip.channel, !mute.muted))}
+                >
+                  M
+                </button>
+              );
+            })()}
+            {strip.ownGain && gainParams ? (
               <span className="ch-db">{formatSignedDb(gainDb(gainParams))}</span>
-            </div>
-          ) : (
-            <button type="button" className="ghost-button ch-add-gain" onClick={addGain} disabled={!config}>
-              {t("Aggiungi guadagno")}
-            </button>
-          )}
+            ) : (
+              <button type="button" className="ghost-button ch-add-gain" onClick={addGain} disabled={!config}>
+                {t("Aggiungi guadagno")}
+              </button>
+            )}
+          </div>
         </footer>
       )}
     </section>

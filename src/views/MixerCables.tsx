@@ -19,6 +19,8 @@ export interface MixerCablesProps {
   onDisconnect: (dest: number, channel: number) => void;
   onReset: (dest: number, channel: number) => void;
   onToggleDestMute: (dest: number, mute: boolean) => void;
+  /** Stato del mute di un'uscita (per il mixer d'uscita include il Gain del canale); di default quello della riga. */
+  destMuted?: (dest: number) => boolean;
 }
 
 /** Valore leggibile: "−3,0 dB". */
@@ -146,7 +148,7 @@ export function MixerCables(p: MixerCablesProps) {
       ))}
 
       {layout.outputs.map((n, i) => {
-        const muted = isDestMuted(mixer, i);
+        const muted = p.destMuted ? p.destMuted(i) : isDestMuted(mixer, i);
         return (
           <g
             key={`o${i}`}

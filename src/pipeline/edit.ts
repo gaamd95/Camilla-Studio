@@ -465,7 +465,7 @@ export interface DeviceFit {
 }
 
 /** Mixer attivi della pipeline, in ordine. I bypassati non contano: CamillaDSP li salta. */
-function mixerSteps(config: CamillaConfig): string[] {
+export function mixerSteps(config: CamillaConfig): string[] {
   return (config.pipeline ?? []).flatMap((s) => (s.type === "Mixer" && !s.bypassed && config.mixers?.[s.name] ? [s.name] : []));
 }
 

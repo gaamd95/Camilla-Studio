@@ -12,7 +12,8 @@ import { EqEditor } from "../components/EqEditor.tsx";
 import { NodeMeter } from "../components/NodeMeter.tsx";
 import { MAIN_CHANNEL, eqChannelFor } from "../eq/plot.ts";
 import { outputChannelCount } from "../eq/chain.ts";
-import { PATCH_MIN_DB, mutedOutputs, patchCells } from "../mixer/patch.ts";
+import { PATCH_MIN_DB, patchCells } from "../mixer/patch.ts";
+import { muteTitle, outputMute, rowMuted, setOutputMute, setRowMute } from "../channels/mute.ts";
 import { EQ_TYPES, glyphFor, parsePrimary, primaryDef, primaryNumber, stepPrimary, typeLabel, withPrimary } from "../filters/catalog.ts";
 import type { PaletteEntry, Params, PrimaryDef } from "../filters/catalog.ts";
 import { readableDb } from "./MixerView.tsx";
@@ -71,7 +72,6 @@ import {
   renameFilter,
   renameProcessor,
   setMixerChannelCounts,
-  setMixerDestMute,
   setMixerSourceGain,
   setMixerSourceInverted,
   setMixerSourceMute,
@@ -384,14 +384,14 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
         {mixer && (
           <fieldset className="gr-fieldset gr-mx-mutes" disabled={ctx.locked}>
             <span className="gr-label">{t("Uscite mute")}</span>
-            {mutedOutputs(mixer).map((muted, dest) => {
+            {Array.from({ length: mixer.channels.out }, (_, dest) => rowMuted(config, node.mixer!, dest)).map((muted, dest) => {
               const outName = mixer.labels?.[dest]?.trim() || `Out ${dest + 1}`;
               return (
                 <label key={dest} className="pl-check" title={t("Silenzia l'uscita {name}", { name: outName })}>
                   <input
                     type="checkbox"
                     checked={muted}
-                    onChange={(e) => applyStructural(setMixerDestMute(config, node.mixer!, dest, e.currentTarget.checked))}
+                    onChange={(e) => applyStructural(setRowMute(config, node.mixer!, dest, e.currentTarget.checked))}
                   />
                   {outName}
                 </label>
@@ -845,7 +845,7 @@ function MixCableEditor({ sel, at, config, locked, onClose }: { sel: Extract<Sel
         {t("Muto")}
       </label>
       <label className="pl-check" title={t("Silenzia l'uscita {name}", { name: outName })}>
-        <input type="checkbox" checked={mute.dest} onChange={(e) => applyStructural(setMixerDestMute(config, mixer, dest, e.currentTarget.checked))} />
+        <input type="checkbox" checked={rowMuted(config, mixer, dest)} onChange={(e) => applyStructural(setRowMute(config, mixer, dest, e.currentTarget.checked))} />
         {t("Mute uscita")}
       </label>
       <button
@@ -2317,7 +2317,8 @@ export function PipelineGraphView() {
                     {config.mixers?.[n.mixer ?? ""] && (() => {
                       const mixer = config.mixers![n.mixer!];
                       const cells = patchCells(mixer);
-                      const outMuted = mutedOutputs(mixer);
+                      // nel mixer d'uscita il mute di riga è il mute dell'uscita (uguale a Canali e Mixer)
+                      const outMuted = Array.from({ length: mixer.channels.out }, (_, d) => rowMuted(config, n.mixer!, d));
                       return (
                         <div className="gr-mx">
                           {Array.from({ length: mixer.channels.in }, (_, c) => (
@@ -2390,7 +2391,7 @@ export function PipelineGraphView() {
                                     e.stopPropagation();
                                     if (refuseIfLocked()) return;
                                     const c = useStudio.getState().config;
-                                    if (c) applyStructural(setMixerDestMute(c, n.mixer!, dest, outMuted[dest] !== true));
+                                    if (c) applyStructural(setRowMute(c, n.mixer!, dest, outMuted[dest] !== true));
                                   }}
                                 >
                                   M
@@ -2493,27 +2494,22 @@ export function PipelineGraphView() {
                     <span className="gr-node-label">{labelOf(n)}</span>
                     <NodeMeter side={n.kind === "input" ? "capture" : "playback"} channel={n.channel ?? 0} className="gr-io-meter" />
                     {n.kind === "output" && (() => {
-                      // mute dell'uscita = mute della riga nell'ultimo mixer (lo stesso "M" della Matrice)
-                      const steps = config.pipeline ?? [];
-                      const at = steps.map((s) => s.type).lastIndexOf("Mixer");
-                      const mixName = at >= 0 ? (steps[at] as { name: string }).name : null;
-                      const mixDef = mixName ? config.mixers?.[mixName] : undefined;
+                      // mute dell'uscita: lo stesso "M" di Canali e Mixer (riga dell'ultimo mixer o Gain del canale)
                       const ch = n.channel ?? 0;
-                      if (!mixName || !mixDef || ch >= mixDef.channels.out) return null;
-                      const muted = mutedOutputs(mixDef)[ch] === true;
+                      const mute = outputMute(config, ch);
                       return (
                         <button
                           type="button"
                           className="gr-io-mute"
                           data-ui
-                          aria-pressed={muted}
-                          title={muted ? t("Riattiva l'uscita {name}", { name: labelOf(n) }) : t("Silenzia l'uscita {name}", { name: labelOf(n) })}
+                          aria-pressed={mute.muted}
+                          title={muteTitle(mute, labelOf(n))}
                           onPointerDown={(e) => e.stopPropagation()}
                           onClick={(e) => {
                             e.stopPropagation();
                             if (refuseIfLocked()) return;
                             const c = useStudio.getState().config;
-                            if (c) applyStructural(setMixerDestMute(c, mixName, ch, !muted));
+                            if (c) applyStructural(setOutputMute(c, ch, !mute.muted));
                           }}
                         >
                           M

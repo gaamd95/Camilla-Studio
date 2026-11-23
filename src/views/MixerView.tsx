@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { NumberField } from "../components/NumberField.tsx";
-import { PATCH_MAX_DB, PATCH_MIN_DB, formatGain, mutedOutputs, patchCells } from "../mixer/patch.ts";
+import { PATCH_MAX_DB, PATCH_MIN_DB, formatGain, patchCells } from "../mixer/patch.ts";
 import type { PatchCell } from "../mixer/patch.ts";
+import { rowMuted, setRowMute } from "../channels/mute.ts";
 import {
   clampMixerDb,
-  setMixerDestMute,
   setMixerSourceGain,
   setMixerSourceInverted,
   setMixerSourceMute,
@@ -140,9 +140,9 @@ function Inspector({ config, name, cell, label, outName, liveDb, onPreview, onSe
         <button
           type="button"
           className="mx-btn mx-btn-mute"
-          aria-pressed={cell.rowMute}
+          aria-pressed={rowMuted(config, name, cell.dest)}
           title={t("Silenzia l'uscita {name}", { name: outName })}
-          onClick={() => apply(setMixerDestMute(config, name, cell.dest, !cell.rowMute))}
+          onClick={() => apply(setRowMute(config, name, cell.dest, !rowMuted(config, name, cell.dest)))}
         >
           {t("Mute uscita")}
         </button>
@@ -182,7 +182,8 @@ function MixerMatrix({ name, mixer, config, mode }: { name: string; mixer: Mixer
   };
 
   const cells = useMemo(() => patchCells(mixer), [mixer]);
-  const outMuted = useMemo(() => mutedOutputs(mixer), [mixer]);
+  // nel mixer d'uscita il mute di riga è il mute dell'uscita (uguale a Canali e Grafo)
+  const outMuted = useMemo(() => Array.from({ length: mixer.channels.out }, (_, d) => rowMuted(config, name, d)), [config, name, mixer]);
   const [sel, setSel] = useState<Sel | null>(null);
   const [preview, setPreview] = useState<{ key: string; db: number } | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -338,7 +339,8 @@ function MixerMatrix({ name, mixer, config, mode }: { name: string; mixer: Mixer
               send(toggleMixerSource(config, name, dest, channel));
             }}
             onReset={(dest, channel) => sendGain(dest, channel, 0)}
-            onToggleDestMute={(dest, mute) => send(setMixerDestMute(config, name, dest, mute))}
+            destMuted={(dest) => outMuted[dest] === true}
+            onToggleDestMute={(dest, mute) => send(setRowMute(config, name, dest, mute))}
           />
         ) : (
         <div
@@ -398,7 +400,7 @@ function MixerMatrix({ name, mixer, config, mode }: { name: string; mixer: Mixer
                   className="mute-button mx-rowmute"
                   aria-pressed={rowMuted}
                   title={rowMuted ? t("Riattiva l'uscita {name}", { name: outLabel(dest) }) : t("Silenzia l'uscita {name}", { name: outLabel(dest) })}
-                  onClick={() => send(setMixerDestMute(config, name, dest, !rowMuted))}
+                  onClick={() => send(setRowMute(config, name, dest, !rowMuted))}
                 >
                   {t("Mute")}
                 </button>

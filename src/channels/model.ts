@@ -1,6 +1,7 @@
 // Camilla Studio - modello della vista "Canali": una strip per uscita più il Main.
 // Funzione pura: riusa le catene di `computeChannelChain` / `computeViewChain`.
 
+import { ownGainIn } from "./mute.ts";
 import { gainFactor } from "../eq/chain.ts";
 import type { ChainItem, ChannelChain } from "../eq/chain.ts";
 import { linToDb } from "../eq/freq.ts";
@@ -203,7 +204,7 @@ export function buildStrips(
   ];
   chains.forEach((chain, channel) => {
     const own = chain.items.filter((i) => i.kind !== "mixer" && !coversAllOutputs(i.usedByOutputs, outputs));
-    const ownGain = own.find((i) => i.kind === "gain" && !i.shared && i.usedByOutputs.length === 1)?.name ?? null;
+    const ownGain = ownGainIn(chain.items, channel, outputs);
     strips.push({
       channel,
       isMain: false,
