@@ -8,7 +8,7 @@ import {
   unusedFilters,
 } from "../../src/filters/usage.ts";
 import { removeFilterFromStep } from "../../src/pipeline/edit.ts";
-import { addStudioNode, setNodeBypass } from "../../src/eq/edit.ts";
+import { addStudioNode } from "../../src/eq/edit.ts";
 import type { CamillaConfig, FilterStep } from "../../src/types/camilla.ts";
 import { sampleConfig } from "../eq/sampleConfig.ts";
 
@@ -20,7 +20,8 @@ function withOrphanAndParked(): CamillaConfig {
   let c = sampleConfig();
   c = removeFilterFromStep(c, 4, "Aux_delay"); // orfano
   const added = addStudioNode(c, [0], peaking as never);
-  return setNodeBypass(added.config, added.name, true)!; // eq_0_1 in bypass
+  // eq_0_1 in bypass come nelle versioni precedenti: definito ma tolto dal suo step
+  return { ...added.config, pipeline: added.config.pipeline!.slice(0, -1) };
 }
 
 describe("inventario dei filtri", () => {

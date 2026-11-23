@@ -83,13 +83,14 @@ describe("bypass di un filtro dentro un'entità", () => {
 });
 
 describe("bypass dalla pagina EQ (setNodeBypass)", () => {
-  it("un filtro di un'entità ora si può mettere in bypass e riattivare", () => {
+  it("un filtro di un'entità va in bypass restando nella pipeline, e si riattiva (issue #11)", () => {
     const c = demo();
     expect(bypassState(c, "R_PEQ_1")).toBe("active");
     const off = setNodeBypass(c, "R_PEQ_1", true)!;
     expect(bypassState(off, "R_PEQ_1")).toBe("bypassed");
-    expect(parkedStudioFilters(off, 1)).toContain("R_PEQ_1");
-    expect(parkedStudioFilters(off, 2)).not.toContain("R_PEQ_1");
+    expect(off.pipeline!.some((s) => s.type === "Filter" && s.names.length === 1 && s.names[0] === "R_PEQ_1" && s.bypassed === true)).toBe(true);
+    expect(isParked(off, "R_PEQ_1")).toBe(false);
+    expect(parkedStudioFilters(off, 1)).not.toContain("R_PEQ_1");
     expect(setNodeBypass(off, "R_PEQ_1", false)).toEqual(c);
   });
 

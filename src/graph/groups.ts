@@ -9,6 +9,8 @@
 import { filterCategory, groupKind, mergeCategory } from "../pipeline/groups.ts";
 import type { FilterCategory } from "../pipeline/groups.ts";
 import type { CamillaConfig } from "../types/camilla.ts";
+import { entitySpan } from "../pipeline/entities.ts";
+import { entityId } from "./compile.ts";
 import { GRID, autoLayout, blockPorts, nodeSize, portPoint } from "./model.ts";
 import type { Cable, Graph, GraphNode, Layout } from "./model.ts";
 
@@ -150,6 +152,8 @@ export interface EntityFrame {
   names: string[];
   /** Indice dello step Filter della config attuale che contiene quei filtri (-1 se non c'è). */
   step: number;
+  /** Tutti gli step dell'entità: più di uno se un filtro in mezzo è in bypass (issue #11). */
+  steps: number[];
   /** Nome dell'entità (description dello step), "" se non ce l'ha. */
   name: string;
 }
@@ -161,21 +165,36 @@ export interface EntityFrame {
  */
 export function entityFrames(graph: Graph, view: Graph, config: CamillaConfig): EntityFrame[] {
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  // i pezzi di un'entità divisa dal bypass di un filtro (issue #11) sono una sola entità: `e:<primo step>`
+  const spanOf = new Map<number, number[]>();
+  const entityOf = (e: string | undefined): string | undefined => {
+    const m = e ? /^e:(\d+)$/.exec(e) : null;
+    if (!m) return e;
+    const step = Number(m[1]);
+    if (!spanOf.has(step)) spanOf.set(step, entitySpan(config, step));
+    const span = spanOf.get(step)!;
+    return span.length > 0 ? entityId(span[0]) : e;
+  };
   const blocksOf = new Map<string, GraphNode[]>();
-  for (const n of graph.nodes) if (n.kind === "block" && n.filter && n.entity) blocksOf.set(n.entity, [...(blocksOf.get(n.entity) ?? []), n]);
+  for (const n of graph.nodes) {
+    const entity = entityOf(n.entity);
+    if (n.kind === "block" && n.filter && entity) blocksOf.set(entity, [...(blocksOf.get(entity) ?? []), n]);
+  }
   const viewEntities = (v: GraphNode): Set<string | undefined> =>
-    new Set(v.kind === "group" ? (v.members ?? []).map((m) => byId.get(m)?.entity) : [v.entity]);
+    new Set(v.kind === "group" ? (v.members ?? []).map((m) => entityOf(byId.get(m)?.entity)) : [entityOf(v.entity)]);
   const frames: EntityFrame[] = [];
   for (const [entity, blocks] of blocksOf) {
     const owned = view.nodes.filter((v) => viewEntities(v).has(entity));
     if (owned.some((v) => viewEntities(v).size > 1)) continue;
     const names = blocks.slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map((b) => b.filter!);
-    const step = (config.pipeline ?? []).findIndex((s) => s.type === "Filter" && names.every((n) => s.names.includes(n)));
+    const first = (config.pipeline ?? []).findIndex((s) => s.type === "Filter" && s.names.includes(names[0]));
+    const steps = first >= 0 ? entitySpan(config, first) : [];
+    const step = steps.length > 0 ? steps[0] : -1;
     const st = config.pipeline?.[step];
     const name = typeof st?.description === "string" ? st.description.trim() : "";
     if (names.length < 2 && name === "") continue;
     if (owned.length === 0) continue;
-    frames.push({ entity, nodes: owned.map((v) => v.id), names, step, name });
+    frames.push({ entity, nodes: owned.map((v) => v.id), names, step, steps, name });
   }
   return frames;
 }

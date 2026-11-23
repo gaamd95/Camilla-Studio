@@ -57,7 +57,9 @@ const en: Record<string, string> = {
   "Bypass spegne solo questo filtro, in tutte le entità che lo usano.": "Bypass turns off only this filter, in every entity that uses it.",
   "Spegne solo questo filtro; per tutta l'entità usa il nome sul riquadro": "Turns off only this filter; for the whole entity use the name on the frame",
   "Bypass di {name}": "Bypass {name}",
-  "Bypass: spegne solo questo filtro (si riattiva dalla scheda)": "Bypass: turns off only this filter (enable it again from the card)",
+  "Bypass: spegne solo questo filtro": "Bypass: turns off only this filter",
+  "Riattiva {name}": "Enable {name}",
+  "In bypass: clic per riattivare questo filtro": "Bypassed: click to enable this filter again",
   "Riattiva: il filtro torna al suo posto nella catena": "Enable: the filter goes back to its place in the chain",
   // tabella dei filtri EQ: scollega ed elimina
   "Scollega {name}": "Disconnect {name}",

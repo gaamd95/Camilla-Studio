@@ -6,6 +6,7 @@
 // guadagno, ...) si calcolano ogni volta con la stessa regola dei blocchi raggruppati.
 
 import type { CamillaConfig, FilterStep, PipelineStep } from "../types/camilla.ts";
+import { deleteStep, setStepBypass, setStepChannels } from "./edit.ts";
 import { channelKey, groupKind, groupMembers, groupPipeline } from "./groups.ts";
 import type { FilterCategory, FilterGroup, GroupMember } from "./groups.ts";
 
@@ -137,4 +138,67 @@ export function processingPerChannel(config: CamillaConfig, channels: number): s
     }
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Entità divisa dal bypass di un solo filtro (issue #11)
+// ---------------------------------------------------------------------------
+
+/**
+ * Gli step che formano la stessa entità di `index`: step Filter consecutivi con gli stessi canali e
+ * lo stesso nome, in cui ogni pezzo ha un bypass diverso dal vicino. È quello che resta quando un
+ * filtro in mezzo a un'entità va in bypass (`[prima] [filtro, in bypass] [dopo]`). Step separati
+ * con lo stesso bypass restano entità distinte, come prima. Vuoto se `index` non è uno step Filter.
+ */
+export function entitySpan(config: CamillaConfig, index: number): number[] {
+  const pipeline = config.pipeline ?? [];
+  const at = pipeline[index];
+  if (!isFilterStep(at)) return [];
+  const same = (a: PipelineStep | undefined, b: PipelineStep | undefined) =>
+    isFilterStep(a) &&
+    isFilterStep(b) &&
+    channelKey(a) === channelKey(b) &&
+    stepName(a) === stepName(b) &&
+    Boolean(a.bypassed) !== Boolean(b.bypassed);
+  let start = index;
+  while (start > 0 && same(pipeline[start - 1], pipeline[start])) start--;
+  let end = index;
+  while (end < pipeline.length - 1 && same(pipeline[end], pipeline[end + 1])) end++;
+  return Array.from({ length: end - start + 1 }, (_, i) => start + i);
+}
+
+/** Gli step dell'entità: più di uno se un filtro in mezzo è in bypass (issue #11). */
+export function entityStepsOf(config: CamillaConfig, step: number): number[] {
+  const span = entitySpan(config, step);
+  return span.length > 0 ? span : [step];
+}
+
+/**
+ * Applica nome, canali e bypass in una sola modifica (un solo Annulla), a tutti i pezzi
+ * dell'entità. Il bypass si tocca solo se cambia: allora i pezzi tornano un solo step.
+ */
+export function applyEntityEdits(
+  config: CamillaConfig,
+  step: number,
+  edits: { name: string; channels: number[] | null; bypassed: boolean },
+): CamillaConfig {
+  const steps = entityStepsOf(config, step);
+  const wasBypassed = steps.every((i) => config.pipeline?.[i]?.bypassed === true);
+  let next = config;
+  for (const i of steps) {
+    next = setStepName(next, i, edits.name);
+    next = setStepChannels(next, i, edits.channels);
+  }
+  if (edits.bypassed === wasBypassed) return next;
+  if (steps.length === 1) return setStepBypass(next, steps[0], edits.bypassed);
+  const pipeline = [...(next.pipeline ?? [])];
+  const pieces = steps.map((i) => pipeline[i] as FilterStep);
+  const whole: FilterStep = { ...pieces[0], names: pieces.flatMap((p) => p.names), bypassed: edits.bypassed };
+  pipeline.splice(steps[0], steps.length, whole);
+  return { ...next, pipeline };
+}
+
+/** Toglie dalla pipeline tutti i pezzi dell'entità. */
+export function deleteEntity(config: CamillaConfig, step: number): CamillaConfig {
+  return [...entityStepsOf(config, step)].reverse().reduce((c, i) => deleteStep(c, i), config);
 }

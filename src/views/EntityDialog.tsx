@@ -5,8 +5,7 @@ import { useState } from "react";
 import { ChannelPicker, Dialog } from "../components/PageDialog.tsx";
 import { channelCounts } from "../eq/chain.ts";
 import { t } from "../i18n/index.ts";
-import { setStepName, stepName } from "../pipeline/entities.ts";
-import { deleteStep, setStepBypass, setStepChannels } from "../pipeline/edit.ts";
+import { applyEntityEdits, deleteEntity, entityStepsOf, stepName } from "../pipeline/entities.ts";
 import { applyStructural } from "../state/eq.ts";
 import { useChannelLabels } from "../state/labels.ts";
 import type { CamillaConfig, FilterStep } from "../types/camilla.ts";
@@ -18,24 +17,14 @@ export interface EntityDialogProps {
   onClose: () => void;
 }
 
-/** Applica nome, canali e bypass in una sola modifica (un solo Annulla). */
-export function applyEntityEdits(
-  config: CamillaConfig,
-  step: number,
-  edits: { name: string; channels: number[] | null; bypassed: boolean },
-): CamillaConfig {
-  let next = setStepName(config, step, edits.name);
-  next = setStepChannels(next, step, edits.channels);
-  return setStepBypass(next, step, edits.bypassed);
-}
-
 export function EntityDialog({ config, step, onClose }: EntityDialogProps) {
   const fs = config.pipeline?.[step] as FilterStep | undefined;
   const playback = useChannelLabels("playback");
   const capture = useChannelLabels("capture");
   const [name, setName] = useState(stepName(fs));
   const [channels, setChannels] = useState<number[] | null>(fs?.channels == null ? null : [...fs.channels]);
-  const [bypassed, setBypassed] = useState(fs?.bypassed === true);
+  const steps = entityStepsOf(config, step);
+  const [bypassed, setBypassed] = useState(steps.every((i) => config.pipeline?.[i]?.bypassed === true));
   const [confirmDelete, setConfirmDelete] = useState(false);
   if (fs?.type !== "Filter") return null;
   const count = channelCounts(config)[step] ?? config.devices.playback.channels;
@@ -44,7 +33,7 @@ export function EntityDialog({ config, step, onClose }: EntityDialogProps) {
   const empty = channels !== null && channels.length === 0;
   return (
     <Dialog title={t("Entità {n}", { n: step + 1 })} onClose={onClose}>
-      <p className="pl-sub">{fs.names.join(", ")}</p>
+      <p className="pl-sub">{steps.flatMap((i) => (config.pipeline?.[i] as FilterStep).names).join(", ")}</p>
       <label className="eq-field">
         <span>{t("Nome")}</span>
         <input className="eq-input pl-dialog-input" value={name} placeholder={t("es. Front L")} onChange={(e) => setName(e.currentTarget.value)} />
@@ -64,7 +53,7 @@ export function EntityDialog({ config, step, onClose }: EntityDialogProps) {
             type="button"
             className="ghost-button danger"
             onClick={() => {
-              applyStructural(deleteStep(config, step));
+              applyStructural(deleteEntity(config, step));
               onClose();
             }}
           >

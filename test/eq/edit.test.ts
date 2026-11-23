@@ -110,28 +110,31 @@ describe("removeFilter", () => {
 });
 
 describe("bypass", () => {
-  it("filtro di Studio: fuori dallo step ma ancora definito, e ritorno", () => {
+  it("filtro di Studio: resta al suo posto in uno step in bypass, e torna com'era (issue #11)", () => {
     const a = addStudioNode(sampleConfig(), [0], peaking);
     const b = addStudioNode(a.config, [0], { ...peaking, freq: 2000 });
     expect(bypassState(b.config, "eq_0_1")).toBe("active");
 
     const off = setNodeBypass(b.config, "eq_0_1", true)!;
     expect(bypassState(off, "eq_0_1")).toBe("bypassed");
-    expect(off.filters!.eq_0_1).toBeDefined();
-    expect((off.pipeline!.at(-1) as FilterStep).names).toEqual(["eq_0_2"]);
-    expect(parkedStudioFilters(off, 0)).toEqual(["eq_0_1"]);
-    expect(parkedStudioFilters(off, 1)).toEqual([]);
+    expect(bypassState(off, "eq_0_2")).toBe("active");
+    const tail = off.pipeline!.slice(-2) as FilterStep[];
+    expect(tail.map((s) => [s.names, s.bypassed === true])).toEqual([
+      [["eq_0_1"], true],
+      [["eq_0_2"], false],
+    ]);
+    expect(parkedStudioFilters(off, 0)).toEqual([]);
 
     const on = setNodeBypass(off, "eq_0_1", false)!;
     expect(bypassState(on, "eq_0_1")).toBe("active");
-    expect((on.pipeline!.at(-1) as FilterStep).names).toEqual(["eq_0_2", "eq_0_1"]);
+    expect(sameConfig(on, b.config)).toBe(true);
   });
 
-  it("ultimo filtro di Studio in bypass: lo step sparisce e viene ricreato al ritorno", () => {
+  it("filtro di Studio tolto dallo step (versioni precedenti): Riattiva lo rimette nello step", () => {
     const { config } = addStudioNode(sampleConfig(), [1], peaking);
-    const off = setNodeBypass(config, "eq_1_1", true)!;
-    expect(off.pipeline).toHaveLength(7);
-    const on = setNodeBypass(off, "eq_1_1", false)!;
+    const old = { ...config, pipeline: config.pipeline!.slice(0, -1) };
+    expect(bypassState(old, "eq_1_1")).toBe("bypassed");
+    const on = setNodeBypass(old, "eq_1_1", false)!;
     expect(sameConfig(on, config)).toBe(true);
   });
 
@@ -145,13 +148,55 @@ describe("bypass", () => {
     expect(setNodeBypass(config, "low_Boost", false)).toBe(config);
   });
 
-  it("filtro esterno in uno step con altri filtri: tolto con promemoria e rimesso al suo posto", () => {
+  it("filtro in mezzo a un'entità: lo step si divide, il filtro resta collegato, Riattiva lo riunisce", () => {
     const config = sampleConfig();
+    config.pipeline![1].description = "Left";
     expect(bypassState(config, "Left_gain")).toBe("active");
     const off = setNodeBypass(config, "Left_gain", true)!;
     expect(bypassState(off, "Left_gain")).toBe("bypassed");
-    expect((off.pipeline ?? []).some((s) => s.type === "Filter" && s.names.includes("Left_gain"))).toBe(false);
-    expect(setNodeBypass(off, "Left_gain", false)).toEqual(config);
+    expect(bypassState(off, "Left_fir")).toBe("active");
+    const pieces = off.pipeline!.slice(1, 4) as FilterStep[];
+    expect(pieces.map((s) => [s.names, s.channels, s.description, s.bypassed === true])).toEqual([
+      [["Left_fir"], [0], "Left", false],
+      [["Left_gain"], [0], "Left", true],
+      [["Top_Delay"], [0], "Left", false],
+    ]);
+    expect(off.pipeline).toHaveLength(config.pipeline!.length + 2);
+    expect(sameConfig(setNodeBypass(off, "Left_gain", false)!, config)).toBe(true);
+  });
+
+  it("primo e ultimo filtro dello step: due pezzi", () => {
+    const config = sampleConfig();
+    const first = setNodeBypass(config, "Left_fir", true)!;
+    expect((first.pipeline!.slice(1, 3) as FilterStep[]).map((s) => s.names)).toEqual([["Left_fir"], ["Left_gain", "Top_Delay"]]);
+    const last = setNodeBypass(config, "Top_Delay", true)!;
+    // Top_Delay è anche nello step di R: si divide anche quello
+    expect(bypassState(last, "Top_Delay")).toBe("bypassed");
+    expect(sameConfig(setNodeBypass(last, "Top_Delay", false)!, config)).toBe(true);
+  });
+
+  it("più filtri vicini in bypass finiscono in un solo step, e si riattivano in qualsiasi ordine", () => {
+    const config = sampleConfig();
+    let off = setNodeBypass(config, "Aux_Fir", true)!;
+    off = setNodeBypass(off, "Aux_gain", true)!;
+    const aux = (off.pipeline as FilterStep[]).filter((s) => s.type === "Filter" && s.channels?.join() === "3");
+    expect(aux.map((s) => [s.names, s.bypassed === true])).toEqual([
+      [["Aux_gain", "Aux_Fir"], true],
+      [["Aux_delay"], false],
+    ]);
+    let on = setNodeBypass(off, "Aux_gain", false)!;
+    on = setNodeBypass(on, "Aux_Fir", false)!;
+    expect(sameConfig(on, config)).toBe(true);
+  });
+
+  it("riattivare un filtro dentro un'entità tutta in bypass accende solo lui", () => {
+    const config = sampleConfig();
+    config.pipeline![4].bypassed = true;
+    expect(bypassState(config, "Aux_Fir")).toBe("bypassed");
+    const on = setNodeBypass(config, "Aux_Fir", false)!;
+    expect(bypassState(on, "Aux_Fir")).toBe("active");
+    expect(bypassState(on, "Aux_gain")).toBe("bypassed");
+    expect(bypassState(on, "Aux_delay")).toBe("bypassed");
   });
 });
 

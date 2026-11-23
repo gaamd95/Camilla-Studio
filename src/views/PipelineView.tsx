@@ -243,20 +243,25 @@ function FilterItem({ config, step, position, name, outLabel, editing, setEditin
             onClose={() => setLinkAt(null)}
           />
         )}
-        {filter && bypassState(config, name) === "active" && (
-          <button
-            type="button"
-            className="pl-mini"
-            aria-label={t("Bypass di {name}", { name })}
-            title={t("Bypass: spegne solo questo filtro (si riattiva dalla scheda)")}
-            onClick={() => {
-              const next = setNodeBypass(config, name, true);
-              if (next) applyStructural(next);
-            }}
-          >
-            ⏸
-          </button>
-        )}
+        {filter && bypassState(config, name) !== "unsupported" && (() => {
+          // bypass nativo (issue #11): il filtro resta al suo posto, si riattiva dallo stesso tasto
+          const off = bypassState(config, name) === "bypassed";
+          return (
+            <button
+              type="button"
+              className="pl-mini"
+              aria-pressed={off}
+              aria-label={off ? t("Riattiva {name}", { name }) : t("Bypass di {name}", { name })}
+              title={off ? t("In bypass: clic per riattivare questo filtro") : t("Bypass: spegne solo questo filtro")}
+              onClick={() => {
+                const next = setNodeBypass(config, name, !off);
+                if (next) applyStructural(next);
+              }}
+            >
+              {off ? "▶" : "⏸"}
+            </button>
+          );
+        })()}
         <button
           type="button"
           className="pl-mini"
