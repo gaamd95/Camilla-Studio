@@ -2,7 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { addOwnGain, CH_GAIN_MAX_DB, CH_GAIN_MIN_DB } from "../channels/edit.ts";
 import { buildStrips, formatSignedDb, gainDb } from "../channels/model.ts";
-import { muteTitle, muteWhere, outputMute, setOutputMute } from "../channels/mute.ts";
+import { muteTitle, muteWhere, outputMute, ownGainOf, setOutputMute } from "../channels/mute.ts";
+import { partnerOf } from "../channels/stereo.ts";
+import type { Side } from "../channels/stereo.ts";
+import { linkChannels, unlinkChannel } from "../channels/linked.ts";
 import { addInputGain, inputChannelCount, inputGainOf, inputGainParams, inputMuteTitle, setInputMute } from "../channels/inputs.ts";
 import type { BlockModel, StripModel } from "../channels/model.ts";
 import { DelayEditor } from "../components/DelayEditor.tsx";
@@ -87,7 +90,7 @@ const RANGE = CH_GAIN_MAX_DB - CH_GAIN_MIN_DB;
 const fractionOf = (db: number) => Math.min(1, Math.max(0, (db - CH_GAIN_MIN_DB) / RANGE));
 const clampDb = (db: number) => Math.round(Math.min(CH_GAIN_MAX_DB, Math.max(CH_GAIN_MIN_DB, db)) * 10) / 10;
 
-function ChannelFader({ name, label, params }: { name: string; label: string; params: GainParameters }) {
+function ChannelFader({ name, label, params, partner }: { name: string; label: string; params: GainParameters; partner?: string | null }) {
   const railRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ lastY: number; db: number } | null>(null);
   const db = gainDb(params);
@@ -96,8 +99,20 @@ function ChannelFader({ name, label, params }: { name: string; label: string; pa
 
   const write = (value: number, live: boolean) => {
     const next = { ...params, gain: linear ? Math.pow(10, value / 20) : value };
-    if (live) previewParameters(name, asParams(next));
-    else commitParameters(name, asParams(next));
+    if (!partner) {
+      if (live) previewParameters(name, asParams(next));
+      else commitParameters(name, asParams(next));
+      return;
+    }
+    // coppia stereo (issue #14): lo stesso valore anche sul Gain dell'altro canale, un solo Annulla
+    if (!live) beginGesture();
+    previewParameters(name, asParams(next));
+    const other = useStudio.getState().config?.filters?.[partner];
+    if (other?.type === "Gain") {
+      const p = other.parameters as GainParameters;
+      previewParameters(partner, asParams({ ...p, gain: p.scale === "linear" ? Math.pow(10, value / 20) : value }));
+    }
+    if (!live) endGesture();
   };
 
   const down = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -218,7 +233,50 @@ function BlockButton({
 }
 
 /** Striscia d'ingresso (issue #13): misuratore di cattura, Gain d'ingresso prima del mixer, mute. */
-function InputStrip({ channel, label, last }: { channel: number; label: string; last: boolean }) {
+/** Collegamento stereo di una striscia (issue #14): menu per collegare, o il canale collegato. */
+function StereoControl({ side, channel, labels }: { side: Side; channel: number; labels: readonly string[] }) {
+  const config = useStudio((s) => s.config);
+  if (!config) return null;
+  const nameOf = (i: number) => labels[i] ?? (side === "capture" ? `In ${i + 1}` : `Out ${i + 1}`);
+  const partner = partnerOf(config, side, channel);
+  if (partner !== null) {
+    return (
+      <button
+        type="button"
+        className="ch-stereo"
+        data-linked="true"
+        title={t("In stereo con {name}: mute, guadagno e mixer valgono per tutti e due · clic per scollegare", { name: nameOf(partner) })}
+        onClick={() => applyStructural(unlinkChannel(config, side, channel))}
+      >
+        ⛓ {nameOf(partner)}
+      </button>
+    );
+  }
+  const count = side === "capture" ? inputChannelCount(config) : outputChannelCount(config);
+  return (
+    <select
+      className="ch-stereo"
+      value=""
+      aria-label={t("Collega {name} in stereo", { name: nameOf(channel) })}
+      title={t("Collega in stereo con un altro canale: l'altro prende guadagno e mute di questo")}
+      onChange={(e) => {
+        if (e.currentTarget.value !== "") applyStructural(linkChannels(config, side, channel, Number(e.currentTarget.value)));
+      }}
+    >
+      <option value="">{t("Stereo…")}</option>
+      {Array.from({ length: count }, (_, i) => i)
+        .filter((i) => i !== channel)
+        .map((i) => (
+          <option key={i} value={i}>
+            {nameOf(i)}
+            {partnerOf(config, side, i) !== null ? " ⛓" : ""}
+          </option>
+        ))}
+    </select>
+  );
+}
+
+function InputStrip({ channel, label, last, labels }: { channel: number; label: string; last: boolean; labels: readonly string[] }) {
   const config = useStudio((s) => s.config);
   if (!config) return null;
   const name = inputGainOf(config, channel);
@@ -228,6 +286,7 @@ function InputStrip({ channel, label, last }: { channel: number; label: string; 
     <section className="ch-strip" data-input="true" data-last-input={last} aria-label={label}>
       <header className="ch-head">
         <h2 title={label}>{label}</h2>
+        <StereoControl side="capture" channel={channel} labels={labels} />
         <span className="ch-source" title={t("Ingresso: agisce prima del mixer, su tutte le uscite che lo usano")}>
           {t("ingresso")}
         </span>
@@ -240,7 +299,10 @@ function InputStrip({ channel, label, last }: { channel: number; label: string; 
           <div className="ch-meter">
             <MeterBank side="capture" labels={[label]} indices={[channel]} />
           </div>
-          {name && params ? <ChannelFader name={name} label={label} params={params} /> : null}
+          {name && params ? (() => {
+            const partner = partnerOf(config, "capture", channel);
+            return <ChannelFader name={name} label={label} params={params} partner={partner === null ? null : inputGainOf(config, partner)} />;
+          })() : null}
         </div>
         <div className="ch-gain-row">
           <button
@@ -286,6 +348,7 @@ function Strip({
     <section className="ch-strip" data-main={strip.isMain} aria-label={strip.title}>
       <header className="ch-head">
         <h2 title={strip.title}>{strip.title}</h2>
+        {!strip.isMain && <StereoControl side="playback" channel={strip.channel} labels={labels} />}
         <span className="ch-source" title={`${t("Sorgente dal mixer")}: ${strip.isMain ? t("tutte le uscite") : (strip.source ?? "—")}`}>
           {strip.isMain ? t("tutte le uscite") : (strip.source ?? "—")}
         </span>
@@ -314,7 +377,12 @@ function Strip({
               <MeterBank side="playback" labels={[strip.title]} indices={[strip.channel]} />
             </div>
             {strip.ownGain && gainParams ? (
-              <ChannelFader name={strip.ownGain} label={strip.title} params={gainParams} />
+              <ChannelFader
+                name={strip.ownGain}
+                label={strip.title}
+                params={gainParams}
+                partner={config && partnerOf(config, "playback", strip.channel) !== null ? ownGainOf(config, partnerOf(config, "playback", strip.channel)!) : null}
+              />
             ) : null}
           </div>
           <div className="ch-gain-row">
@@ -493,7 +561,7 @@ export function ChannelsView() {
       </div>
       <div className="ch-console">
         {Array.from({ length: inputChannelCount(config) }, (_, c) => (
-          <InputStrip key={`in${c}`} channel={c} label={capture[c] ?? `In ${c + 1}`} last={c === inputChannelCount(config) - 1} />
+          <InputStrip key={`in${c}`} channel={c} label={capture[c] ?? `In ${c + 1}`} last={c === inputChannelCount(config) - 1} labels={capture} />
         ))}
         {strips.map((strip) => {
           const f = strip.ownGain ? config.filters?.[strip.ownGain] : undefined;

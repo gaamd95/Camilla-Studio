@@ -6,6 +6,7 @@
 // incroci del mixer: riattivandolo il mixer è identico a prima.
 
 import { mixerSteps } from "../pipeline/edit.ts";
+import { partnerOf } from "./stereo.ts";
 import type { CamillaConfig, FilterStep, GainParameters, PipelineStep } from "../types/camilla.ts";
 import { t } from "../i18n/index.ts";
 
@@ -90,8 +91,17 @@ export function addInputGain(config: CamillaConfig, channel: number): { config: 
   return { config: { ...config, filters, pipeline }, name };
 }
 
-/** Muta o riattiva l'ingresso; mutando crea il Gain d'ingresso se manca. Una sola config, un solo Annulla. */
+/**
+ * Muta o riattiva l'ingresso; mutando crea il Gain d'ingresso se manca. Una sola config, un solo
+ * Annulla. Se l'ingresso è in una coppia stereo (issue #14), vale anche per l'altro.
+ */
 export function setInputMute(config: CamillaConfig, channel: number, mute: boolean): CamillaConfig {
+  const next = setOneInputMute(config, channel, mute);
+  const partner = partnerOf(config, "capture", channel);
+  return partner === null ? next : setOneInputMute(next, partner, mute);
+}
+
+function setOneInputMute(config: CamillaConfig, channel: number, mute: boolean): CamillaConfig {
   if (inputMuted(config, channel) === mute) return config;
   let next = config;
   let name = inputGainOf(next, channel);

@@ -5,6 +5,7 @@ import { ApiError, configsApi } from "../api/configs.ts";
 import type { BackupInfo, CoeffInfo, ConfigInfo } from "../api/configs.ts";
 import { canonical } from "../eq/edit.ts";
 import type { CamillaConfig } from "../types/camilla.ts";
+import { descriptionText, stereoMarker, withDescriptionText } from "../channels/stereo.ts";
 import { camilla } from "./client.ts";
 import { switchPrompt } from "./switchPrompt.ts";
 import { askChoice, askConfirm, askText, showMessage } from "./dialogs.ts";
@@ -98,8 +99,9 @@ export function comparable(config: CamillaConfig): string {
 
 const text = (v: string | null | undefined) => (v ?? "").trim();
 
+/** Titolo e descrizione da mostrare: la riga delle coppie stereo (issue #14) non fa parte del testo. */
 export function metaOf(config: CamillaConfig | null): Meta {
-  return { title: config?.title ?? null, description: config?.description ?? null };
+  return { title: config?.title ?? null, description: descriptionText(config?.description) };
 }
 
 /** Titolo e descrizione in vigore: la bozza, se c'è. */
@@ -118,6 +120,7 @@ export function isUnsaved(
   const meta = effectiveMeta(working, metaDraft);
   const saved = metaOf(baseline);
   if (text(meta.title) !== text(saved.title) || text(meta.description) !== text(saved.description)) return true;
+  if (stereoMarker(working) !== stereoMarker(baseline)) return true;
   return comparable(working) !== comparable(baseline);
 }
 
@@ -260,7 +263,8 @@ export function workingForSave(): CamillaConfig | null {
     if (mixer) mixer.labels = empty ? null : chosen!.slice(0, mixer.channels?.out ?? chosen!.length);
   }
   copy.title = text(meta.title) === "" ? null : text(meta.title);
-  copy.description = text(meta.description) === "" ? null : text(meta.description);
+  // testo dell'utente più la riga delle coppie stereo della config di lavoro
+  copy.description = withDescriptionText(config.description, meta.description);
   return copy as unknown as CamillaConfig;
 }
 

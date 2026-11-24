@@ -7,6 +7,7 @@
 
 import { addOwnGain } from "./edit.ts";
 import { isInputStep } from "./inputs.ts";
+import { partnerOf } from "./stereo.ts";
 import { computeChannelChain, outputChannelCount } from "../eq/chain.ts";
 import type { ChainItem } from "../eq/chain.ts";
 import { coversAllOutputs } from "../eq/plot.ts";
@@ -66,8 +67,15 @@ function setGainMute(config: CamillaConfig, name: string, mute: boolean): Camill
 /**
  * Muta: mette in mute il Gain del canale (lo crea a 0 dB se manca).
  * Riattiva: toglie il mute dal Gain e dalla riga dell'ultimo mixer. Una sola config, un solo Annulla.
+ * Se l'uscita è in una coppia stereo (issue #14), vale anche per l'altra.
  */
 export function setOutputMute(config: CamillaConfig, channel: number, mute: boolean): CamillaConfig {
+  const next = setOneOutputMute(config, channel, mute);
+  const partner = partnerOf(config, "playback", channel);
+  return partner === null ? next : setOneOutputMute(next, partner, mute);
+}
+
+function setOneOutputMute(config: CamillaConfig, channel: number, mute: boolean): CamillaConfig {
   const state = outputMute(config, channel);
   if (state.muted === mute) return config;
   if (mute) {

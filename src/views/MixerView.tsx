@@ -4,14 +4,16 @@ import { NumberField } from "../components/NumberField.tsx";
 import { PATCH_MAX_DB, PATCH_MIN_DB, formatGain, patchCells } from "../mixer/patch.ts";
 import type { PatchCell } from "../mixer/patch.ts";
 import { rowMuted, setRowMute } from "../channels/mute.ts";
+import {
+  setMixerSourceGainLinked as setMixerSourceGain,
+  setMixerSourceInvertedLinked as setMixerSourceInverted,
+  setMixerSourceMuteLinked as setMixerSourceMute,
+  toggleMixerSourceLinked as toggleMixerSource,
+} from "../channels/linked.ts";
 import { inputChannelCount, inputMuteTitle, inputMuted, setInputMute } from "../channels/inputs.ts";
 import {
   clampMixerDb,
   mixerSteps,
-  setMixerSourceGain,
-  setMixerSourceInverted,
-  setMixerSourceMute,
-  toggleMixerSource,
   deviceFit,
   fitPipelineToDevices,
   createFirstMixer,

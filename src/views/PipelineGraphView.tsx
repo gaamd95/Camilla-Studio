@@ -14,6 +14,12 @@ import { MAIN_CHANNEL, eqChannelFor } from "../eq/plot.ts";
 import { outputChannelCount } from "../eq/chain.ts";
 import { PATCH_MIN_DB, patchCells } from "../mixer/patch.ts";
 import { muteTitle, outputMute, rowMuted, setOutputMute, setRowMute } from "../channels/mute.ts";
+import {
+  setMixerSourceGainLinked as setMixerSourceGain,
+  setMixerSourceInvertedLinked as setMixerSourceInverted,
+  setMixerSourceMuteLinked as setMixerSourceMute,
+  toggleMixerSourceLinked as toggleMixerSource,
+} from "../channels/linked.ts";
 import { inputMuteTitle, inputMuted, setInputMute } from "../channels/inputs.ts";
 import { EQ_TYPES, glyphFor, parsePrimary, primaryDef, primaryNumber, stepPrimary, typeLabel, withPrimary } from "../filters/catalog.ts";
 import type { PaletteEntry, Params, PrimaryDef } from "../filters/catalog.ts";
@@ -73,10 +79,6 @@ import {
   renameFilter,
   renameProcessor,
   setMixerChannelCounts,
-  setMixerSourceGain,
-  setMixerSourceInverted,
-  setMixerSourceMute,
-  toggleMixerSource,
   uniqueName,
 } from "../pipeline/edit.ts";
 import { applyStructural, clearError, commitParameters, endGesture, previewStructural, redo, undo, useEq } from "../state/eq.ts";

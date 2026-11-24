@@ -125,3 +125,7 @@
 /* strisce d'ingresso (issue #13): filetto chiaro in testa, stacco prima del MAIN */
 .ch-strip[data-input="true"] { box-shadow: inset 0 2px 0 var(--text-dim); }
 .ch-strip[data-last-input="true"] { margin-right: 6px; }
+
+/* collegamento stereo (issue #14) */
+.ch-stereo { align-self: center; max-width: 100%; font-size: 10.5px; padding: 1px 6px; border-radius: 3px; border: 1px solid var(--line); background: var(--well); color: var(--text-dim); cursor: pointer; }
+.ch-stereo[data-linked="true"] { color: var(--accent); border-color: var(--accent); background: transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
