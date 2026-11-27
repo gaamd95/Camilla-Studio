@@ -1,5 +1,5 @@
 import { withStudioAppended } from "../eq/edit.ts";
-import type { CamillaConfig } from "../types/camilla.ts";
+import type { CamillaConfig, GainParameters } from "../types/camilla.ts";
 
 export const CH_GAIN_MIN_DB = -60;
 export const CH_GAIN_MAX_DB = 12;
@@ -10,6 +10,13 @@ export function ownGainName(config: CamillaConfig, channel: number): string {
   const base = `gain_${channel + 1}`;
   if (!(base in filters)) return base;
   for (let i = 2; ; i++) if (!(`${base}_${i}` in filters)) return `${base}_${i}`;
+}
+
+/** Cambia alcuni parametri del Gain `name` (che deve esistere). */
+export function withGainParams(config: CamillaConfig, name: string, patch: Partial<GainParameters>): CamillaConfig {
+  const filter = config.filters![name];
+  const parameters = { ...(filter.parameters as GainParameters), ...patch };
+  return { ...config, filters: { ...config.filters, [name]: { ...filter, parameters } as typeof filter } };
 }
 
 /** Aggiunge un Gain a 0 dB per il solo canale, nello step di Studio di quel canale. */

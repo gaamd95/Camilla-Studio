@@ -5,7 +5,8 @@ import { isParked, readMarker, unparkFilter } from "../filters/bypass.ts";
 import type { CamillaConfig, Filter, FilterStep, PipelineStep } from "../types/camilla.ts";
 import type { FilterParameters } from "./nodes.ts";
 import { t } from "../i18n/index.ts";
-import { cutBetween, cutSet, isCutAt, readCuts, withCuts } from "../pipeline/splits.ts";
+import { cutBetween, cutKey, cutSet, isCutAt, readCuts, withCuts } from "../pipeline/splits.ts";
+import { normalizeChannels, stepsUsing } from "../pipeline/steps.ts";
 import type { Cut } from "../pipeline/splits.ts";
 
 /** Descrizione che contrassegna gli step Filter gestiti da Studio. */
@@ -15,11 +16,6 @@ const STUDIO_NAME = /^eq_(\d+(?:-\d+)*)_(\d+)$/;
 
 export function cloneConfig(config: CamillaConfig): CamillaConfig {
   return structuredClone(config);
-}
-
-/** Insieme di canali normalizzato: senza doppioni, in ordine crescente. */
-export function normalizeChannels(channels: readonly number[]): number[] {
-  return [...new Set(channels)].sort((a, b) => a - b);
 }
 
 /** Nome di un filtro di Studio: `eq_<canali>_<n>`, con i canali (da 0) uniti da "-". */
@@ -121,11 +117,6 @@ export function withStudioAppended(config: CamillaConfig, channels: number[], na
   return withCuts({ ...config, pipeline }, [...readCuts(config), ...(cut ? [cut] : [])]);
 }
 
-/** Come `withStudioAppended`, solo la pipeline. */
-export function appendToStudioStep(config: CamillaConfig, channels: number[], name: string): PipelineStep[] {
-  return withStudioAppended(config, channels, name).pipeline ?? [];
-}
-
 /**
  * Aggiunge un nodo: il filtro `eq_<canali>_<n>` va nello step di Studio per
  * quell'insieme di canali, creato in coda alla pipeline se non esiste.
@@ -166,15 +157,6 @@ export function removeFilter(config: CamillaConfig, name: string): CamillaConfig
   if (!config.filters || !(name in config.filters)) return config;
   const { [name]: _removed, ...filters } = config.filters;
   return { ...config, filters, pipeline: withoutName(config.pipeline ?? [], name) };
-}
-
-/** Step Filter che usano un filtro. */
-export function stepsUsing(config: CamillaConfig, name: string): number[] {
-  const out: number[] = [];
-  (config.pipeline ?? []).forEach((step, i) => {
-    if (step.type === "Filter" && step.names.includes(name)) out.push(i);
-  });
-  return out;
 }
 
 export type BypassState = "active" | "bypassed" | "unsupported";
@@ -235,14 +217,14 @@ function splitBypass(config: CamillaConfig, name: string, bypassed: boolean): Ca
     }
     pipeline.push(...pieces);
   }
-  const known = new Set(cuts.map((c) => JSON.stringify(c)));
+  const known = new Set(cuts.map(cutKey));
   const merged: PipelineStep[] = [];
   for (const step of pipeline) {
     const prev = merged[merged.length - 1];
     const cut = cutBetween(prev, step);
     if (
       cut &&
-      known.has(JSON.stringify(cut)) &&
+      known.has(cutKey(cut)) &&
       prev?.type === "Filter" &&
       step.type === "Filter" &&
       Boolean(prev.bypassed) === Boolean(step.bypassed)

@@ -11,6 +11,7 @@ import type {
   MixerSource,
   PipelineStep,
 } from "../types/camilla.ts";
+import { filterStepAt, isFilterStep, normalizeChannels } from "./steps.ts";
 
 export const MIXER_GAIN_MIN_DB = -60;
 export const MIXER_GAIN_MAX_DB = 20;
@@ -207,11 +208,6 @@ function withPipeline(config: CamillaConfig, pipeline: PipelineStep[]): CamillaC
   return { ...config, pipeline };
 }
 
-function filterStepAt(config: CamillaConfig, index: number): FilterStep | null {
-  const step = config.pipeline?.[index];
-  return step?.type === "Filter" ? step : null;
-}
-
 function replaceStep(config: CamillaConfig, index: number, step: PipelineStep): CamillaConfig {
   return withPipeline(
     config,
@@ -242,7 +238,7 @@ export function setStepChannels(
 ): CamillaConfig {
   const step = filterStepAt(config, index);
   if (!step) return config;
-  const next = channels === null ? null : [...new Set(channels)].sort((a, b) => a - b);
+  const next = channels === null ? null : normalizeChannels(channels);
   if (next !== null && next.length === 0) return config;
   return replaceStep(config, index, { ...step, channels: next });
 }
@@ -281,7 +277,7 @@ export function addFilterStep(
   names: readonly string[],
   at?: number,
 ): CamillaConfig {
-  const set = channels === null ? null : [...new Set(channels)].sort((a, b) => a - b);
+  const set = channels === null ? null : normalizeChannels(channels);
   if (set !== null && set.length === 0) return config;
   const known = names.filter((n) => config.filters?.[n]);
   const step: FilterStep = { type: "Filter", channels: set, names: known, description: null, bypassed: false };
@@ -472,6 +468,11 @@ export function mixerSteps(config: CamillaConfig): string[] {
 /** Descrizione degli step d'ingresso creati da Studio (channels/inputs.ts, issue #13). */
 export const INPUT_STEP_DESCRIPTION = "Camilla Studio input";
 
+/** Step d'ingresso di Studio (per qualunque canale). */
+export function isInputStep(step: PipelineStep | undefined): step is FilterStep {
+  return isFilterStep(step) && step.description === INPUT_STEP_DESCRIPTION;
+}
+
 /**
  * Mixer nuovo inserito nella pipeline: in fondo se cambia il numero di canali (i passi esistenti
  * restano com'erano), altrimenti all'inizio, dopo gli step d'ingresso di Studio (che devono
@@ -485,7 +486,7 @@ function withNewMixer(config: CamillaConfig): CamillaConfig {
   const pipeline = created.config.pipeline ?? [];
   if (capture !== playback) return { ...created.config, pipeline: [...pipeline, step] };
   let at = 0;
-  while (at < pipeline.length && pipeline[at].type === "Filter" && pipeline[at].description === INPUT_STEP_DESCRIPTION) at++;
+  while (at < pipeline.length && isInputStep(pipeline[at])) at++;
   return { ...created.config, pipeline: [...pipeline.slice(0, at), step, ...pipeline.slice(at)] };
 }
 

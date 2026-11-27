@@ -3,7 +3,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerE
 import { NumberField } from "../components/NumberField.tsx";
 import { PATCH_MAX_DB, PATCH_MIN_DB, formatGain, patchCells } from "../mixer/patch.ts";
 import type { PatchCell } from "../mixer/patch.ts";
-import { rowMuted, setRowMute } from "../channels/mute.ts";
+import { rowMuted, rowMutes, setRowMute } from "../channels/mute.ts";
 import {
   setMixerSourceGainLinked as setMixerSourceGain,
   setMixerSourceInvertedLinked as setMixerSourceInverted,
@@ -188,7 +188,7 @@ function MixerMatrix({ name, mixer, config, mode }: { name: string; mixer: Mixer
 
   const cells = useMemo(() => patchCells(mixer), [mixer]);
   // nel mixer d'uscita il mute di riga è il mute dell'uscita (uguale a Canali e Grafo)
-  const outMuted = useMemo(() => Array.from({ length: mixer.channels.out }, (_, d) => rowMuted(config, name, d)), [config, name, mixer]);
+  const outMuted = useMemo(() => rowMutes(config, name), [config, name]);
   const [sel, setSel] = useState<Sel | null>(null);
   const [preview, setPreview] = useState<{ key: string; db: number } | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);

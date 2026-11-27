@@ -5,13 +5,12 @@
 // stesso stato: muta se lo è in uno qualunque dei due. Mutare scrive sul Gain del canale
 // (creato se manca); riattivare toglie il mute da tutti e due.
 
-import { addOwnGain } from "./edit.ts";
-import { isInputStep } from "./inputs.ts";
+import { addOwnGain, withGainParams } from "./edit.ts";
 import { partnerOf } from "./stereo.ts";
 import { computeChannelChain, outputChannelCount } from "../eq/chain.ts";
 import type { ChainItem } from "../eq/chain.ts";
 import { coversAllOutputs } from "../eq/plot.ts";
-import { isDestMuted, mixerSteps, setMixerDestMute } from "../pipeline/edit.ts";
+import { isDestMuted, isInputStep, mixerSteps, setMixerDestMute } from "../pipeline/edit.ts";
 import type { CamillaConfig, GainParameters } from "../types/camilla.ts";
 import { t } from "../i18n/index.ts";
 
@@ -58,12 +57,6 @@ export function outputMute(config: CamillaConfig, channel: number): OutputMute {
   return { mixer: mixerMuted, strip, muted: mixerMuted || strip };
 }
 
-function setGainMute(config: CamillaConfig, name: string, mute: boolean): CamillaConfig {
-  const filter = config.filters![name];
-  const parameters = { ...(filter.parameters as GainParameters), mute };
-  return { ...config, filters: { ...config.filters, [name]: { ...filter, parameters } as typeof filter } };
-}
-
 /**
  * Muta: mette in mute il Gain del canale (lo crea a 0 dB se manca).
  * Riattiva: toglie il mute dal Gain e dalla riga dell'ultimo mixer. Una sola config, un solo Annulla.
@@ -86,11 +79,11 @@ function setOneOutputMute(config: CamillaConfig, channel: number, mute: boolean)
       next = added.config;
       name = added.name;
     }
-    return setGainMute(next, name, true);
+    return withGainParams(next, name, { mute: true });
   }
   let next = config;
   const name = ownGainOf(next, channel);
-  if (state.strip && name !== null) next = setGainMute(next, name, false);
+  if (state.strip && name !== null) next = withGainParams(next, name, { mute: false });
   const mixName = outputMixer(next);
   if (state.mixer && mixName) next = setMixerDestMute(next, mixName, channel, false);
   return next;
@@ -106,6 +99,12 @@ export function rowMuted(config: CamillaConfig, mixerName: string, dest: number)
   if (isOutputMixer(config, mixerName)) return outputMute(config, dest).muted;
   const mixer = config.mixers?.[mixerName];
   return mixer !== undefined && isDestMuted(mixer, dest);
+}
+
+/** Stato del mute di tutte le righe del mixer `mixerName` (vedi `rowMuted`). */
+export function rowMutes(config: CamillaConfig, mixerName: string): boolean[] {
+  const out = config.mixers?.[mixerName]?.channels.out ?? 0;
+  return Array.from({ length: out }, (_, d) => rowMuted(config, mixerName, d));
 }
 
 /** Mute di una riga di mixer: per il mixer d'uscita passa da `setOutputMute`. */

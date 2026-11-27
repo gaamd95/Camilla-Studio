@@ -5,7 +5,8 @@
 // di partenza resta vuoto, sparisce. Tutto in una nuova config: un solo Annulla.
 
 import { addFilterToStep, moveFilterInStep, removeFilterFromStep } from "../pipeline/edit.ts";
-import type { CamillaConfig, FilterStep } from "../types/camilla.ts";
+import { channelKey, filterStepAt } from "../pipeline/steps.ts";
+import type { CamillaConfig } from "../types/camilla.ts";
 
 export interface FilterSlot {
   step: number;
@@ -21,18 +22,10 @@ export function slotFromItemId(id: string | null): FilterSlot | null {
   return { step, name: id.slice(at + 1) };
 }
 
-function filterStep(config: CamillaConfig, index: number): FilterStep | null {
-  const step = config.pipeline?.[index];
-  return step?.type === "Filter" ? (step as FilterStep) : null;
-}
-
-const channelKey = (step: FilterStep): string =>
-  step.channels == null ? "*" : [...new Set(step.channels)].sort((a, b) => a - b).join(",");
-
 /** Si può mettere il filtro `from` accanto a `to` senza cambiare i canali che elabora? */
 export function canReorder(config: CamillaConfig, from: FilterSlot, to: FilterSlot): boolean {
-  const a = filterStep(config, from.step);
-  const b = filterStep(config, to.step);
+  const a = filterStepAt(config, from.step);
+  const b = filterStepAt(config, to.step);
   if (!a || !b || !a.names.includes(from.name) || !b.names.includes(to.name)) return false;
   if (from.step === to.step) return from.name !== to.name;
   return channelKey(a) === channelKey(b) && (a.bypassed === true) === (b.bypassed === true) && !b.names.includes(from.name);
@@ -42,15 +35,15 @@ export function canReorder(config: CamillaConfig, from: FilterSlot, to: FilterSl
 export function reorderFilter(config: CamillaConfig, from: FilterSlot, to: FilterSlot, after: boolean): CamillaConfig {
   if (!canReorder(config, from, to)) return config;
   if (from.step === to.step) {
-    const names = filterStep(config, from.step)!.names;
+    const names = filterStepAt(config, from.step)!.names;
     const fi = names.indexOf(from.name);
     let dest = names.indexOf(to.name) + (after ? 1 : 0);
     if (fi < dest) dest -= 1;
     return fi === dest ? config : moveFilterInStep(config, from.step, fi, dest);
   }
-  const at = filterStep(config, to.step)!.names.indexOf(to.name) + (after ? 1 : 0);
+  const at = filterStepAt(config, to.step)!.names.indexOf(to.name) + (after ? 1 : 0);
   let next = removeFilterFromStep(addFilterToStep(config, to.step, from.name, at), from.step, from.name);
-  const left = filterStep(next, from.step);
+  const left = filterStepAt(next, from.step);
   if (left && left.names.length === 0) next = { ...next, pipeline: (next.pipeline ?? []).filter((_, i) => i !== from.step) };
   return next;
 }

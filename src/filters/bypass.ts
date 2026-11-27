@@ -1,13 +1,14 @@
-// Camilla Studio - bypass di un singolo filtro dentro uno step con più filtri (un'entità).
+// Camilla Studio - filtri "parcheggiati" dalle versioni precedenti di Studio.
 //
-// CamillaDSP mette in bypass solo gli step interi. Per spegnere un solo filtro, Studio lo toglie
-// dagli step che lo usano e scrive nella sua `description` un promemoria (dove stava: canali,
-// nome dell'entità, filtri prima e dopo). Il filtro resta definito: per CamillaDSP e CamillaGUI è
-// solo "non usato". Il promemoria sta nella config, quindi Annulla, salvataggio e altri PC lo
-// conservano. Riattivando, il filtro torna al suo posto e la description originale torna com'era.
+// Prima del bypass nativo (issue #11, eq/edit.ts) Studio spegneva un solo filtro di un'entità
+// togliendolo dagli step che lo usavano e scrivendo nella sua `description` un promemoria (dove
+// stava: canali, nome dell'entità, filtri prima e dopo). Le config di allora vanno ancora lette e
+// riattivate: riattivando, il filtro torna al suo posto e la description originale torna com'era.
+// `parkFilter` non lo usa più l'app: resta per creare nei test config come quelle di allora.
 
 import type { CamillaConfig, Filter, FilterStep, PipelineStep } from "../types/camilla.ts";
 import { filterOutputs } from "../eq/chain.ts";
+import { channelKey, isFilterStep, normalizeChannels, stepName, stepsUsing } from "../pipeline/steps.ts";
 
 export const BYPASS_PREFIX = "studio-bypass:";
 
@@ -34,9 +35,7 @@ export interface BypassMarker {
   hadDescription?: boolean;
 }
 
-const isFilterStep = (s: PipelineStep | undefined): s is FilterStep => s?.type === "Filter";
-const channelKey = (c: readonly number[] | null | undefined) => (c == null ? "*" : [...new Set(c)].sort((a, b) => a - b).join(","));
-const stepTitle = (s: FilterStep) => (typeof s.description === "string" && s.description.trim() !== "" ? s.description.trim() : null);
+const stepTitle = (s: FilterStep) => stepName(s) || null;
 
 /** Promemoria del bypass scritto nella description del filtro, o null. */
 export function readMarker(filter: Filter | undefined): BypassMarker | null {
@@ -50,16 +49,13 @@ export function readMarker(filter: Filter | undefined): BypassMarker | null {
   }
 }
 
-const usedIn = (config: CamillaConfig, name: string) =>
-  (config.pipeline ?? []).flatMap((s, i) => (isFilterStep(s) && s.names.includes(name) ? [i] : []));
-
 /** Filtro spento con il promemoria (e non usato da nessuno step). */
 export function isParked(config: CamillaConfig, name: string): boolean {
-  return readMarker(config.filters?.[name]) !== null && usedIn(config, name).length === 0;
+  return readMarker(config.filters?.[name]) !== null && stepsUsing(config, name).length === 0;
 }
 
 /** Tutti i filtri spenti con il promemoria. */
-export function parkedFilters(config: CamillaConfig): string[] {
+function parkedFilters(config: CamillaConfig): string[] {
   return Object.keys(config.filters ?? {}).filter((n) => isParked(config, n));
 }
 
@@ -69,14 +65,14 @@ export function parkedFilters(config: CamillaConfig): string[] {
  */
 export function parkFilter(config: CamillaConfig, name: string): CamillaConfig | null {
   const filter = config.filters?.[name];
-  const steps = usedIn(config, name);
+  const steps = stepsUsing(config, name);
   if (!filter || steps.length === 0) return null;
   const pipeline = config.pipeline ?? [];
   const locations: Location[] = steps.map((i) => {
     const s = pipeline[i] as FilterStep;
     const pos = s.names.indexOf(name);
     return {
-      channels: s.channels == null ? null : [...new Set(s.channels)].sort((a, b) => a - b),
+      channels: s.channels == null ? null : normalizeChannels(s.channels),
       entity: stepTitle(s),
       before: pos > 0 ? s.names[pos - 1] : null,
       after: pos < s.names.length - 1 ? s.names[pos + 1] : null,
@@ -103,10 +99,10 @@ export function parkFilter(config: CamillaConfig, name: string): CamillaConfig |
 }
 
 /** Lo step in cui il filtro tornerebbe per una posizione del promemoria (-1 = va ricreato). */
-export function targetStep(config: CamillaConfig, loc: Location): number {
+function targetStep(config: CamillaConfig, loc: Location): number {
   const pipeline = config.pipeline ?? [];
-  const key = channelKey(loc.channels);
-  const candidates = pipeline.flatMap((s, i) => (isFilterStep(s) && channelKey(s.channels) === key ? [i] : []));
+  const key = channelKey(loc);
+  const candidates = pipeline.flatMap((s, i) => (isFilterStep(s) && channelKey(s) === key ? [i] : []));
   const score = (i: number) => {
     const s = pipeline[i] as FilterStep;
     let p = 0;

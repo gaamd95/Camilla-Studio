@@ -13,6 +13,7 @@ import type { BiquadCoefficients, BiquadParameters } from "../eq/biquad.ts";
 import { comboCoefficients } from "../eq/biquadcombo.ts";
 import type { BiquadComboParameters } from "../eq/biquadcombo.ts";
 import { linToDb, unityResponse } from "../eq/freq.ts";
+import { channelKey, normalizeChannels } from "./steps.ts";
 
 export type FilterCategory = "crossover" | "eq" | "dyn" | "fir" | "other";
 
@@ -78,10 +79,6 @@ export type PipelineUnit = { kind: "step"; index: number } | { kind: "run"; run:
 export const unitStart = (u: PipelineUnit) => (u.kind === "step" ? u.index : u.run.start);
 export const unitEnd = (u: PipelineUnit) => (u.kind === "step" ? u.index : u.run.end);
 
-export function channelKey(step: FilterStep): string {
-  return step.channels == null ? "*" : [...new Set(step.channels)].sort((a, b) => a - b).join(",");
-}
-
 /** Raggruppa i filtri di una sequenza di step (una corsa). */
 export function groupMembers(config: CamillaConfig, members: GroupMember[], separated: ReadonlySet<string>): FilterGroup[] {
   const groups: FilterGroup[] = [];
@@ -135,7 +132,7 @@ export function groupPipeline(config: CamillaConfig, separated: ReadonlySet<stri
       run: {
         start: i,
         end,
-        channels: step.channels == null ? null : [...new Set(step.channels)].sort((a, b) => a - b),
+        channels: step.channels == null ? null : normalizeChannels(step.channels),
         bypassed,
         groups: groupMembers(config, members, separated),
       },
@@ -155,7 +152,7 @@ function mapRange(config: CamillaConfig, start: number, end: number, change: (s:
 
 /** Stessi canali per tutti gli step della corsa (`null` = tutti); un insieme vuoto non è ammesso. */
 export function setRangeChannels(config: CamillaConfig, start: number, end: number, channels: readonly number[] | null): CamillaConfig {
-  const next = channels === null ? null : [...new Set(channels)].sort((a, b) => a - b);
+  const next = channels === null ? null : normalizeChannels(channels);
   if (next !== null && next.length === 0) return config;
   return mapRange(config, start, end, (s) => (s.type === "Filter" ? { ...s, channels: next } : s));
 }

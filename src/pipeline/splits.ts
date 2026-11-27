@@ -8,17 +8,13 @@
 // si riuniscono e solo loro tengono insieme i pezzi di un'entità: due step dell'utente con gli
 // stessi canali e lo stesso nome restano separati, come li aveva scritti.
 
-import type { CamillaConfig, FilterStep, PipelineStep } from "../types/camilla.ts";
+import type { CamillaConfig, PipelineStep } from "../types/camilla.ts";
 import { markerLine, withMarkerLine } from "../config/descriptionMarkers.ts";
+import { channelKey, isFilterStep, stepName } from "./steps.ts";
 
 const PREFIX = "studio-split:";
 
 export type Cut = [channels: string, left: string, right: string];
-
-const isFilter = (s: PipelineStep | undefined): s is FilterStep => s?.type === "Filter";
-export const splitChannelKey = (s: FilterStep) =>
-  s.channels == null ? "*" : [...new Set(s.channels)].sort((a, b) => a - b).join(",");
-const title = (s: FilterStep) => (typeof s.description === "string" ? s.description.trim() : "");
 
 /** I tagli ricordati nella config. */
 export function readCuts(config: CamillaConfig): Cut[] {
@@ -35,13 +31,14 @@ export function readCuts(config: CamillaConfig): Cut[] {
   }
 }
 
-const cutKey = (c: Cut) => JSON.stringify(c);
+/** Chiave di un taglio, per confronti e insiemi. */
+export const cutKey = (c: Cut) => JSON.stringify(c);
 
 /** Il taglio tra due step vicini (stessi canali e stesso nome), o null se non possono esserlo. */
 export function cutBetween(a: PipelineStep | undefined, b: PipelineStep | undefined): Cut | null {
-  if (!isFilter(a) || !isFilter(b) || a.names.length === 0 || b.names.length === 0) return null;
-  if (splitChannelKey(a) !== splitChannelKey(b) || title(a) !== title(b)) return null;
-  return [splitChannelKey(a), a.names[a.names.length - 1], b.names[0]];
+  if (!isFilterStep(a) || !isFilterStep(b) || a.names.length === 0 || b.names.length === 0) return null;
+  if (channelKey(a) !== channelKey(b) || stepName(a) !== stepName(b)) return null;
+  return [channelKey(a), a.names[a.names.length - 1], b.names[0]];
 }
 
 /** Insieme dei tagli, per controlli veloci. */
@@ -70,7 +67,6 @@ export function withCuts(config: CamillaConfig, cuts: readonly Cut[]): CamillaCo
   const line = kept.length === 0 ? "" : `${PREFIX} ${JSON.stringify(kept)}`;
   const description = withMarkerLine(config.description, PREFIX, line);
   if ((config.description ?? null) === description) return config;
-  if (description === null && config.description === undefined) return config;
   return { ...config, description };
 }
 

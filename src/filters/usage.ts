@@ -3,7 +3,8 @@
 
 import type { CamillaConfig, FilterStep } from "../types/camilla.ts";
 import { filterOutputs } from "../eq/chain.ts";
-import { parseStudioName, stepsUsing } from "../eq/edit.ts";
+import { parseStudioName } from "../eq/edit.ts";
+import { stepsUsing } from "../pipeline/steps.ts";
 import { isParked } from "./bypass.ts";
 import { addFilterToStep, deleteFilterEverywhere, removeFilterFromStep } from "../pipeline/edit.ts";
 

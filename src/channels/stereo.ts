@@ -5,11 +5,10 @@
 // CamillaDSP non ha un campo "stereo": le coppie stanno in una riga della `description` della
 // config, così viaggiano con il file (backup, altri PC, Annulla):
 //     studio-stereo: in 1+2; out 1+2, 5+9
-// (canali contati da 1). Il resto della description è il testo dell'utente: le pagine mostrano e
-// modificano solo quello (`descriptionText` / `withDescriptionText`).
+// (canali contati da 1). Il resto della description è il testo dell'utente (config/descriptionMarkers.ts).
 
 import type { CamillaConfig } from "../types/camilla.ts";
-import { markerLine, userText, withMarkerLine, withUserText } from "../config/descriptionMarkers.ts";
+import { markerLine, withMarkerLine } from "../config/descriptionMarkers.ts";
 
 export type Side = "capture" | "playback";
 export type Pair = [number, number];
@@ -46,16 +45,6 @@ export function formatStereo(pairs: StereoPairs): string {
     list.length === 0 ? null : `${label} ${list.map(([a, b]) => `${a + 1}+${b + 1}`).join(", ")}`;
   const parts = [part("in", pairs.capture), part("out", pairs.playback)].filter(Boolean);
   return parts.length === 0 ? "" : `${PREFIX} ${parts.join("; ")}`;
-}
-
-/** Il testo della description scritto dall'utente, senza le righe di Studio. */
-export function descriptionText(description: string | null | undefined): string | null {
-  return userText(description);
-}
-
-/** Description con il testo dell'utente `text` e le righe di Studio già presenti in `current`. */
-export function withDescriptionText(current: string | null | undefined, text: string | null | undefined): string | null {
-  return withUserText(current, text);
 }
 
 export function stereoPairs(config: CamillaConfig | null | undefined): StereoPairs {

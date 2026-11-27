@@ -7,18 +7,10 @@ import {
   setMixerSourceMuteLinked,
   stripGainOf,
   toggleMixerSourceLinked,
-  unlinkChannel,
 } from "../../src/channels/linked.ts";
 import { outputMute, setOutputMute } from "../../src/channels/mute.ts";
-import {
-  descriptionText,
-  formatStereo,
-  linkStereo,
-  parseStereo,
-  partnerOf,
-  stereoPairs,
-  withDescriptionText,
-} from "../../src/channels/stereo.ts";
+import { formatStereo, linkStereo, parseStereo, partnerOf, stereoPairs, unlinkStereo } from "../../src/channels/stereo.ts";
+import { userText, withUserText } from "../../src/config/descriptionMarkers.ts";
 import { findSource } from "../../src/pipeline/edit.ts";
 import type { CamillaConfig, GainParameters } from "../../src/types/camilla.ts";
 import { sampleConfig } from "../eq/sampleConfig.ts";
@@ -34,11 +26,11 @@ describe("coppie nella description", () => {
 
   it("il testo dell'utente resta separato dalla riga delle coppie", () => {
     const d = "Sala grande\nstudio-stereo: out 1+2";
-    expect(descriptionText(d)).toBe("Sala grande");
-    expect(withDescriptionText(d, "Sala piccola")).toBe("Sala piccola\nstudio-stereo: out 1+2");
-    expect(withDescriptionText(d, "")).toBe("studio-stereo: out 1+2");
-    expect(descriptionText("studio-stereo: out 1+2")).toBeNull();
-    expect(withDescriptionText(null, "solo testo")).toBe("solo testo");
+    expect(userText(d)).toBe("Sala grande");
+    expect(withUserText(d, "Sala piccola")).toBe("Sala piccola\nstudio-stereo: out 1+2");
+    expect(withUserText(d, "")).toBe("studio-stereo: out 1+2");
+    expect(userText("studio-stereo: out 1+2")).toBeNull();
+    expect(withUserText(null, "solo testo")).toBe("solo testo");
   });
 
   it("un canale sta in una sola coppia; due canali qualsiasi", () => {
@@ -47,7 +39,7 @@ describe("coppie nella description", () => {
     expect(stereoPairs(c).playback).toEqual([[1, 3]]);
     expect(partnerOf(c, "playback", 0)).toBeNull();
     expect(partnerOf(c, "playback", 1)).toBe(3);
-    expect(unlinkChannel(c, "playback", 3).description).toBeNull();
+    expect(unlinkStereo(c, "playback", 3).description).toBeNull();
   });
 });
 

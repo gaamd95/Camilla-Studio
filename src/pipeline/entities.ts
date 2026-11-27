@@ -5,27 +5,18 @@
 // Nulla si salva fuori dalla config. I sotto-gruppi dentro un'entità (Crossover + EQ, Ritardo e
 // guadagno, ...) si calcolano ogni volta con la stessa regola dei blocchi raggruppati.
 
-import type { CamillaConfig, FilterStep, PipelineStep } from "../types/camilla.ts";
+import type { CamillaConfig, FilterStep } from "../types/camilla.ts";
 import { deleteStep, setStepBypass, setStepChannels } from "./edit.ts";
 import { cutBetween, cutSet, isCutAt, pruneCuts, readCuts, withCuts } from "./splits.ts";
-import { channelKey, groupKind, groupMembers, groupPipeline } from "./groups.ts";
+import { groupKind, groupMembers, groupPipeline } from "./groups.ts";
 import type { FilterCategory, FilterGroup, GroupMember } from "./groups.ts";
-
-const isFilterStep = (s: PipelineStep | undefined): s is FilterStep => s?.type === "Filter";
-
-function filterStepAt(config: CamillaConfig, index: number): FilterStep | null {
-  const step = config.pipeline?.[index];
-  return isFilterStep(step) ? step : null;
-}
+import { channelKey, filterStepAt, isFilterStep, normalizeChannels, stepName } from "./steps.ts";
 
 // ---------------------------------------------------------------------------
 // Nome
 // ---------------------------------------------------------------------------
 
-/** Nome dell'entità: la `description` dello step, senza spazi ai lati ("" se manca). */
-export function stepName(step: PipelineStep | undefined): string {
-  return typeof step?.description === "string" ? step.description.trim() : "";
-}
+export { stepName };
 
 /** Imposta il nome di uno step Filter; vuoto = nessun nome (`description: null`). */
 export function setStepName(config: CamillaConfig, index: number, name: string): CamillaConfig {
@@ -96,7 +87,7 @@ export function mergeSteps(config: CamillaConfig, start: number, end: number, na
   const description = given ? given : (steps.map((s) => stepName(s)).find((n) => n !== "") ?? null);
   const merged: FilterStep = {
     ...first,
-    channels: first.channels == null ? first.channels : [...new Set(first.channels)].sort((a, b) => a - b),
+    channels: first.channels == null ? first.channels : normalizeChannels(first.channels),
     names: steps.flatMap((s) => s.names),
     description,
   };
@@ -168,6 +159,11 @@ export function entityStepsOf(config: CamillaConfig, step: number): number[] {
   return span.length > 0 ? span : [step];
 }
 
+/** L'entità è in bypass: tutti i suoi pezzi lo sono. */
+export function entityBypassed(config: CamillaConfig, step: number): boolean {
+  return entityStepsOf(config, step).every((i) => config.pipeline?.[i]?.bypassed === true);
+}
+
 /**
  * Applica nome, canali e bypass in una sola modifica (un solo Annulla), a tutti i pezzi
  * dell'entità. Il bypass si tocca solo se cambia: allora i pezzi tornano un solo step.
@@ -178,7 +174,7 @@ export function applyEntityEdits(
   edits: { name: string; channels: number[] | null; bypassed: boolean },
 ): CamillaConfig {
   const steps = entityStepsOf(config, step);
-  const wasBypassed = steps.every((i) => config.pipeline?.[i]?.bypassed === true);
+  const wasBypassed = entityBypassed(config, step);
   let next = config;
   for (const i of steps) {
     next = setStepName(next, i, edits.name);

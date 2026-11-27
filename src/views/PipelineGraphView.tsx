@@ -13,7 +13,7 @@ import { NodeMeter } from "../components/NodeMeter.tsx";
 import { MAIN_CHANNEL, eqChannelFor } from "../eq/plot.ts";
 import { outputChannelCount } from "../eq/chain.ts";
 import { PATCH_MIN_DB, patchCells } from "../mixer/patch.ts";
-import { muteTitle, outputMute, rowMuted, setOutputMute, setRowMute } from "../channels/mute.ts";
+import { muteTitle, outputMute, rowMuted, rowMutes, setOutputMute, setRowMute } from "../channels/mute.ts";
 import {
   setMixerSourceGainLinked as setMixerSourceGain,
   setMixerSourceInvertedLinked as setMixerSourceInverted,
@@ -387,7 +387,7 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
         {mixer && (
           <fieldset className="gr-fieldset gr-mx-mutes" disabled={ctx.locked}>
             <span className="gr-label">{t("Uscite mute")}</span>
-            {Array.from({ length: mixer.channels.out }, (_, dest) => rowMuted(config, node.mixer!, dest)).map((muted, dest) => {
+            {rowMutes(config, node.mixer!).map((muted, dest) => {
               const outName = mixer.labels?.[dest]?.trim() || `Out ${dest + 1}`;
               return (
                 <label key={dest} className="pl-check" title={t("Silenzia l'uscita {name}", { name: outName })}>
@@ -2321,7 +2321,7 @@ export function PipelineGraphView() {
                       const mixer = config.mixers![n.mixer!];
                       const cells = patchCells(mixer);
                       // nel mixer d'uscita il mute di riga è il mute dell'uscita (uguale a Canali e Mixer)
-                      const outMuted = Array.from({ length: mixer.channels.out }, (_, d) => rowMuted(config, n.mixer!, d));
+                      const outMuted = rowMutes(config, n.mixer!);
                       return (
                         <div className="gr-mx">
                           {Array.from({ length: mixer.channels.in }, (_, c) => (

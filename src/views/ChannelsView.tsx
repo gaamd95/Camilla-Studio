@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { addOwnGain, CH_GAIN_MAX_DB, CH_GAIN_MIN_DB } from "../channels/edit.ts";
 import { buildStrips, formatSignedDb, gainDb } from "../channels/model.ts";
-import { muteTitle, muteWhere, outputMute, ownGainOf, setOutputMute } from "../channels/mute.ts";
-import { partnerOf } from "../channels/stereo.ts";
+import { muteTitle, muteWhere, outputMute, setOutputMute } from "../channels/mute.ts";
+import { partnerOf, unlinkStereo } from "../channels/stereo.ts";
 import type { Side } from "../channels/stereo.ts";
-import { linkChannels, unlinkChannel } from "../channels/linked.ts";
+import { linkChannels, partnerGainOf } from "../channels/linked.ts";
 import { addInputGain, inputChannelCount, inputGainOf, inputGainParams, inputMuteTitle, setInputMute } from "../channels/inputs.ts";
 import type { BlockModel, StripModel } from "../channels/model.ts";
 import { DelayEditor } from "../components/DelayEditor.tsx";
@@ -232,7 +232,6 @@ function BlockButton({
   );
 }
 
-/** Striscia d'ingresso (issue #13): misuratore di cattura, Gain d'ingresso prima del mixer, mute. */
 /** Collegamento stereo di una striscia (issue #14): menu per collegare, o il canale collegato. */
 function StereoControl({ side, channel, labels }: { side: Side; channel: number; labels: readonly string[] }) {
   const config = useStudio((s) => s.config);
@@ -246,7 +245,7 @@ function StereoControl({ side, channel, labels }: { side: Side; channel: number;
         className="ch-stereo"
         data-linked="true"
         title={t("In stereo con {name}: mute, guadagno e mixer valgono per tutti e due · clic per scollegare", { name: nameOf(partner) })}
-        onClick={() => applyStructural(unlinkChannel(config, side, channel))}
+        onClick={() => applyStructural(unlinkStereo(config, side, channel))}
       >
         ⛓ {nameOf(partner)}
       </button>
@@ -276,6 +275,7 @@ function StereoControl({ side, channel, labels }: { side: Side; channel: number;
   );
 }
 
+/** Striscia d'ingresso (issue #13): misuratore di cattura, Gain d'ingresso prima del mixer, mute. */
 function InputStrip({ channel, label, last, labels }: { channel: number; label: string; last: boolean; labels: readonly string[] }) {
   const config = useStudio((s) => s.config);
   if (!config) return null;
@@ -299,10 +299,9 @@ function InputStrip({ channel, label, last, labels }: { channel: number; label: 
           <div className="ch-meter">
             <MeterBank side="capture" labels={[label]} indices={[channel]} />
           </div>
-          {name && params ? (() => {
-            const partner = partnerOf(config, "capture", channel);
-            return <ChannelFader name={name} label={label} params={params} partner={partner === null ? null : inputGainOf(config, partner)} />;
-          })() : null}
+          {name && params ? (
+            <ChannelFader name={name} label={label} params={params} partner={partnerGainOf(config, "capture", channel)} />
+          ) : null}
         </div>
         <div className="ch-gain-row">
           <button
@@ -381,7 +380,7 @@ function Strip({
                 name={strip.ownGain}
                 label={strip.title}
                 params={gainParams}
-                partner={config && partnerOf(config, "playback", strip.channel) !== null ? ownGainOf(config, partnerOf(config, "playback", strip.channel)!) : null}
+                partner={config ? partnerGainOf(config, "playback", strip.channel) : null}
               />
             ) : null}
           </div>

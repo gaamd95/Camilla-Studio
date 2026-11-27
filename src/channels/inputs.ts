@@ -5,19 +5,13 @@
 // del mixer. Mutarlo spegne l'ingresso ovunque arrivi, senza toccare i mute dei singoli
 // incroci del mixer: riattivandolo il mixer è identico a prima.
 
-import { INPUT_STEP_DESCRIPTION, mixerSteps } from "../pipeline/edit.ts";
+import { INPUT_STEP_DESCRIPTION, isInputStep, mixerSteps } from "../pipeline/edit.ts";
+import { withGainParams } from "./edit.ts";
 import { partnerOf } from "./stereo.ts";
-import type { CamillaConfig, FilterStep, GainParameters, PipelineStep } from "../types/camilla.ts";
+import type { CamillaConfig, FilterStep, GainParameters } from "../types/camilla.ts";
 import { t } from "../i18n/index.ts";
 
 export { INPUT_STEP_DESCRIPTION };
-
-const isFilterStep = (s: PipelineStep | undefined): s is FilterStep => s?.type === "Filter";
-
-/** Step d'ingresso di Studio (per qualunque canale). */
-export function isInputStep(step: PipelineStep | undefined): boolean {
-  return isFilterStep(step) && step.description === INPUT_STEP_DESCRIPTION;
-}
 
 /** Numero di canali di cattura (ingressi del DSP). */
 export function inputChannelCount(config: CamillaConfig): number {
@@ -31,7 +25,7 @@ function inputStepIndex(config: CamillaConfig, channel: number): number {
   const limit = firstMixer === undefined ? pipeline.length : pipeline.findIndex((s) => s.type === "Mixer" && s.name === firstMixer && !s.bypassed);
   for (let i = 0; i < limit; i++) {
     const s = pipeline[i];
-    if (isInputStep(s) && (s as FilterStep).channels?.length === 1 && (s as FilterStep).channels![0] === channel) return i;
+    if (isInputStep(s) && s.channels?.length === 1 && s.channels[0] === channel) return i;
   }
   return -1;
 }
@@ -110,9 +104,7 @@ function setOneInputMute(config: CamillaConfig, channel: number, mute: boolean):
     next = added.config;
     name = added.name;
   }
-  const filter = next.filters![name];
-  const parameters = { ...(filter.parameters as GainParameters), mute };
-  return { ...next, filters: { ...next.filters, [name]: { ...filter, parameters } as typeof filter } };
+  return withGainParams(next, name, { mute });
 }
 
 /** Tooltip del tasto M di un ingresso. */

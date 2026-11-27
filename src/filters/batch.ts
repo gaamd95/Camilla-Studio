@@ -8,6 +8,7 @@ import { channelCounts, stepChannels } from "../eq/chain.ts";
 import { STUDIO_STEP_DESCRIPTION } from "../eq/edit.ts";
 import { addFilterStep, addFilterToStep, deleteFilterEverywhere, duplicateFilter, uniqueName } from "../pipeline/edit.ts";
 import { setStepName } from "../pipeline/entities.ts";
+import { normalizeChannels } from "../pipeline/steps.ts";
 import type { PaletteEntry } from "./catalog.ts";
 
 const known = (config: CamillaConfig, names: readonly string[]) => names.filter((n) => config.filters?.[n]);
@@ -183,7 +184,7 @@ export function copyToChannels(
   target: CopyTarget,
 ): CopyResult {
   const valid = known(config, names);
-  const chans = [...new Set(channels)].sort((a, b) => a - b);
+  const chans = normalizeChannels(channels);
   const empty: CopyResult = { config, created: {}, sharedFir: [] };
   if (valid.length === 0 || chans.length === 0) return empty;
   const entityName = (ch: number) => (target.kind === "new" && target.name ? target.name(labels(ch)) : labels(ch));

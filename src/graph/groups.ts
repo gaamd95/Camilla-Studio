@@ -10,6 +10,7 @@ import { filterCategory, groupKind, mergeCategory } from "../pipeline/groups.ts"
 import type { FilterCategory } from "../pipeline/groups.ts";
 import type { CamillaConfig } from "../types/camilla.ts";
 import { entitySpan } from "../pipeline/entities.ts";
+import { stepName } from "../pipeline/steps.ts";
 import { entityId } from "./compile.ts";
 import { GRID, autoLayout, blockPorts, nodeSize, portPoint } from "./model.ts";
 import type { Cable, Graph, GraphNode, Layout } from "./model.ts";
@@ -190,8 +191,7 @@ export function entityFrames(graph: Graph, view: Graph, config: CamillaConfig): 
     const first = (config.pipeline ?? []).findIndex((s) => s.type === "Filter" && s.names.includes(names[0]));
     const steps = first >= 0 ? entitySpan(config, first) : [];
     const step = steps.length > 0 ? steps[0] : -1;
-    const st = config.pipeline?.[step];
-    const name = typeof st?.description === "string" ? st.description.trim() : "";
+    const name = stepName(config.pipeline?.[step]);
     if (names.length < 2 && name === "") continue;
     if (owned.length === 0) continue;
     frames.push({ entity, nodes: owned.map((v) => v.id), names, step, steps, name });

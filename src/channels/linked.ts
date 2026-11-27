@@ -3,15 +3,15 @@
 // - Collegare: il canale da cui parti "vince": il suo guadagno di striscia e il suo mute passano
 //   all'altro. Scollegare lascia i due canali come sono.
 // - Mute: già collegato in setOutputMute / setInputMute.
-// - Fader della striscia: `stripGainOf` dà il Gain dell'altro canale, da muovere insieme.
+// - Fader della striscia: `partnerGainOf` dà il Gain dell'altro canale, da muovere insieme.
 // - Mixer: modificare un incrocio modifica anche quello "specchio" della coppia
 //   (L→Out1 con L→Out2 se le uscite 1+2 sono collegate; L→Out1 con R→Out2 se lo sono anche
 //   gli ingressi L+R). Gli ingressi contano nel primo mixer attivo, le uscite nell'ultimo.
 
-import { addOwnGain } from "./edit.ts";
+import { addOwnGain, withGainParams } from "./edit.ts";
 import { addInputGain, inputGainOf, setInputMute, inputMuted } from "./inputs.ts";
 import { isOutputMixer, outputMute, ownGainOf, setOutputMute } from "./mute.ts";
-import { linkStereo, partnerOf, unlinkStereo } from "./stereo.ts";
+import { linkStereo, partnerOf } from "./stereo.ts";
 import type { Side } from "./stereo.ts";
 import {
   findSource,
@@ -28,6 +28,12 @@ export function stripGainOf(config: CamillaConfig, side: Side, ch: number): stri
   return side === "playback" ? ownGainOf(config, ch) : inputGainOf(config, ch);
 }
 
+/** Il Gain di striscia del canale collegato in stereo a `ch`, o null. */
+export function partnerGainOf(config: CamillaConfig, side: Side, ch: number): string | null {
+  const partner = partnerOf(config, side, ch);
+  return partner === null ? null : stripGainOf(config, side, partner);
+}
+
 function ensureStripGain(config: CamillaConfig, side: Side, ch: number): { config: CamillaConfig; name: string } {
   const name = stripGainOf(config, side, ch);
   if (name) return { config, name };
@@ -42,24 +48,12 @@ export function linkChannels(config: CamillaConfig, side: Side, from: number, to
   if (from === to) return config;
   const wasMuted = muted(config, side, from);
   // tutti e due con il loro Gain di striscia: il fader della coppia c'è sempre
-  const own = ensureStripGain(linkStereo(config, side, from, to), side, from);
-  let next = own.config;
-  const source = own.name;
-  {
-    const params = next.filters![source].parameters as GainParameters;
-    const target = ensureStripGain(next, side, to);
-    next = target.config;
-    const filter = next.filters![target.name];
-    const own = filter.parameters as GainParameters;
-    const parameters: GainParameters = { ...own, gain: params.gain, scale: params.scale, inverted: params.inverted };
-    next = { ...next, filters: { ...next.filters, [target.name]: { ...filter, parameters } as typeof filter } };
-  }
+  const source = ensureStripGain(linkStereo(config, side, from, to), side, from);
+  const { gain, scale, inverted } = source.config.filters![source.name].parameters as GainParameters;
+  const target = ensureStripGain(source.config, side, to);
+  const next = withGainParams(target.config, target.name, { gain, scale, inverted });
   // il mute segue `from` su tutti e due (setOutputMute/setInputMute agiscono sulla coppia)
   return side === "playback" ? setOutputMute(next, from, wasMuted) : setInputMute(next, from, wasMuted);
-}
-
-export function unlinkChannel(config: CamillaConfig, side: Side, ch: number): CamillaConfig {
-  return unlinkStereo(config, side, ch);
 }
 
 // ---------------------------------------------------------------------------

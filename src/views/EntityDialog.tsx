@@ -5,7 +5,7 @@ import { useState } from "react";
 import { ChannelPicker, Dialog } from "../components/PageDialog.tsx";
 import { channelCounts } from "../eq/chain.ts";
 import { t } from "../i18n/index.ts";
-import { applyEntityEdits, deleteEntity, entityStepsOf, stepName } from "../pipeline/entities.ts";
+import { applyEntityEdits, deleteEntity, entityBypassed, entityStepsOf, stepName } from "../pipeline/entities.ts";
 import { applyStructural } from "../state/eq.ts";
 import { useChannelLabels } from "../state/labels.ts";
 import type { CamillaConfig, FilterStep } from "../types/camilla.ts";
@@ -24,7 +24,7 @@ export function EntityDialog({ config, step, onClose }: EntityDialogProps) {
   const [name, setName] = useState(stepName(fs));
   const [channels, setChannels] = useState<number[] | null>(fs?.channels == null ? null : [...fs.channels]);
   const steps = entityStepsOf(config, step);
-  const [bypassed, setBypassed] = useState(steps.every((i) => config.pipeline?.[i]?.bypassed === true));
+  const [bypassed, setBypassed] = useState(entityBypassed(config, step));
   const [confirmDelete, setConfirmDelete] = useState(false);
   if (fs?.type !== "Filter") return null;
   const count = channelCounts(config)[step] ?? config.devices.playback.channels;
