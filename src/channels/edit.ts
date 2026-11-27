@@ -1,4 +1,4 @@
-import { appendToStudioStep } from "../eq/edit.ts";
+import { withStudioAppended } from "../eq/edit.ts";
 import type { CamillaConfig } from "../types/camilla.ts";
 
 export const CH_GAIN_MIN_DB = -60;
@@ -17,13 +17,16 @@ export function addOwnGain(config: CamillaConfig, channel: number): { config: Ca
   const name = ownGainName(config, channel);
   return {
     name,
-    config: {
-      ...config,
-      filters: {
-        ...(config.filters ?? {}),
-        [name]: { type: "Gain", description: null, parameters: { gain: 0, inverted: false, mute: false, scale: "dB" } },
+    config: withStudioAppended(
+      {
+        ...config,
+        filters: {
+          ...(config.filters ?? {}),
+          [name]: { type: "Gain", description: null, parameters: { gain: 0, inverted: false, mute: false, scale: "dB" } },
+        },
       },
-      pipeline: appendToStudioStep(config, [channel], name),
-    },
+      [channel],
+      name,
+    ),
   };
 }

@@ -11,7 +11,7 @@ import { ownGainOf } from "../../src/channels/mute.ts";
 import { computeChannelChain } from "../../src/eq/chain.ts";
 import { logFreqGrid } from "../../src/eq/freq.ts";
 import { MAIN_CHANNEL, computeViewChain } from "../../src/eq/plot.ts";
-import { fitPipelineToDevices } from "../../src/pipeline/edit.ts";
+import { createFirstMixer, fitPipelineToDevices } from "../../src/pipeline/edit.ts";
 import type { CamillaConfig, FilterStep } from "../../src/types/camilla.ts";
 import { sampleConfig } from "../eq/sampleConfig.ts";
 
@@ -89,5 +89,21 @@ describe("strisce d'ingresso e uscite", () => {
     const fit = fitPipelineToDevices(c);
     expect(inputGainOf(fit, 0)).toBe("in_gain_1");
     expect(inputGainOf(fit, 1)).toBeNull();
+  });
+});
+
+describe("mixer creato dopo il mute di un ingresso", () => {
+  it("il mixer va dopo lo step d'ingresso e il mute resta visibile", () => {
+    const c = sampleConfig();
+    c.devices.capture.channels = 2;
+    c.devices.playback.channels = 2;
+    c.mixers = {};
+    c.pipeline = [];
+    const muted = setInputMute(c, 0, true);
+    const withMixer = createFirstMixer(muted);
+    expect(withMixer.pipeline![0].description).toBe(INPUT_STEP_DESCRIPTION);
+    expect(withMixer.pipeline![1].type).toBe("Mixer");
+    expect(inputMuted(withMixer, 0)).toBe(true);
+    expect(inputMuted(setInputMute(withMixer, 0, false), 0)).toBe(false);
   });
 });

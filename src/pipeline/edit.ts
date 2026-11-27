@@ -469,14 +469,24 @@ export function mixerSteps(config: CamillaConfig): string[] {
   return (config.pipeline ?? []).flatMap((s) => (s.type === "Mixer" && !s.bypassed && config.mixers?.[s.name] ? [s.name] : []));
 }
 
-/** Mixer nuovo inserito nella pipeline: in fondo se cambia il numero di canali (i passi esistenti restano com'erano), altrimenti all'inizio. */
+/** Descrizione degli step d'ingresso creati da Studio (channels/inputs.ts, issue #13). */
+export const INPUT_STEP_DESCRIPTION = "Camilla Studio input";
+
+/**
+ * Mixer nuovo inserito nella pipeline: in fondo se cambia il numero di canali (i passi esistenti
+ * restano com'erano), altrimenti all'inizio, dopo gli step d'ingresso di Studio (che devono
+ * restare prima del primo mixer).
+ */
 function withNewMixer(config: CamillaConfig): CamillaConfig {
   const capture = config.devices.capture.channels;
   const playback = config.devices.playback.channels;
   const created = addMixer(config, capture, playback);
   const step: PipelineStep = { type: "Mixer", name: created.name, description: null, bypassed: null };
   const pipeline = created.config.pipeline ?? [];
-  return { ...created.config, pipeline: capture === playback ? [step, ...pipeline] : [...pipeline, step] };
+  if (capture !== playback) return { ...created.config, pipeline: [...pipeline, step] };
+  let at = 0;
+  while (at < pipeline.length && pipeline[at].type === "Filter" && pipeline[at].description === INPUT_STEP_DESCRIPTION) at++;
+  return { ...created.config, pipeline: [...pipeline.slice(0, at), step, ...pipeline.slice(at)] };
 }
 
 export function deviceFit(config: CamillaConfig): DeviceFit {

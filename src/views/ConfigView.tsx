@@ -20,6 +20,7 @@ import {
 } from "../state/configFiles.ts";
 import { locale, t } from "../i18n/index.ts";
 import { useStudio } from "../state/store.ts";
+import { userText } from "../config/descriptionMarkers.ts";
 import "./config.css";
 
 const formatSize = (bytes: number) =>
@@ -111,7 +112,7 @@ export function ConfigView() {
                   </span>
                   <span className="cfg-meta">
                     {c.title ? `${c.title} · ` : ""}
-                    {c.description ? `${c.description} · ` : ""}
+                    {userText(c.description) ? `${userText(c.description)} · ` : ""}
                     {formatSize(c.size)} · {formatTime(c.mtime)}
                   </span>
                 </div>

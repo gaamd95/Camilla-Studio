@@ -144,7 +144,7 @@ describe("bypass", () => {
     const off = setNodeBypass(config, "low_Boost", true)!;
     expect(off.pipeline![5].bypassed).toBe(true);
     expect(bypassState(off, "low_Boost")).toBe("bypassed");
-    expect(setNodeBypass(off, "low_Boost", false)!.pipeline![5].bypassed).toBe(false);
+    expect(setNodeBypass(off, "low_Boost", false)!.pipeline![5].bypassed).toBeFalsy();
     expect(setNodeBypass(config, "low_Boost", false)).toBe(config);
   });
 

@@ -5,6 +5,8 @@ import { isParked, readMarker, unparkFilter } from "../filters/bypass.ts";
 import type { CamillaConfig, Filter, FilterStep, PipelineStep } from "../types/camilla.ts";
 import type { FilterParameters } from "./nodes.ts";
 import { t } from "../i18n/index.ts";
+import { cutBetween, cutSet, isCutAt, readCuts, withCuts } from "../pipeline/splits.ts";
+import type { Cut } from "../pipeline/splits.ts";
 
 /** Descrizione che contrassegna gli step Filter gestiti da Studio. */
 export const STUDIO_STEP_DESCRIPTION = "Camilla Studio EQ";
@@ -88,14 +90,15 @@ export function setFilterKind(
   };
 }
 
-/** Aggiunge un nome in coda allo step di Studio per quei canali, creandolo se manca. */
-export function appendToStudioStep(config: CamillaConfig, channels: number[], name: string): PipelineStep[] {
+/**
+ * Aggiunge un nome in coda allo step di Studio per quei canali, creandolo se manca. Se lo step è
+ * diviso dal bypass di un filtro (issue #11) il nome va nell'ultimo pezzo, e se quel pezzo è in
+ * bypass in un pezzo nuovo, acceso, subito dopo: un filtro nuovo non nasce mai spento.
+ */
+export function withStudioAppended(config: CamillaConfig, channels: number[], name: string): CamillaConfig {
   const pipeline = [...(config.pipeline ?? [])];
-  const index = studioStepIndex(config, channels);
-  if (index >= 0) {
-    const step = pipeline[index] as FilterStep;
-    pipeline[index] = { ...step, names: [...step.names, name] };
-  } else {
+  let index = studioStepIndex(config, channels);
+  if (index < 0) {
     pipeline.push({
       type: "Filter",
       channels,
@@ -103,8 +106,24 @@ export function appendToStudioStep(config: CamillaConfig, channels: number[], na
       description: STUDIO_STEP_DESCRIPTION,
       bypassed: null,
     });
+    return { ...config, pipeline };
   }
-  return pipeline;
+  const cuts = cutSet(config);
+  while (isCutAt(config, cuts, index)) index++;
+  const step = pipeline[index] as FilterStep;
+  if (!step.bypassed) {
+    pipeline[index] = { ...step, names: [...step.names, name] };
+    return { ...config, pipeline };
+  }
+  const piece: FilterStep = { ...step, names: [name], bypassed: null };
+  pipeline.splice(index + 1, 0, piece);
+  const cut = cutBetween(step, piece);
+  return withCuts({ ...config, pipeline }, [...readCuts(config), ...(cut ? [cut] : [])]);
+}
+
+/** Come `withStudioAppended`, solo la pipeline. */
+export function appendToStudioStep(config: CamillaConfig, channels: number[], name: string): PipelineStep[] {
+  return withStudioAppended(config, channels, name).pipeline ?? [];
 }
 
 /**
@@ -123,11 +142,7 @@ export function addStudioNode(
   const filter = { type, description: null, parameters } as Filter;
   return {
     name,
-    config: {
-      ...config,
-      filters: { ...(config.filters ?? {}), [name]: filter },
-      pipeline: appendToStudioStep(config, set, name),
-    },
+    config: withStudioAppended({ ...config, filters: { ...(config.filters ?? {}), [name]: filter } }, set, name),
   };
 }
 
@@ -180,58 +195,67 @@ export function bypassState(config: CamillaConfig, name: string): BypassState {
   return steps.every((i) => pipeline[i].bypassed) ? "bypassed" : "active";
 }
 
-const stepTitle = (s: FilterStep) => (typeof s.description === "string" ? s.description.trim() : "");
-const channelKey = (s: FilterStep) => (s.channels == null ? "*" : normalizeChannels(s.channels).join(","));
-
-/** Due step Filter della stessa entità: stessi canali e stesso nome. */
-export function sameEntity(a: PipelineStep | undefined, b: PipelineStep | undefined): boolean {
-  return a?.type === "Filter" && b?.type === "Filter" && channelKey(a) === channelKey(b) && stepTitle(a) === stepTitle(b);
+/** Valore di `bypassed` per due pezzi accesi riuniti: quello che avevano prima della divisione. */
+function joinedOff(a: FilterStep["bypassed"], b: FilterStep["bypassed"]): FilterStep["bypassed"] | undefined {
+  if (a === true || b === true) return true;
+  if (a === false || b === false) return false;
+  if (a === undefined || b === undefined) return undefined;
+  return null;
 }
 
 /**
  * Bypass nativo di un solo filtro (issue #11): ogni step che lo usa con un bypass diverso si
  * divide in `[prima] [filtro] [dopo]`, stessi canali e stesso nome, e solo il pezzo del filtro
- * cambia bypass. Il filtro resta collegato al suo posto; lo spegne CamillaDSP.
- * Poi i pezzi vicini della stessa entità con lo stesso bypass si riuniscono: riattivando, lo
- * step torna com'era; mettendo in bypass più filtri vicini, finiscono in un solo step.
+ * cambia bypass. Il filtro resta collegato al suo posto; lo spegne CamillaDSP. Ogni taglio si
+ * ricorda nella config (pipeline/splits.ts) e poi i pezzi vicini con lo stesso bypass si
+ * riuniscono, ma solo lungo un taglio ricordato: riattivando, lo step torna com'era; due step
+ * scritti separati dall'utente restano separati.
  */
 function splitBypass(config: CamillaConfig, name: string, bypassed: boolean): CamillaConfig {
+  const cuts: Cut[] = readCuts(config);
   const pipeline: PipelineStep[] = [];
   for (const step of config.pipeline ?? []) {
     if (step.type !== "Filter" || !step.names.includes(name) || Boolean(step.bypassed) === bypassed) {
       pipeline.push(step);
       continue;
     }
-    const at = step.names.indexOf(name);
-    const before = step.names.slice(0, at);
-    const after = step.names.slice(at + 1);
-    if (before.length > 0) pipeline.push({ ...step, names: before });
-    pipeline.push({ ...step, names: [name], bypassed });
-    if (after.length > 0) pipeline.push({ ...step, names: after });
+    // pezzi consecutivi: il filtro (anche se compare più volte) e gli altri
+    const runs: string[][] = [];
+    for (const n of step.names) {
+      const last = runs[runs.length - 1];
+      if (last && (last[0] === name) === (n === name)) last.push(n);
+      else runs.push([n]);
+    }
+    const pieces: FilterStep[] = runs.map((names) =>
+      names[0] === name ? { ...step, names, bypassed: bypassed ? true : null } : { ...step, names },
+    );
+    for (let i = 0; i + 1 < pieces.length; i++) {
+      const cut = cutBetween(pieces[i], pieces[i + 1]);
+      if (cut) cuts.push(cut);
+    }
+    pipeline.push(...pieces);
   }
-  // si riuniscono solo i pezzi accanto a uno step che contiene il filtro: il resto non cambia
+  const known = new Set(cuts.map((c) => JSON.stringify(c)));
   const merged: PipelineStep[] = [];
   for (const step of pipeline) {
     const prev = merged[merged.length - 1];
-    const touches = (s: PipelineStep | undefined) => s?.type === "Filter" && s.names.includes(name);
+    const cut = cutBetween(prev, step);
     if (
+      cut &&
+      known.has(JSON.stringify(cut)) &&
       prev?.type === "Filter" &&
       step.type === "Filter" &&
-      sameEntity(prev, step) &&
-      Boolean(prev.bypassed) === Boolean(step.bypassed) &&
-      (touches(prev) || touches(step))
+      Boolean(prev.bypassed) === Boolean(step.bypassed)
     ) {
-      // `bypassed: null` (campo vuoto) vince su `false`: riattivando la config torna identica
-      const off = prev.bypassed == null || step.bypassed == null ? (prev.bypassed || step.bypassed ? true : null) : prev.bypassed;
-      const joined: FilterStep = { ...prev, names: [...prev.names, ...step.names], bypassed: off };
-      // il campo mancava del tutto: resta mancante
-      if (off === null && (prev.bypassed === undefined || step.bypassed === undefined)) delete joined.bypassed;
+      const off = joinedOff(prev.bypassed, step.bypassed);
+      const joined: FilterStep = { ...prev, names: [...prev.names, ...step.names], bypassed: off ?? null };
+      if (off === undefined) delete joined.bypassed;
       merged[merged.length - 1] = joined;
     } else {
       merged.push(step);
     }
   }
-  return { ...config, pipeline: merged };
+  return withCuts({ ...config, pipeline: merged }, cuts);
 }
 
 /** Mette o toglie il bypass a un nodo; null se per quel filtro non è possibile. */
@@ -243,7 +267,7 @@ export function setNodeBypass(config: CamillaConfig, name: string, bypassed: boo
   const steps = stepsUsing(config, name);
   // bypass delle versioni precedenti: si riattiva come allora
   if (steps.length === 0) {
-    if (studio) return { ...config, pipeline: appendToStudioStep(config, normalizeChannels(studio.channels), name) };
+    if (studio) return withStudioAppended(config, normalizeChannels(studio.channels), name);
     return unparkFilter(config, name);
   }
   return splitBypass(config, name, bypassed);

@@ -5,13 +5,12 @@
 // del mixer. Mutarlo spegne l'ingresso ovunque arrivi, senza toccare i mute dei singoli
 // incroci del mixer: riattivandolo il mixer è identico a prima.
 
-import { mixerSteps } from "../pipeline/edit.ts";
+import { INPUT_STEP_DESCRIPTION, mixerSteps } from "../pipeline/edit.ts";
 import { partnerOf } from "./stereo.ts";
 import type { CamillaConfig, FilterStep, GainParameters, PipelineStep } from "../types/camilla.ts";
 import { t } from "../i18n/index.ts";
 
-/** Descrizione degli step d'ingresso creati da Studio. */
-export const INPUT_STEP_DESCRIPTION = "Camilla Studio input";
+export { INPUT_STEP_DESCRIPTION };
 
 const isFilterStep = (s: PipelineStep | undefined): s is FilterStep => s?.type === "Filter";
 

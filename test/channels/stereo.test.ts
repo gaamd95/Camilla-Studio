@@ -113,3 +113,14 @@ describe("mixer con le coppie", () => {
     expect(findSource(next.mixers!.Mixer, 1, 0)).toBeDefined();
   });
 });
+
+describe("coppie con canali che il dispositivo non ha", () => {
+  it("non creano step su canali inesistenti", () => {
+    const c = { ...sampleConfig(), description: "studio-stereo: in 1+5; out 1+8" };
+    expect(partnerOf(c, "playback", 0)).toBeNull();
+    expect(partnerOf(c, "capture", 0)).toBeNull();
+    const muted = setOutputMute(setInputMute(c, 0, true), 0, true);
+    const channels = (muted.pipeline ?? []).flatMap((s) => (s.type === "Filter" ? (s.channels ?? []) : []));
+    expect(Math.max(...channels)).toBeLessThan(c.devices.playback.channels);
+  });
+});

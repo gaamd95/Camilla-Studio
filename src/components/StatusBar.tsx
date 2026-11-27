@@ -6,6 +6,7 @@ import { UNLOCK_HINT, useEditLock } from "../state/lock.ts";
 import { useStudio } from "../state/store.ts";
 import { useCamillaStatus } from "../state/camillaStatus.ts";
 import type { StopReason } from "../types/camilla.ts";
+import { userText } from "../config/descriptionMarkers.ts";
 
 const STATE_TEXT: Record<string, string> = {
   Running: "In esecuzione",
@@ -79,7 +80,7 @@ function ConfigSwitcher({ path }: { path: string | null }) {
                 <button
                   type="button"
                   disabled={!c.valid && !isActive}
-                  title={c.valid ? c.description ?? undefined : t("Config non valida")}
+                  title={c.valid ? userText(c.description) ?? undefined : t("Config non valida")}
                   onClick={() => {
                     setOpen(false);
                     if (!isActive) void switchConfig(c.name, unsaved);

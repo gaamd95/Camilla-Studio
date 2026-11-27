@@ -9,6 +9,7 @@
 // modificano solo quello (`descriptionText` / `withDescriptionText`).
 
 import type { CamillaConfig } from "../types/camilla.ts";
+import { markerLine, userText, withMarkerLine, withUserText } from "../config/descriptionMarkers.ts";
 
 export type Side = "capture" | "playback";
 export type Pair = [number, number];
@@ -18,12 +19,11 @@ export interface StereoPairs {
 }
 
 const PREFIX = "studio-stereo:";
-const isMarker = (line: string) => line.trim().toLowerCase().startsWith(PREFIX);
 
 /** Coppie lette dalla description (vuote se non c'è la riga). */
 export function parseStereo(description: string | null | undefined): StereoPairs {
   const out: StereoPairs = { capture: [], playback: [] };
-  const line = (description ?? "").split(/\r?\n/).find(isMarker);
+  const line = markerLine(description, PREFIX);
   if (!line) return out;
   for (const part of line.trim().slice(PREFIX.length).split(";")) {
     const m = /^\s*(in|out)\s+(.*)$/i.exec(part);
@@ -48,26 +48,14 @@ export function formatStereo(pairs: StereoPairs): string {
   return parts.length === 0 ? "" : `${PREFIX} ${parts.join("; ")}`;
 }
 
-/** Il testo della description scritto dall'utente, senza la riga delle coppie. */
+/** Il testo della description scritto dall'utente, senza le righe di Studio. */
 export function descriptionText(description: string | null | undefined): string | null {
-  if (description == null) return null;
-  const text = description
-    .split(/\r?\n/)
-    .filter((l) => !isMarker(l))
-    .join("\n")
-    .trim();
-  return text === "" ? null : text;
+  return userText(description);
 }
 
-/** Description con il testo dell'utente `text` e la riga delle coppie già presente in `current`. */
+/** Description con il testo dell'utente `text` e le righe di Studio già presenti in `current`. */
 export function withDescriptionText(current: string | null | undefined, text: string | null | undefined): string | null {
-  return joinDescription(text, formatStereo(parseStereo(current)));
-}
-
-function joinDescription(text: string | null | undefined, marker: string): string | null {
-  const body = (text ?? "").trim();
-  const all = [body, marker].filter((s) => s !== "").join("\n");
-  return all === "" ? null : all;
+  return withUserText(current, text);
 }
 
 export function stereoPairs(config: CamillaConfig | null | undefined): StereoPairs {
@@ -79,9 +67,14 @@ export function stereoMarker(config: CamillaConfig | null | undefined): string {
   return formatStereo(stereoPairs(config));
 }
 
-/** Il canale collegato in stereo a `ch`, o null. */
+/**
+ * Il canale collegato in stereo a `ch`, o null. Una coppia con un canale che il dispositivo non ha
+ * (config collegata su un'interfaccia con più canali) non vale: niente step su canali inesistenti.
+ */
 export function partnerOf(config: CamillaConfig | null | undefined, side: Side, ch: number): number | null {
+  const count = config?.devices?.[side]?.channels ?? Infinity;
   for (const [a, b] of stereoPairs(config)[side]) {
+    if (a >= count || b >= count) continue;
     if (a === ch) return b;
     if (b === ch) return a;
   }
@@ -89,7 +82,7 @@ export function partnerOf(config: CamillaConfig | null | undefined, side: Side, 
 }
 
 function withPairs(config: CamillaConfig, pairs: StereoPairs): CamillaConfig {
-  return { ...config, description: joinDescription(descriptionText(config.description), formatStereo(pairs)) };
+  return { ...config, description: withMarkerLine(config.description, PREFIX, formatStereo(pairs)) };
 }
 
 /** Collega `a` e `b` in stereo (ciascuno esce da una coppia precedente). */
