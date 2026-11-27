@@ -19,7 +19,7 @@ coeff_dir: "C:/camilladsp/coeffs"
 statefile_path: "C:/camilladsp/statefile.yml"
 log_file: "C:/camilladsp/camilladsp.log"
 
-# Sincronizzazione del volume di Windows -> fader di CamillaDSP (sostituisce volume_sync.py).
+# Sincronizzazione del volume di Windows -> fader di CamillaDSP.
 # Si accende e si regola anche dalla vista "Sistema": le scelte fatte li' vengono salvate
 # in data/state.json e hanno la precedenza su questi valori.
 volume_sync:

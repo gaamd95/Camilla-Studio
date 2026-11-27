@@ -34,6 +34,11 @@ node scripts/demo-camilla.mjs -p 1240 -s <scratch>/statefile.yml
 In `studio.yml` set `camilla_port: 1240`, `camilladsp.manage: false` and the folders to the
 scratch folder. Keep a single Studio tab open per demo: two tabs overwrite each other's values.
 
+Screenshots for the README and the guide: with the demo running, `node scripts/screenshots.mjs
+--url http://127.0.0.1:<studio port>` drives a headless Chrome and writes `docs/screenshots/*.png`
+(`--only eq,phone-listen` for a few). It replaces "now playing" and the PC's addresses with made-up
+values, so nothing personal ends up in the images.
+
 CI runs typecheck, tests and build on Windows and Linux for every push and pull request.
 Please make sure they pass locally first.
 

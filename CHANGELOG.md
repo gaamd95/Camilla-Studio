@@ -37,6 +37,9 @@ above it. The section text becomes the GitHub release notes.
   identical step. The cuts are remembered in a hidden `studio-split:` line of the config description,
   so steps you wrote separately are never merged. Filters bypassed by older versions are still
   recognised and re-enabled.
+- **Docs**: new user guide with a screenshot of every page (`docs/guide.md`, Italian in
+  `docs/guide.it.md`); the README has the new screenshots, a "what's new" section and the donation
+  link at the top. Screenshots are made with `node scripts/screenshots.mjs` against the demo.
 
 ### Fixed
 

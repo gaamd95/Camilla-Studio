@@ -2,57 +2,90 @@
 
 [English](README.md) · **Italiano**
 
+[![Ultima versione](https://img.shields.io/github/v/release/gaamd95/Camilla-Studio?label=versione)](https://github.com/gaamd95/Camilla-Studio/releases/latest)
+[![Licenza: GPL-3.0](https://img.shields.io/badge/licenza-GPL--3.0-blue)](LICENSE)
+[![Offrimi un caffè su PayPal](https://img.shields.io/badge/%E2%98%95%20Offrimi%20un%20caff%C3%A8-PayPal-ffb000?logo=paypal&logoColor=white)](https://paypal.me/AGCREATIONSIT)
+
 Interfaccia web moderna per [CamillaDSP](https://github.com/HEnquist/camilladsp) (v4.x),
 pensata come un mixer digitale: EQ parametrico con nodi trascinabili direttamente sul
-grafico di risposta, meter, fader, mixer/routing, gestione config e dispositivi.
-Funziona anche da tablet/iPad.
+grafico di risposta, meter, fader, strisce d'ingresso e d'uscita, mixer/routing, tutta la pipeline
+come grafo, gestione config e dispositivi. Funziona anche da telefono, tablet e iPad.
 
 > Progetto indipendente, non affiliato a CamillaDSP né al suo autore Henrik Enquist.
 
 > **Sicurezza:** Camilla Studio è pensato per la rete locale di casa. Non esporlo mai su Internet
 > (niente port forwarding sul router).
 
-> Stato: **v0.9**, uso quotidiano: ascolto (meter e fader), canali, EQ, matrice, pipeline a blocchi,
-> dispositivi, gestione config e sezione Sistema (CamillaDSP gestito, volume di sistema bidirezionale).
+> **Ti piace?** Camilla Studio è gratuito e fatto nel tempo libero. Se ti è utile, puoi
+> [offrirmi un caffè su PayPal](https://paypal.me/AGCREATIONSIT) ☕. Grazie!
 
 <p align="center">
   <img src="docs/screenshots/eq.png" alt="Camilla Studio: EQ parametrico con nodi trascinabili sul grafico di risposta" width="100%">
 </p>
+
+## Novità della 0.12
+
+- **Strisce d'ingresso**: mute, guadagno e polarità per ogni ingresso, prima del mixer. Muti L per
+  ascoltare o misurare solo R, senza toccare il mixer.
+- **Collegamento stereo**: due ingressi o due uscite collegati in coppia come su una console: mute,
+  fader e incroci della matrice si muovono insieme.
+- **Un solo mute per uscita**: i pulsanti M di Canali, Matrice e Pipeline mostrano sempre lo stesso stato.
+- **Bypass nativo**: mettere in bypass un filtro dentro un'entità lo spegne al suo posto; il blocco
+  tiene i suoi cavi.
+
+Tutte le modifiche sono nel [changelog](CHANGELOG.md) (in inglese).
 
 ## Funzioni
 
 - **EQ parametrico sul grafico**: trascini i nodi per cambiare frequenza e guadagno, la rotella per il
   Q; tutti i tipi di filtro di CamillaDSP (campane, shelf, crossover Linkwitz-Riley…), curve singole,
   fase, risposta dei FIR, annulla/ripeti. Le modifiche si sentono subito.
-- **Ascolto**: meter di ingressi e uscite in tempo reale con indicatore di picco e contatore di clip, fader Main e Aux
-  con mute.
-- **Canali**: ogni ingresso e uscita come un canale di mixer, con EQ, ritardo, guadagno e fase a colpo d'occhio.
-- **Pipeline a blocchi**: tutta la catena di elaborazione come un grafo, con mixer, filtri e cavi da
-  spostare, collegare e modificare; zoom Adatta / Riempi / 1:1, pan e pinch col trackpad.
-- **Matrice**: il routing ingressi/uscite come tabella di incroci o come cavi trascinabili.
+- **Ascolto**: meter di ingressi e uscite in tempo reale con indicatore di picco e contatore di clip,
+  fader Main e Aux con mute, e il brano che il PC sta suonando.
+- **Canali**: ogni ingresso e uscita come un canale di mixer, con EQ, ritardo, guadagno e fase a colpo
+  d'occhio; strisce d'ingresso prima del mixer; collegamento stereo di due canali qualsiasi; un solo
+  stato di mute in tutte le pagine.
+- **Pipeline**: tutta la catena di elaborazione come un grafo, con mixer, filtri e cavi da spostare,
+  collegare e modificare; entità con nome disegnate come cornici, filtri raggruppati per tipo, bypass
+  sul posto, disposizione automatica e una vista elenco della stessa catena.
+- **Filtri**: tutti i filtri della config in una pagina, con ricerca e azioni su più filtri (crea
+  un'entità, copia su altri canali, duplica, elimina).
+- **Matrice**: il routing ingressi/uscite come tabella di incroci o come cavi trascinabili, con mute
+  di ingressi e uscite.
 - **Dispositivi**: frequenza di campionamento, chunksize, dispositivi di cattura e riproduzione scelti
   dall'elenco trovato da CamillaDSP.
 - **Config**: salva, duplica, scarica e cambia config; copie di sicurezza automatiche prima di ogni
   sovrascrittura; caricamento dei file di coefficienti FIR.
 - **Sistema**: Studio può avviare CamillaDSP nascosto e riavviarlo se si ferma; sincronizzazione nei due
   sensi con il volume di sistema (Windows, Linux con PipeWire/PulseAudio) con mute di sicurezza all'avvio;
-  accesso da telefono e tablet con PIN, elenco di indirizzi ammessi e QR code; blocco modifiche; avvio automatico.
+  accesso da telefono e tablet con PIN, elenco di indirizzi ammessi e QR code; blocco modifiche; avvio
+  automatico; controllo aggiornamenti.
 - **Layout per telefono e tablet**: non la pagina desktop rimpicciolita, ma viste pensate per il touch.
 - Interfaccia in italiano e in inglese.
 
-| Ascolto | Pipeline a blocchi |
+| Canali | Pipeline |
 |---|---|
-| ![Vista Ascolto: meter e fader](docs/screenshots/listen.png) | ![Vista Pipeline: la catena di elaborazione come grafo](docs/screenshots/pipeline.png) |
-| **Canali** | **Dispositivi** |
-| ![Vista Canali](docs/screenshots/channels.png) | ![Vista Dispositivi](docs/screenshots/devices.png) |
-| **Config** | **Sistema** |
-| ![Vista Config: config salvate e copie](docs/screenshots/config.png) | ![Vista Sistema: stato](docs/screenshots/system.png) |
+| ![Canali: strisce d'ingresso e d'uscita, collegamento stereo](docs/screenshots/channels.png) | ![Pipeline: la catena di elaborazione come grafo](docs/screenshots/pipeline.png) |
+| **Ascolto** | **Matrice** |
+| ![Ascolto: meter, fader e brano in riproduzione](docs/screenshots/listen.png) | ![Matrice: tabella del routing con mute di ingressi e uscite](docs/screenshots/matrix.png) |
+| **Filtri** | **Pipeline, vista elenco** |
+| ![Filtri: tutti i filtri della config](docs/screenshots/filters.png) | ![Pipeline, vista elenco](docs/screenshots/pipeline-list.png) |
+| **Dispositivi** | **Sistema** |
+| ![Dispositivi](docs/screenshots/devices.png) | ![Sistema: stato](docs/screenshots/system.png) |
 
 **Da telefono**
 
-![Ascolto, EQ e Canali da telefono](docs/screenshots/phone.png)
+<p>
+  <img src="docs/screenshots/phone-listen.png" alt="Ascolto da telefono" width="32%">
+  <img src="docs/screenshots/phone-eq.png" alt="EQ da telefono" width="32%">
+  <img src="docs/screenshots/phone-channels.png" alt="Canali da telefono" width="32%">
+</p>
 
-<sub>Screenshot fatti con una configurazione dimostrativa (un 2.1 con crossover a 80 Hz e correzione ambientale), con l'interfaccia in inglese.</sub>
+<sub>Screenshot fatti con una configurazione dimostrativa (un 2.1 più un'uscita aux, con crossover a
+80 Hz e correzione ambientale) e un CamillaDSP finto, con l'interfaccia in inglese. Si rifanno con
+`node scripts/screenshots.mjs`.</sub>
+
+**Guida completa a tutte le pagine: [docs/guide.it.md](docs/guide.it.md).**
 
 ## Requisiti
 - Windows, con [Node.js](https://nodejs.org) 22.18 o superiore (consigliato 24+); l'installer può installarlo con winget.
@@ -86,11 +119,11 @@ Opzioni utili:
 - `-CamillaZip <file.zip>`: installazione offline; `-SkipDownload`: `camilladsp.exe` è già presente
 - `-NoDeviceScan`: non elencare i dispositivi (inserimento a mano)
 
-**Passare da una configurazione manuale.** Se usi già `AvviaCamillaDSP.bat` + `volume_sync.py` + CamillaGUI:
+**Passare da una configurazione manuale.** Se avvii già CamillaDSP a mano (uno script di avvio, uno script per il volume, CamillaGUI):
 chiudili (e togli il loro avvio automatico), **lascia la cartella com'è** e lancia `install.ps1` indicando
 quella cartella (`-InstallDir C:\camilladsp`). L'installer ne fa una copia di sicurezza, riconosce config e
 statefile esistenti (non crea config nuove) e configura Studio perché avvii lui CamillaDSP e sincronizzi il
-volume di Windows al posto di `volume_sync.py`.
+volume di Windows al posto del tuo vecchio script per il volume.
 
 - **Quale config viene usata.** L'installer cerca le config nello statefile (`config_path`), nella
   cartella di CamillaDSP e in `configs\`: file `.yml`, `.yaml` e file senza estensione che contengono
@@ -183,101 +216,10 @@ npm.cmd run build
 
 ## Guida all'uso
 
-### Barra laterale
-| Voce | A cosa serve |
-|---|---|
-| Ascolto | Meter e fader in tempo reale |
-| Canali | Ingressi e uscite: nomi, guadagno, mute, fase |
-| EQ | Equalizzatore parametrico sul grafico di risposta |
-| Matrice | Routing ingressi/uscite: vista **Tabella** (incroci) o **Cavi** (collegamenti trascinabili) |
-| Pipeline | La catena di elaborazione a blocchi |
-| Dispositivi | Schede audio, frequenza di campionamento, buffer |
-| Config | Salvataggio, backup e cambio di configurazione |
-| Sistema | Stato, volume di Windows, accesso remoto, avvio, preferenze |
-
-### Pipeline
-- **Clic sinistro** su un blocco: se contiene un EQ si apre la finestra EQ; i filtri con un solo valore
-  (guadagno, ritardo...) si modificano direttamente, anche con la rotella.
-- **Tasto destro**: impostazioni del blocco.
-- **Tieni premuto** e trascina: sposta il blocco.
-- **+ Blocco** aggiunge un blocco; i **cavi** collegano i blocchi tra loro; sono possibili blocchi **multicanale**.
-- **Snap** allinea i blocchi alla griglia. **Vista elenco**: la stessa catena come elenco.
-
-### EQ
-- Ogni **nodo** è un filtro: trascinalo sul grafico per frequenza e guadagno.
-- **Rotella** sul nodo: cambia il Q. **Shift** + rotella o trascinamento: regolazione fine.
-- **Doppio clic** sul grafico: aggiunge un nodo; doppio clic su un nodo: ne apre le impostazioni.
-- **Main** agisce su tutte le uscite; le singole **uscite** hanno il proprio EQ.
-
-### Config
-- **Salva** scrive la configurazione attiva; prima di sovrascrivere si crea un **backup** (in `data/backups`).
-- Il **menu config** nella barra di stato permette di cambiare configurazione e di ripristinare un backup.
-
-### Dispositivi
-Le modifiche sono una **bozza**: nulla cambia finché non premi **Applica** (CamillaDSP viene ricaricato).
-
-### Sistema
-La vista è divisa in cinque sotto-schede (si ricorda l'ultima aperta su ogni dispositivo):
-
-| Scheda | Contenuto |
-|---|---|
-| Stato | Stato di Studio e CamillaDSP, log, avvio/arresto/riavvio di CamillaDSP gestito, **Togli mute**, **Spegni Studio** |
-| Volume | Sincronizzazione del volume di Windows; le modifiche si confermano con **Applica** |
-| Accesso remoto | Accesso da altri dispositivi della rete (vedi sotto) |
-| Avvio | Opzioni di avvio di Studio |
-| Preferenze | Preferenze di questa interfaccia, tra cui la **lingua** (italiano o inglese, di default quella del browser) e la **pagina iniziale** (per browser, predefinita Ascolto); si confermano con **Applica** |
-
-- **Volume di Windows**: il volume master della scheda predefinita pilota il fader scelto in `studio.yml`
-  (`target`). La scala è lineare: 0% = silenzio, subito sopra lo 0% = `db_min`, 100% = `db_max`
-  (default -60 / 0 dB; limiti da -80 a +10).
-- **Bidirezionale** (acceso di default): muovere il fader Main in Studio cambia anche il volume e il mute
-  di Windows (mai sotto l'1%, perché 0 vale silenzio). Si spegne dall'interruttore o con
-  `volume_sync.bidirectional: false` in `studio.yml`.
-- **Mute all'avvio**: finché il volume di Windows non è stato letto e inviato, il suono resta muto.
-  Se resta muto (volume non letto, timeout) usa **Togli mute**.
-- **CamillaDSP gestito**: Studio avvia `camilladsp.exe` nascosto e lo riavvia se cade.
-- **Aggiornamenti**: una volta al giorno Studio chiede a GitHub l'ultima release (richiesta anonima, nessun
-  dato personale) e il pannello **Aggiornamenti** in Stato indica se c'è una nuova versione, con un pallino
-  sulla voce Sistema del menu. Si spegne con l'interruttore **Controlla gli aggiornamenti** oppure avviando
-  Studio con la variabile d'ambiente `STUDIO_NO_UPDATE_CHECK=1`.
-
-### Accesso da altri dispositivi (telefono, tablet)
-In **Sistema > Accesso remoto** scegli una modalità: «Solo questo PC» (predefinita), «Tutti i dispositivi
-della rete» oppure «Solo indirizzi IP consentiti» (elenco di IP o reti, per esempio `192.168.1.50` o
-`192.168.1.0/24`). Puoi aggiungere un PIN (4-12 cifre) che i dispositivi remoti inseriscono una volta; il PC
-che ospita Studio non lo richiede mai. Il pannello mostra gli indirizzi da aprire (`http://<ip-del-pc>:5010`).
-La scelta è salvata in `data/state.json`, ha la precedenza su `bind_address` di `studio.yml` e si applica
-subito: Studio chiude e riapre solo il listener HTTP sulla stessa porta, senza riavviare CamillaDSP né il
-volume sync. Le impostazioni si cambiano solo dal PC.
-
-Se il telefono non si collega, consenti Node.js nel Firewall di Windows (reti private): «Consenti app
-tramite Windows Defender Firewall» > «Modifica impostazioni» > «Consenti un'altra app…» > `node.exe` >
-spunta «Privata». Studio non modifica il firewall. Ricorda: solo rete locale, mai Internet.
-
-### Tablet e iPad
-L'interfaccia è utilizzabile col tocco. Per un aspetto a schermo intero usa **Condividi > Aggiungi alla
-schermata Home** (Safari). Gesti:
-- **Pizzica** per lo zoom e **due dita** per spostare la vista (grafici, matrice a cavi, pipeline)
-- **Doppio tocco**: adatta la vista all'area
-- **Pressione lunga** = clic destro (impostazioni del blocco)
-- **Cavi**: tocca una porta d'uscita, poi una porta d'ingresso per collegarle
-- Campi numerici con pulsanti **-/+** per regolare i valori senza tastiera
-
-### Blocco modifiche
-Il lucchetto nella barra in alto (valido per tutte le pagine e dispositivi, salvato in `data/state.json`)
-impedisce ogni modifica a config, file e processo CamillaDSP, sia dall'interfaccia sia sul server (comandi
-rifiutati, route REST con 423). Restano consentiti ascolto, volume e mute.
-
-### Risoluzione dei problemi
-| Problema | Cosa fare |
-|---|---|
-| Dopo un aggiornamento l'interfaccia sembra vecchia | Ricarica con **Ctrl+F5** |
-| "Porta occupata" / non parte | Studio è ad istanza unica: è già in esecuzione (icona nell'area di notifica); usa "Spegni Studio" o cambia `port` in `studio.yml` |
-| CamillaDSP orfano (processo rimasto dopo la chiusura) | Termina `camilladsp.exe` da Gestione attività e riavvia Studio |
-| Suono muto all'avvio | Vista Sistema: controlla il volume letto, poi **Togli mute** |
-| Il telefono/tablet non si collega | Controlla la modalità in Accesso remoto e il Firewall di Windows (vedi sopra) |
-| Qualcosa non va | Guarda i log in `data/` (`studio.log`, `camilladsp.log`) o dalla vista Sistema |
-| `npm` non risponde in PowerShell | Usa `npm.cmd` |
+La guida, con uno screenshot di ogni pagina, è in [docs/guide.it.md](docs/guide.it.md): Ascolto,
+Canali (strisce d'ingresso, mute, collegamento stereo), EQ, Matrice, Pipeline (entità, bypass, vista
+elenco), Filtri, Dispositivi, Config, Sistema, telefono e tablet, accesso remoto, blocco modifiche e
+risoluzione dei problemi.
 
 ## Sviluppo
 ```bat
@@ -295,9 +237,13 @@ npm.cmd start      rem avvia il server sulla build
 Camilla Studio può convivere con la CamillaGUI ufficiale: non la modifica e non la sostituisce.
 
 ## Sostieni il progetto
+
 Camilla Studio è gratuito e open source, fatto nel tempo libero. Se ti è utile e ti va, puoi
-offrirmi un caffè su [PayPal](https://paypal.me/AGCREATIONSIT). Aiutano anche le segnalazioni di
-bug, le idee e una stella su GitHub.
+offrirmi un caffè:
+
+[![Offrimi un caffè su PayPal](https://img.shields.io/badge/%E2%98%95%20Offrimi%20un%20caff%C3%A8-PayPal-ffb000?logo=paypal&logoColor=white)](https://paypal.me/AGCREATIONSIT)
+
+Aiutano anche le segnalazioni di bug, le idee e una stella su GitHub.
 
 ## Licenza
 GPL-3.0, vedi [LICENSE](LICENSE).

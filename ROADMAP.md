@@ -3,7 +3,7 @@
 Goal: make Camilla Studio a **universal** CamillaDSP interface (Windows, Linux, macOS, Raspberry Pi)
 with a **visual identity of its own**, and release it publicly on GitHub for anyone who needs it.
 
-Current state: v0.8, in daily use on Windows. Typecheck and full test suite green on Windows and Linux.
+Current state: v0.12, in daily use on Windows. Typecheck and full test suite green on Windows and Linux.
 
 ---
 
@@ -61,8 +61,9 @@ The aim is a look with character, one that feels crafted by a person, not the us
 - [ ] README material: screenshots, an EQ GIF, a GitHub social preview image
 
 ## Phase 3 — Public release
-- [ ] Revised English README with screenshots, per-OS requirements and installation (Italian README stays)
-- [ ] `CONTRIBUTING.md`, issue and bug report templates, `SECURITY.md` (local network use only)
+- [x] Revised English README with screenshots, per-OS requirements and installation (Italian README stays);
+  user guide with a screenshot of every page in `docs/guide.md` / `docs/guide.it.md`
+- [x] `CONTRIBUTING.md`, issue and bug report templates, `SECURITY.md` (local network use only)
 - [ ] License: GPL-3.0 already in place, compatible with CamillaDSP
 - [x] Git history checked: `noreply` email, no personal data or secrets
 - [x] GitHub Releases with notes for every tag (automated)
