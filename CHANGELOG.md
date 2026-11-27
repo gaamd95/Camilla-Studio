@@ -11,6 +11,33 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+
+- **Input strips** (#13): every input (L, R, …) can be muted, inverted and given a gain before the
+  mixer. Studio adds one Gain per input in a "Camilla Studio input" step at the start of the
+  pipeline, created on first use, so muting an input leaves the mixer exactly as it was (outputs that
+  sum L+R simply carry the other side). Inputs row on the Channels page, M buttons on the input
+  columns of the Matrix table and on the graph input nodes.
+- **Stereo link** (#14): any two inputs or any two outputs can be linked as a pair, as on a mixing
+  console. While linked, mute, the strip fader and the matrix crosspoints (mirrored L→L / R→R) apply
+  to both; linking copies gain, polarity and mute from the channel you link from. Pairs are stored in
+  the config's description (a `studio-stereo:` line, hidden from the description fields), so they
+  travel with the file.
+
+### Changed
+
+- **One mute per output** (#12): the M buttons on Channels, Matrix and Graph now show the same state.
+  An output counts as muted if it is muted on its mixer row or on its own Gain; the tooltip says
+  where. Mute writes to the channel's Gain (created if missing, so the button is always there), and
+  Unmute clears both in one Undo. Mutes on single crosspoints stay cable mutes.
+- **Native bypass of a single filter** (#11): bypassing a filter inside an entity no longer takes it
+  out of the pipeline. Its step is split into `[before] [filter, bypassed] [after]` with the same
+  channels and name, so CamillaDSP switches it off and the block keeps its cables and its place in
+  the entity frame; a bypassed group stays a group. Re-enabling joins the pieces back into the
+  identical step. The cuts are remembered in a hidden `studio-split:` line of the config description,
+  so steps you wrote separately are never merged. Filters bypassed by older versions are still
+  recognised and re-enabled.
+
 ### Fixed
 
 - Graph auto layout: a block fed by only some ports of the previous one (e.g. a gain on the two subs after
