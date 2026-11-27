@@ -11,6 +11,8 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-11-28
+
 ### Added
 
 - **Input strips** (#13): every input (L, R, …) can be muted, inverted and given a gain before the
@@ -360,7 +362,8 @@ First published version. In daily use on Windows with CamillaDSP 4.x.
 - Italian and English
 - Windows installer (`install.ps1`) that downloads and configures CamillaDSP, tray icon, autostart
 
-[Unreleased]: https://github.com/gaamd95/Camilla-Studio/compare/v0.11.1...HEAD
+[Unreleased]: https://github.com/gaamd95/Camilla-Studio/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/gaamd95/Camilla-Studio/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/gaamd95/Camilla-Studio/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/gaamd95/Camilla-Studio/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/gaamd95/Camilla-Studio/compare/v0.9.3...v0.10.0
