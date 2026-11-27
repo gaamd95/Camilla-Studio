@@ -11,7 +11,7 @@ import {
 import { outputMute, setOutputMute } from "../../src/channels/mute.ts";
 import { formatStereo, linkStereo, parseStereo, partnerOf, stereoPairs, unlinkStereo } from "../../src/channels/stereo.ts";
 import { userText, withUserText } from "../../src/config/descriptionMarkers.ts";
-import { findSource } from "../../src/pipeline/edit.ts";
+import { findSource, setMixerSourceGain } from "../../src/pipeline/edit.ts";
 import type { CamillaConfig, GainParameters } from "../../src/types/camilla.ts";
 import { sampleConfig } from "../eq/sampleConfig.ts";
 
@@ -87,6 +87,16 @@ describe("mixer con le coppie", () => {
     expect(findSource(next.mixers!.Mixer, 1, 1)!.gain).toBe(-6);
     const muted = setMixerSourceMuteLinked(c, "Mixer", 1, 1, true);
     expect(findSource(muted.mixers!.Mixer, 0, 0)!.mute).toBe(true);
+  });
+
+  it("con i soli ingressi collegati lo specchio si sposta della stessa quantità: il crossfeed resta", () => {
+    let c = linkStereo(sampleConfig(), "capture", 0, 1);
+    // Out1 = L a 0 dB + R a −20 dB (crossfeed)
+    c = toggleMixerSourceLinked(c, "Mixer", 0, 1);
+    c = setMixerSourceGain(c, "Mixer", 0, 1, -20);
+    const next = setMixerSourceGainLinked(c, "Mixer", 0, 0, -3);
+    expect(findSource(next.mixers!.Mixer, 0, 0)!.gain).toBe(-3);
+    expect(findSource(next.mixers!.Mixer, 0, 1)!.gain).toBe(-23);
   });
 
   it("senza coppie gli incroci restano indipendenti", () => {

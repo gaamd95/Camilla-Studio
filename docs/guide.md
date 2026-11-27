@@ -81,7 +81,9 @@ channel's gain, polarity and mute.
 While linked (the chip shows ⛓ and the partner's name):
 
 - **M**, the strip fader and gain apply to both channels;
-- in the Matrix, a crosspoint of the pair moves its mirror too (L→L with R→R);
+- in the Matrix, a crosspoint of the pair moves its twin by the same amount, as the sends of two
+  linked channels on a console: L→L with R→R when the outputs are linked too, otherwise L→Out with
+  R→Out. A difference between the two (for example a crossfeed of R at −20 dB) is kept;
 - EQ and delay stay separate for each channel.
 
 Click the ⛓ chip to unlink. Pairs are stored in the config's description

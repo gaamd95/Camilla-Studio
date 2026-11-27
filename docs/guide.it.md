@@ -83,7 +83,9 @@ polarità e mute di questo.
 Con la coppia collegata (il chip mostra ⛓ e il nome dell'altro canale):
 
 - **M**, il fader della striscia e il guadagno valgono per tutti e due;
-- nella Matrice un incrocio della coppia muove anche il suo speculare (L→L con R→R);
+- nella Matrice un incrocio della coppia sposta il suo gemello della stessa quantità, come le mandate
+  di due canali collegati su una console: L→L con R→R se sono collegate anche le uscite, altrimenti
+  L→Uscita con R→Uscita. Una differenza tra i due (per esempio un crossfeed di R a −20 dB) resta;
 - EQ e ritardo restano separati per ogni canale.
 
 Clic sul chip ⛓ per scollegare. Le coppie stanno nella descrizione della config

@@ -17,6 +17,7 @@ import {
   findSource,
   mixerSteps,
   setMixerSourceGain,
+  sourceDb,
   setMixerSourceInverted,
   setMixerSourceMute,
   toggleMixerSource,
@@ -85,8 +86,25 @@ function linkedCell(edit: CellEdit): CellEdit {
   };
 }
 
-export const setMixerSourceGainLinked = (config: CamillaConfig, mixer: string, dest: number, channel: number, db: number) =>
-  linkedCell((c, m, d, ch) => setMixerSourceGain(c, m, d, ch, db))(config, mixer, dest, channel);
+/**
+ * Guadagno di un incrocio della coppia: lo specchio si sposta della stessa quantità, come le
+ * mandate di due canali collegati su una console. La differenza tra i due resta (per esempio un
+ * crossfeed R→Front L a −20 dB sotto L→Front L).
+ */
+export function setMixerSourceGainLinked(config: CamillaConfig, mixer: string, dest: number, channel: number, db: number): CamillaConfig {
+  const def = config.mixers?.[mixer];
+  const before = def ? findSource(def, dest, channel) : undefined;
+  const next = setMixerSourceGain(config, mixer, dest, channel, db);
+  const m = mirrorCell(config, mixer, dest, channel);
+  const mirror = m && def ? findSource(def, m.dest, m.channel) : undefined;
+  if (!m || !before || !mirror) return next;
+  const from = sourceDb(before);
+  const to = sourceDb(findSource(next.mixers![mixer], dest, channel)!);
+  const mirrorDb = sourceDb(mirror);
+  // da o verso un guadagno lineare nullo (−∞ dB) non c'è una differenza da conservare
+  const target = Number.isFinite(from) && Number.isFinite(mirrorDb) ? mirrorDb + (to - from) : to;
+  return setMixerSourceGain(next, mixer, m.dest, m.channel, target);
+}
 
 export const setMixerSourceMuteLinked = (config: CamillaConfig, mixer: string, dest: number, channel: number, mute: boolean) =>
   linkedCell((c, m, d, ch) => setMixerSourceMute(c, m, d, ch, mute))(config, mixer, dest, channel);

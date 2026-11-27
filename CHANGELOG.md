@@ -19,8 +19,10 @@ above it. The section text becomes the GitHub release notes.
   sum L+R simply carry the other side). Inputs row on the Channels page, M buttons on the input
   columns of the Matrix table and on the graph input nodes.
 - **Stereo link** (#14): any two inputs or any two outputs can be linked as a pair, as on a mixing
-  console. While linked, mute, the strip fader and the matrix crosspoints (mirrored L→L / R→R) apply
-  to both; linking copies gain, polarity and mute from the channel you link from. Pairs are stored in
+  console. While linked, mute and the strip fader apply to both, and a matrix crosspoint moves its
+  twin by the same amount (L→L with R→R; with only the inputs linked, L→Out with R→Out), so any
+  difference between them, such as a crossfeed, is kept. Linking copies gain, polarity and mute from
+  the channel you link from. Pairs are stored in
   the config's description (a `studio-stereo:` line, hidden from the description fields), so they
   travel with the file.
 
