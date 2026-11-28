@@ -4,7 +4,7 @@
 
 [![Ultima versione](https://img.shields.io/github/v/release/gaamd95/Camilla-Studio?label=versione)](https://github.com/gaamd95/Camilla-Studio/releases/latest)
 [![Licenza: GPL-3.0](https://img.shields.io/badge/licenza-GPL--3.0-blue)](LICENSE)
-[![Aiutami a comprare l'AI su PayPal](https://img.shields.io/badge/%F0%9F%A4%96%20Aiutami%20a%20comprare%20l%27AI-PayPal-ffb000?logo=paypal&logoColor=white)](https://paypal.me/AGCREATIONSIT)
+[![Aiutami a pagare l'AI su PayPal](https://img.shields.io/badge/%F0%9F%A4%96%20Aiutami%20a%20pagare%20l%27AI-PayPal-ffb000?logo=paypal&logoColor=white)](https://paypal.me/AGCREATIONSIT)
 
 Interfaccia web moderna per [CamillaDSP](https://github.com/HEnquist/camilladsp) (v4.x),
 pensata come un mixer digitale: EQ parametrico con nodi trascinabili direttamente sul
@@ -17,7 +17,7 @@ come grafo, gestione config e dispositivi. Funziona anche da telefono, tablet e 
 > (niente port forwarding sul router).
 
 > **Ti piace?** Camilla Studio è gratuito e fatto nel tempo libero. Se ti è utile, puoi
-> [aiutarmi a comprare l'AI su PayPal](https://paypal.me/AGCREATIONSIT) 🤖. Grazie!
+> [aiutarmi a pagare l'AI su PayPal](https://paypal.me/AGCREATIONSIT) 🤖. Grazie!
 
 <p align="center">
   <img src="docs/screenshots/eq.png" alt="Camilla Studio: EQ parametrico con nodi trascinabili sul grafico di risposta" width="100%">
@@ -239,9 +239,9 @@ Camilla Studio può convivere con la CamillaGUI ufficiale: non la modifica e non
 ## Sostieni il progetto
 
 Camilla Studio è gratuito e open source, fatto nel tempo libero. Se ti è utile e ti va, puoi
-aiutarmi a comprare l'AI:
+aiutarmi a pagare l'AI:
 
-[![Aiutami a comprare l'AI su PayPal](https://img.shields.io/badge/%F0%9F%A4%96%20Aiutami%20a%20comprare%20l%27AI-PayPal-ffb000?logo=paypal&logoColor=white)](https://paypal.me/AGCREATIONSIT)
+[![Aiutami a pagare l'AI su PayPal](https://img.shields.io/badge/%F0%9F%A4%96%20Aiutami%20a%20pagare%20l%27AI-PayPal-ffb000?logo=paypal&logoColor=white)](https://paypal.me/AGCREATIONSIT)
 
 Aiutano anche le segnalazioni di bug, le idee e una stella su GitHub.
 
