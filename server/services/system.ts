@@ -15,6 +15,8 @@ import { RemoteAccess } from "./remoteAccess.ts";
 import { tailFile } from "./logFiles.ts";
 import { StateStore } from "./stateStore.ts";
 import { UpdateCheck } from "./updateCheck.ts";
+import { SelfUpdate, SelfUpdateError } from "./selfUpdate.ts";
+import type { SelfUpdateOptions } from "./selfUpdate.ts";
 import type { UpdateCheckOptions } from "./updateCheck.ts";
 import { NowPlaying } from "./nowPlaying.ts";
 import type { NowPlayingOptions } from "./nowPlaying.ts";
@@ -29,6 +31,8 @@ export interface SystemOptions {
   version: string;
   /** Chiude il processo di Studio (lo fornisce index.ts). Senza, "Spegni Studio" non è disponibile. */
   requestExit?: () => void;
+  /** Chiude Studio e lo riavvia, lasciando acceso CamillaDSP (lo fornisce index.ts): serve ad "Aggiorna ora". */
+  requestRestart?: () => void;
   /** Stato condiviso (data/state.json), accesso remoto e blocco modifiche creati da buildApp. */
   state?: StateStore;
   access?: RemoteAccess;
@@ -46,6 +50,8 @@ export interface SystemOptions {
    * partono solo con autoStart: false (cioè da index.ts) e mai sotto vitest, salvo `schedule: true`.
    */
   updateCheck?: Partial<UpdateCheckOptions>;
+  /** "Aggiorna ora" (comandi sostituibili nei test). */
+  selfUpdate?: Partial<SelfUpdateOptions>;
   /**
    * true (default, usato dai test): i servizi partono in onReady. index.ts usa false e chiama
    * startServices() solo dopo listen(), così una seconda istanza che fallisce con EADDRINUSE
@@ -112,13 +118,25 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
     ...options.updateCheck,
   });
 
+  /** Alla chiusura il CamillaDSP gestito viene fermato, salvo richiesta esplicita di lasciarlo acceso. */
+  let stopCamillaOnClose = true;
+
+  const selfUpdate = new SelfUpdate({
+    rootDir,
+    requestRestart: options.requestRestart
+      ? () => {
+          // riavvio per aggiornamento: CamillaDSP resta acceso, la musica non si ferma
+          stopCamillaOnClose = false;
+          options.requestRestart?.();
+        }
+      : undefined,
+    ...options.selfUpdate,
+  });
+
   const logs: Record<string, { label: string; file: string }> = {
     camilladsp: { label: "CamillaDSP (avviato da Studio)", file: camillaProcess.logFile },
     studio: { label: "Camilla Studio (avvio nascosto)", file: path.join(dataDir, "studio.log") },
   };
-
-  /** Alla chiusura il CamillaDSP gestito viene fermato, salvo richiesta esplicita di lasciarlo acceso. */
-  let stopCamillaOnClose = true;
 
   const startServices = async () => {
     volumeSync.start();
@@ -163,6 +181,11 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
       })),
       autostart: autostartInfo(platform, rootDir, options.autostart),
       update: ((u) => ({ ...u, error: u.error === null ? null : msg(request, u.error) }))(updateCheck.status()),
+      self_update: ((s) => ({
+        ...s,
+        reason: s.reason === null ? null : msg(request, s.reason),
+        error: s.error === null ? null : msg(request, s.error),
+      }))(await selfUpdate.status()),
     };
   };
 
@@ -224,6 +247,25 @@ export function registerSystem(app: FastifyInstance, options: SystemOptions): Sy
       }
       if (enabled !== undefined) updateCheck.setEnabled(enabled);
       if (check_now === true) await updateCheck.checkNow();
+      return snapshot(request);
+    },
+  );
+
+  // "Aggiorna ora": installa la versione trovata dal controllo aggiornamenti e riavvia Studio.
+  app.post<{ Body: unknown }>(
+    "/api/system/update-install",
+    { preHandler: sameOriginOnly },
+    async (request, reply) => {
+      const latest = updateCheck.status();
+      if (!latest.available || !latest.latest) {
+        return reply.code(409).send({ error: msg(request, "nessuna versione nuova da installare") });
+      }
+      try {
+        await selfUpdate.start(latest.latest);
+      } catch (err) {
+        if (err instanceof SelfUpdateError) return reply.code(409).send({ error: msg(request, err.message) });
+        throw err;
+      }
       return snapshot(request);
     },
   );

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { remoteApi, systemApi } from "../api/system.ts";
 import { StartupErrorBox } from "../components/StartupErrorBanner.tsx";
-import type { CamillaProcessState, LogTail, RemoteAccessStatus, RemoteMode, SystemStatus } from "../api/system.ts";
+import type { CamillaProcessState, LogTail, RemoteAccessStatus, RemoteMode, SelfUpdateStatus, SelfUpdateStep, SystemStatus } from "../api/system.ts";
 import { useEditLock } from "../state/lock.ts";
 import { RemotePanel } from "./RemotePanel.tsx";
 import { START_VIEW_OPTIONS, isViewId, readStartView, writeStartView } from "../state/startView.ts";
@@ -583,6 +584,128 @@ function UpdateHowTo({ windows }: { windows: boolean }) {
   );
 }
 
+const SELF_UPDATE_STEPS: Array<{ id: SelfUpdateStep; label: string }> = [
+  { id: "fetch", label: "Download da GitHub" },
+  { id: "checkout", label: "Passaggio alla nuova versione" },
+  { id: "deps", label: "Dipendenze" },
+  { id: "build", label: "Interfaccia" },
+  { id: "restart", label: "Riavvio di Studio" },
+];
+
+/**
+ * Dopo "Aggiorna ora" Studio si riavvia: si aspetta che risponda con la nuova versione e si
+ * ricarica la pagina (l'interfaccia nuova è già pronta in dist/).
+ */
+function useReloadAfterUpdate(self: SelfUpdateStatus | undefined) {
+  // si ricorda la versione attesa appena il server dice "restarting": quando la nuova Studio
+  // risponde lo stato torna "idle" (o manca, con versioni vecchie), ma l'attesa deve continuare
+  const [target, setTarget] = useState<string | null>(null);
+  const restartingTo = self?.state === "restarting" ? self.target : null;
+  useEffect(() => {
+    if (restartingTo) setTarget(restartingTo);
+  }, [restartingTo]);
+  useEffect(() => {
+    if (!target) return;
+    let cancelled = false;
+    const started = Date.now();
+    const tick = async () => {
+      try {
+        const res = await fetch("/api/health", { cache: "no-store" });
+        const body = (await res.json()) as { version?: string };
+        if (!cancelled && body.version === target) {
+          window.location.reload();
+          return;
+        }
+      } catch {
+        // Studio si sta riavviando
+      }
+      if (!cancelled && Date.now() - started < 180_000) window.setTimeout(tick, 1000);
+    };
+    const timer = window.setTimeout(tick, 1500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [target]);
+  return target;
+}
+
+function SelfUpdateBox({ status, onStatus, actions }: PanelProps & { actions: ReactNode }) {
+  const self = status.self_update;
+  const update = status.update;
+  const { busy, error, run } = useAction(onStatus);
+  const locked = useEditLock((s) => s.locked);
+  const waitingFor = useReloadAfterUpdate(self);
+  const row = (button: ReactNode) => (
+    <div className="sys-actions">
+      {button}
+      {actions}
+    </div>
+  );
+  if (!self) {
+    return (
+      <>
+        {update.available && <UpdateHowTo windows={status.platform === "win32"} />}
+        {row(null)}
+      </>
+    );
+  }
+  if (waitingFor && self.state !== "running" && self.state !== "failed") {
+    return <p className="panel-note">{t("Studio si sta riavviando: la pagina si ricarica da sola.")}</p>;
+  }
+  const working = self.state === "running" || self.state === "restarting";
+  if (!working && !update.available) return row(null);
+  const current = self.step ? SELF_UPDATE_STEPS.findIndex((s) => s.id === self.step) : -1;
+  const install = () => {
+    const question = t(
+      "Installare la versione {v}? Studio la scarica, la prepara e si riavvia da solo. CamillaDSP resta acceso: la musica non si ferma.",
+      { v: update.latest ?? "" },
+    );
+    if (window.confirm(question)) void run(() => systemApi.updateInstall());
+  };
+  return (
+    <>
+      {working || self.state === "failed" ? (
+        <ol className="sys-steps">
+          {SELF_UPDATE_STEPS.map((s, i) => {
+            const state =
+              self.state === "failed" && i === current ? "failed" : i < current || (self.state === "restarting" && i <= current) ? "done" : i === current ? "active" : "todo";
+            return (
+              <li key={s.id} data-state={state}>
+                <span className="led" />
+                {t(s.label)}
+              </li>
+            );
+          })}
+        </ol>
+      ) : null}
+      {self.state === "restarting" && <p className="panel-note">{t("Studio si sta riavviando: la pagina si ricarica da sola.")}</p>}
+      {self.state === "failed" && self.error && <p className="sys-error">{self.error}</p>}
+      {self.state === "failed" && self.log.length > 0 && (
+        <details className="sys-log-details">
+          <summary>{t("Dettagli")}</summary>
+          <pre className="sys-log">{self.log.join("\n")}</pre>
+        </details>
+      )}
+      {!working && update.available && !self.supported && (
+        <>
+          {self.reason && <p className="panel-note">{self.reason}</p>}
+          <UpdateHowTo windows={status.platform === "win32"} />
+        </>
+      )}
+      {!working &&
+        row(
+          update.available && self.supported ? (
+            <button type="button" className="ghost-button cfg-primary" disabled={busy || locked} title={locked ? t("Modifiche bloccate") : undefined} onClick={install}>
+              {self.state === "failed" ? t("Riprova") : t("Aggiorna ora")}
+            </button>
+          ) : null,
+        )}
+      {error && <p className="sys-error">{error}</p>}
+    </>
+  );
+}
+
 function UpdatesPanel({ status, onStatus }: PanelProps) {
   const update = status.update;
   const { busy, error, run } = useAction(onStatus);
@@ -636,17 +759,20 @@ function UpdatesPanel({ status, onStatus }: PanelProps) {
           <dd>{update.checked_at === null ? "—" : new Date(update.checked_at).toLocaleString(locale())}</dd>
         </div>
       </dl>
-      {update.available && <UpdateHowTo windows={status.platform === "win32"} />}
-      <div className="sys-actions">
-        <button
-          type="button"
-          className="ghost-button"
-          disabled={!update.enabled || checking}
-          onClick={() => run(() => systemApi.updateCheck({ check_now: true }))}
-        >
-          {checking ? t("Controllo in corso…") : t("Controlla ora")}
-        </button>
-      </div>
+      <SelfUpdateBox
+        status={status}
+        onStatus={onStatus}
+        actions={
+          <button
+            type="button"
+            className="ghost-button"
+            disabled={!update.enabled || checking}
+            onClick={() => run(() => systemApi.updateCheck({ check_now: true }))}
+          >
+            {checking ? t("Controllo in corso…") : t("Controlla ora")}
+          </button>
+        }
+      />
       <Switch
         checked={update.enabled}
         disabled={update.forced_off || busy}

@@ -223,6 +223,12 @@ The page has five tabs (the last one opened is remembered on each device):
 - **Updates**: once a day Studio asks GitHub for the latest release (an anonymous request, no personal
   data) and shows whether a new version is out, with a dot on the System menu item. Turn it off with
   the **Check for updates** switch, or start Studio with `STUDIO_NO_UPDATE_CHECK=1`.
+- **Update now**: when a new version is out, one click installs it. Studio downloads it from GitHub,
+  reinstalls the dependencies only if they changed, prepares the new interface next to the one in
+  use, then restarts by itself and the page reloads. CamillaDSP keeps running, so the music does not
+  stop. If a step fails, the previous version stays as it was and the details are shown. The button
+  is missing (with the reason and the manual steps) when Studio is not a git copy or some of its
+  files were changed by hand. Like other changes, it is blocked by the edit lock.
 
 ## Phone and tablet
 

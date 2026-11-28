@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { buildApp } from "./app.ts";
+import { spawnRelauncher } from "./relaunch.ts";
 import { InstanceLockError, acquireInstanceLock } from "./services/instanceLock.ts";
 import type { InstanceLock } from "./services/instanceLock.ts";
 import { SettingsError, camillaUrl, loadSettings } from "./settings.ts";
@@ -15,19 +16,29 @@ async function main() {
   const lock: InstanceLock = acquireInstanceLock(path.join(rootDir, "data", "studio.lock"));
   process.on("exit", () => lock.release());
   let closing = false;
-  const shutdown = async () => {
+  const shutdown = async (code = 0) => {
     if (closing) return;
     closing = true;
     // se la chiusura ordinata si blocca, si esce comunque
-    setTimeout(() => process.exit(0), 10_000).unref();
+    setTimeout(() => process.exit(code), 10_000).unref();
     await app.close();
     lock.release();
-    process.exit(0);
+    process.exit(code);
+  };
+  /**
+   * Riavvio dopo "Aggiorna ora". Sotto systemd (INVOCATION_ID) o launchd (XPC_SERVICE_NAME) si esce
+   * con un codice di errore e Studio lo riavvia il servizio (Restart=on-failure / KeepAlive);
+   * altrimenti un processo staccato aspetta l'uscita e lo riavvia come l'avvio automatico.
+   */
+  const restart = () => {
+    const supervised = Boolean(process.env.INVOCATION_ID || process.env.XPC_SERVICE_NAME);
+    if (!supervised) spawnRelauncher(rootDir);
+    void shutdown(supervised ? 75 : 0);
   };
   // autoStart: false -> i servizi (volume sync, processo CamillaDSP) partono solo dopo listen()
-  const app = await buildApp({ loaded, rootDir, requestExit: () => void shutdown(), autoStart: false });
-  process.on("SIGINT", shutdown);
-  process.on("SIGTERM", shutdown);
+  const app = await buildApp({ loaded, rootDir, requestExit: () => void shutdown(), requestRestart: restart, autoStart: false });
+  process.on("SIGINT", () => void shutdown());
+  process.on("SIGTERM", () => void shutdown());
 
   try {
     await app.listen({ host: app.bindAddress(), port: settings.port });

@@ -11,6 +11,17 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+
+- **Update now** in System > Status: when a new version is out, one click installs it. Studio moves
+  its git copy to the release tag, reinstalls the dependencies only if `package-lock.json` changed,
+  builds the interface into `dist.next` and swaps it in (the one in use is never broken), then
+  restarts by itself and the page reloads. CamillaDSP keeps running, so the music does not stop. If
+  a step fails, Studio goes back to the previous version and shows what went wrong. Under systemd
+  or launchd the service restarts Studio; otherwise it is relaunched like the autostart. The button
+  is replaced by the manual steps (and the reason) when Studio is not a git copy or has local
+  changes; the edit lock blocks it.
+
 ## [0.12.0] - 2026-11-28
 
 ### Added

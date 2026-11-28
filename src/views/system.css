@@ -491,3 +491,66 @@
 @media (max-width: 700px) {
   .remote-qr { flex-direction: column; align-items: flex-start; }
 }
+
+/* "Aggiorna ora": i passi dell'aggiornamento */
+.sys-steps {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.sys-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-dim, #9a96b0);
+}
+
+.sys-steps li .led {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.4;
+}
+
+.sys-steps li[data-state="active"] {
+  color: inherit;
+}
+
+.sys-steps li[data-state="active"] .led {
+  background: #ffb000;
+  opacity: 1;
+  animation: sys-step-pulse 1s ease-in-out infinite alternate;
+}
+
+.sys-steps li[data-state="done"] .led {
+  background: #2fd27a;
+  opacity: 1;
+}
+
+.sys-steps li[data-state="failed"] {
+  color: #ff9c9d;
+}
+
+.sys-steps li[data-state="failed"] .led {
+  background: #ff5c5e;
+  opacity: 1;
+}
+
+@keyframes sys-step-pulse {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sys-steps li[data-state="active"] .led { animation: none; }
+}
+
+.sys-log-details summary {
+  cursor: pointer;
+  font-size: 12.5px;
+}

@@ -79,6 +79,19 @@ export interface UpdateStatus {
   error: string | null;
 }
 
+export type SelfUpdateStep = "fetch" | "checkout" | "deps" | "build" | "restart";
+
+/** "Aggiorna ora" (server/services/selfUpdate.ts). */
+export interface SelfUpdateStatus {
+  supported: boolean;
+  reason: string | null;
+  state: "idle" | "running" | "restarting" | "failed";
+  step: SelfUpdateStep | null;
+  target: string | null;
+  error: string | null;
+  log: string[];
+}
+
 export interface SystemStatus {
   platform: string;
   studio: {
@@ -104,6 +117,8 @@ export interface SystemStatus {
     launcher: string;
   };
   update: UpdateStatus;
+  /** Assente con un server di Studio più vecchio. */
+  self_update?: SelfUpdateStatus;
 }
 
 export interface DeviceSummary {
@@ -181,6 +196,7 @@ export const systemApi = {
   /** Controllo aggiornamenti: interruttore e/o controllo immediato. */
   updateCheck: (body: { enabled?: boolean; check_now?: boolean }) =>
     request<SystemStatus>("/api/system/update-check", body),
+  updateInstall: () => request<SystemStatus>("/api/system/update-install", {}),
   /** Dispositivi della config attiva (anche a CamillaDSP spento). */
   offlineDevices: () => request<OfflineDevicesInfo>("/api/system/camilladsp/devices"),
   /** Scrive i dispositivi nella config attiva e riavvia il CamillaDSP gestito. */

@@ -201,6 +201,10 @@ propone alla fine.
 riavviare CamillaDSP o uscire.
 
 ## Aggiornare
+Dalla versione 0.13: **Sistema > Stato > Aggiorna ora**. Studio installa la nuova versione e si
+riavvia da solo, senza fermare CamillaDSP (vedi la [guida](docs/guide.it.md#sistema)).
+
+A mano, o da una versione precedente:
 ```bat
 git pull
 npm.cmd ci

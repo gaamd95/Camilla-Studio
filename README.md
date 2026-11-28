@@ -200,6 +200,10 @@ installer offers it at the end.
 restart CamillaDSP or quit.
 
 ## Updating
+From version 0.13 on: **System > Status > Update now**. Studio installs the new version and restarts
+by itself, without stopping CamillaDSP (see the [guide](docs/guide.md#system)).
+
+By hand, or from an older version:
 ```bat
 git pull
 npm.cmd ci

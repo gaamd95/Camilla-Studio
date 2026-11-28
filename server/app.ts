@@ -27,6 +27,8 @@ export interface AppOptions {
   logger?: boolean;
   /** Chiude il processo di Studio: usato da "Spegni Studio" (vista Sistema). */
   requestExit?: () => void;
+  /** Chiude Studio e lo riavvia lasciando acceso CamillaDSP: usato da "Aggiorna ora". */
+  requestRestart?: () => void;
   /** Solo per i test: nome del PC e interfacce di rete usati per la lista dei Host consentiti. */
   hostSource?: HostSource;
   /** Solo per i test: porta attesa nell'header Host (default: `port` di studio.yml). */
@@ -146,6 +148,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     rootDir,
     version,
     requestExit: options.requestExit,
+    requestRestart: options.requestRestart,
     state,
     access,
     editLock,

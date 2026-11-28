@@ -521,5 +521,14 @@ const en: Record<string, string> = {
   "Controlla ora": "Check now",
   "Controlla gli aggiornamenti": "Check for updates",
   "Contatta GitHub una volta al giorno per sapere se c'è una nuova versione; non invia dati personali.": "Contacts GitHub once a day to see whether a new version is out; no personal data is sent.",
+  "Download da GitHub": "Download from GitHub",
+  "Passaggio alla nuova versione": "Switch to the new version",
+  "Dipendenze": "Dependencies",
+  "Interfaccia": "Interface",
+  "Riavvio di Studio": "Studio restart",
+  "Installare la versione {v}? Studio la scarica, la prepara e si riavvia da solo. CamillaDSP resta acceso: la musica non si ferma.": "Install version {v}? Studio downloads it, prepares it and restarts by itself. CamillaDSP keeps running: the music does not stop.",
+  "Studio si sta riavviando: la pagina si ricarica da sola.": "Studio is restarting: the page reloads by itself.",
+  "Riprova": "Try again",
+  "Aggiorna ora": "Update now",
 };
 export default en;

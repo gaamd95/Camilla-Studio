@@ -73,6 +73,7 @@ export function isLockedRoute(method: string, url: string): boolean {
     p === "/api/coeffs" ||
     p.startsWith("/api/coeffs/") ||
     p.startsWith("/api/backups") ||
-    p.startsWith("/api/system/camilladsp/")
+    p.startsWith("/api/system/camilladsp/") ||
+    p === "/api/system/update-install"
   );
 }

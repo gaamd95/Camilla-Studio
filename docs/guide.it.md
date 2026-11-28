@@ -230,6 +230,12 @@ La pagina ha cinque schede (l'ultima aperta viene ricordata su ogni dispositivo)
   anonima, nessun dato personale) e mostra se ne è uscita una nuova, con un pallino sulla voce
   Sistema. Si spegne con l'interruttore **Controlla gli aggiornamenti**, o avviando Studio con
   `STUDIO_NO_UPDATE_CHECK=1`.
+- **Aggiorna ora**: quando esce una versione nuova, un clic la installa. Studio la scarica da GitHub,
+  reinstalla le dipendenze solo se sono cambiate, prepara la nuova interfaccia accanto a quella in
+  uso, poi si riavvia da solo e la pagina si ricarica. CamillaDSP resta acceso, quindi la musica non
+  si ferma. Se un passo non riesce, resta la versione di prima e vengono mostrati i dettagli. Il
+  pulsante non c'è (con il motivo e i passi a mano) se Studio non è una copia git o se qualche suo
+  file è stato modificato a mano. Come le altre modifiche, è bloccato dal blocco modifiche.
 
 ## Telefono e tablet
 
