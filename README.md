@@ -4,7 +4,7 @@
 
 [![Latest release](https://img.shields.io/github/v/release/gaamd95/Camilla-Studio?label=release)](https://github.com/gaamd95/Camilla-Studio/releases/latest)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
-[![Buy me a coffee on PayPal](https://img.shields.io/badge/%E2%98%95%20Buy%20me%20a%20coffee-PayPal-ffb000?logo=paypal&logoColor=white)](https://paypal.me/AGCREATIONSIT)
+[![Help me buy AI on PayPal](https://img.shields.io/badge/%F0%9F%A4%96%20Help%20me%20buy%20AI-PayPal-ffb000?logo=paypal&logoColor=white)](https://paypal.me/AGCREATIONSIT)
 
 A modern web interface for [CamillaDSP](https://github.com/HEnquist/camilladsp) (v4.x),
 designed like a digital mixer: a parametric EQ with nodes you drag directly on the
@@ -17,7 +17,7 @@ graph, and config and device management. It also works on phones, tablets and iP
 > (no port forwarding on your router).
 
 > **Like it?** Camilla Studio is free and made in my spare time. If it is useful to you,
-> you can [buy me a coffee on PayPal](https://paypal.me/AGCREATIONSIT) ☕. Thank you!
+> you can [help me buy AI on PayPal](https://paypal.me/AGCREATIONSIT) 🤖. Thank you!
 
 The interface is available in English and Italian: it follows the browser language and can be changed in System > Preferences.
 
@@ -237,9 +237,9 @@ Camilla Studio can coexist with the official CamillaGUI: it neither modifies nor
 ## Support the project
 
 Camilla Studio is free and open source, made in my spare time. If it is useful to you and you
-feel like it, you can buy me a coffee:
+feel like it, you can help me buy AI:
 
-[![Buy me a coffee on PayPal](https://img.shields.io/badge/%E2%98%95%20Buy%20me%20a%20coffee-PayPal-ffb000?logo=paypal&logoColor=white)](https://paypal.me/AGCREATIONSIT)
+[![Help me buy AI on PayPal](https://img.shields.io/badge/%F0%9F%A4%96%20Help%20me%20buy%20AI-PayPal-ffb000?logo=paypal&logoColor=white)](https://paypal.me/AGCREATIONSIT)
 
 Bug reports, ideas and a star on GitHub help too.
 
