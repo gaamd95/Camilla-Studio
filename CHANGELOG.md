@@ -11,6 +11,8 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-11-28
+
 ### Added
 
 - **Update now** in System > Status: when a new version is out, one click installs it. Studio moves
@@ -373,7 +375,8 @@ First published version. In daily use on Windows with CamillaDSP 4.x.
 - Italian and English
 - Windows installer (`install.ps1`) that downloads and configures CamillaDSP, tray icon, autostart
 
-[Unreleased]: https://github.com/gaamd95/Camilla-Studio/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/gaamd95/Camilla-Studio/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/gaamd95/Camilla-Studio/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/gaamd95/Camilla-Studio/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/gaamd95/Camilla-Studio/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/gaamd95/Camilla-Studio/compare/v0.10.0...v0.11.0
