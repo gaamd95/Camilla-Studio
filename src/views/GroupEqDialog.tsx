@@ -17,6 +17,8 @@ import { useStudio } from "../state/store.ts";
 import type { CamillaConfig, Filter } from "../types/camilla.ts";
 import type { FilterParameters } from "../eq/nodes.ts";
 import { t } from "../i18n/index.ts";
+// anche fuori dalla Pipeline (pagina Canali, issue #17)
+import "./graph.css";
 
 export interface GroupEqTarget {
   /** Step della corsa a cui appartiene il blocco (compresi). */

@@ -11,13 +11,14 @@ import type { BlockModel, StripModel } from "../channels/model.ts";
 import { DelayEditor } from "../components/DelayEditor.tsx";
 import { GainEditor } from "../components/GainEditor.tsx";
 import { ImportEqDialog } from "../components/ImportEqDialog.tsx";
+import { GroupEqDialog } from "./GroupEqDialog.tsx";
+import type { GroupEqTarget } from "./GroupEqDialog.tsx";
 import { notifyLocked } from "../components/EditLockToggle.tsx";
 import { useEditLock } from "../state/lock.ts";
 import { LabelEditor } from "../components/LabelEditor.tsx";
 import { MeterBank } from "../components/MeterBank.tsx";
 import { computeChannelChain, firKey, outputChannelCount } from "../eq/chain.ts";
 import { logFreqGrid } from "../eq/freq.ts";
-import { formatFreq, formatWidth, nodeFromFilter, subtypeLabel } from "../eq/nodes.ts";
 import type { FilterParameters } from "../eq/nodes.ts";
 import { MAIN_CHANNEL, computeViewChain } from "../eq/plot.ts";
 import { setStepBypass } from "../pipeline/edit.ts";
@@ -32,8 +33,9 @@ import {
 } from "../state/eq.ts";
 import { useChannelLabels } from "../state/labels.ts";
 import { useStudio } from "../state/store.ts";
-import { openEq, setView } from "../state/ui.ts";
-import type { ConvParameters, DelayParameters, GainParameters } from "../types/camilla.ts";
+import { setView } from "../state/ui.ts";
+import type { CamillaConfig, ConvParameters, DelayParameters, FilterStep, GainParameters } from "../types/camilla.ts";
+import { channelKey } from "../pipeline/steps.ts";
 import "./channels.css";
 import { t } from "../i18n/index.ts";
 import { Help } from "../components/Help.tsx";
@@ -455,32 +457,6 @@ function EditorPanel({ strip, block, labels }: { strip: StripModel; block: Block
         )}
       </header>
 
-      {block.kind === "eq" && (
-        <>
-          <ul className="ch-filters">
-            {block.items.map((item) => {
-              const node = nodeFromFilter(item.name, item.filter);
-              return (
-                <li key={item.id} data-bypassed={item.bypassed}>
-                  <b>{item.name}</b>
-                  <span>
-                    {node
-                      ? `${subtypeLabel(node.subtype)} · ${formatFreq(node.freq)}${
-                          node.gain !== null ? ` · ${formatSignedDb(node.gain)}` : ""
-                        } · ${formatWidth(node)}`
-                      : (item.filter?.type ?? "")}
-                  </span>
-                  {item.bypassed && <em>{t("bypass")}</em>}
-                </li>
-              );
-            })}
-          </ul>
-          <button type="button" className="ch-open" onClick={() => openEq(strip.channel)}>
-            {t("Apri nell'EQ")}
-          </button>
-        </>
-      )}
-
       {block.kind === "gain" && filter?.type === "Gain" && (
         <GainEditor name={first.name} parameters={filter.parameters as GainParameters} />
       )}
@@ -519,6 +495,25 @@ function EditorPanel({ strip, block, labels }: { strip: StripModel; block: Block
   );
 }
 
+/** La finestra "EQ del blocco" per un blocco EQ di una striscia: i suoi filtri, le uscite toccate. */
+function blockEqTarget(config: CamillaConfig, strip: StripModel, block: BlockModel, labels: readonly string[]): GroupEqTarget {
+  const steps = block.items.map((i) => i.stepIndex);
+  // i filtri si ritrovano solo negli step con questi canali: mai in quelli di altri canali (issue #17)
+  const keys = [...new Set(steps.flatMap((i) => (config.pipeline?.[i]?.type === "Filter" ? [channelKey(config.pipeline[i] as FilterStep)] : [])))];
+  const outputs = [strip.isMain ? "Main" : strip.title, ...block.sharedWith.map((c) => labels[c] ?? `Out ${c + 1}`)];
+  return {
+    start: Math.min(...steps),
+    end: Math.max(...steps),
+    category: "eq",
+    names: [...new Set(block.items.map((i) => i.name))],
+    where: outputs.join(", "),
+    channel: strip.channel,
+    keys,
+    // i filtri nuovi vanno di preferenza nello step del solo canale della striscia
+    prefer: strip.isMain ? null : String(strip.channel),
+  };
+}
+
 function firInfo(state: ReturnType<typeof useEq.getState>["fir"][string] | undefined): string {
   if (!state || state.status === "loading") return t("in lettura…");
   if (state.status === "ok") return `${state.curve.samplerate} Hz`;
@@ -538,6 +533,8 @@ export function ChannelsView() {
   const locked = useEditLock((s) => s.locked);
   // importa EQ da REW (issue #16): sulle uscite del file o su quelle scelte
   const [importing, setImporting] = useState(false);
+  // un blocco EQ si apre nella sua finestra, come nella Pipeline (issue #17)
+  const [eqTarget, setEqTarget] = useState<GroupEqTarget | null>(null);
 
   const strips = useMemo(() => {
     if (!config) return [];
@@ -582,12 +579,21 @@ export function ChannelsView() {
               selection={selection}
               labels={playback}
               gainParams={f?.type === "Gain" ? (f.parameters as GainParameters) : null}
-              onSelect={setSelection}
+              onSelect={(sel) => {
+                const block = strip.blocks.find((b) => b.id === sel.id);
+                if (block?.kind !== "eq") {
+                  setSelection(sel);
+                  return;
+                }
+                setSelection(null);
+                setEqTarget(blockEqTarget(config, strip, block, playback));
+              }}
             />
           );
         })}
       </div>
       {selectedStrip && selectedBlock && <EditorPanel strip={selectedStrip} block={selectedBlock} labels={playback} />}
+      {eqTarget && <GroupEqDialog target={eqTarget} locked={locked} onLocked={notifyLocked} onClose={() => setEqTarget(null)} />}
       {importing && <ImportEqDialog locked={locked} onLocked={notifyLocked} onClose={() => setImporting(false)} />}
     </div>
   );

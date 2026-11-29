@@ -21,6 +21,10 @@ above it. The section text becomes the GitHub release notes.
   filters or replacing them. Inside a block EQ window they go into that block. Two exports with the
   same filter names never clash, filters that are off in REW come in bypassed, REW's preamp can
   come in as a gain, and lines that can't be imported are listed. One change, one Undo.
+- **Channels: an EQ block opens its own EQ window** (#17). Clicking a channel's EQ block opens the
+  same block EQ window as the Pipeline: only that block's filters, with graph, draggable nodes,
+  table, add, bypass, Undo and Import EQ. The header lists every output the block affects.
+  Closing it brings you back to Channels where you were.
 
 ## [0.13.1] - 2026-11-29
 
