@@ -11,6 +11,8 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-11-29
+
 ### Added
 
 - **Import EQ from REW** (#16). An "Import EQ" button on the EQ page, the Channels page and in the
@@ -405,7 +407,8 @@ First published version. In daily use on Windows with CamillaDSP 4.x.
 - Italian and English
 - Windows installer (`install.ps1`) that downloads and configures CamillaDSP, tray icon, autostart
 
-[Unreleased]: https://github.com/gaamd95/Camilla-Studio/compare/v0.13.1...HEAD
+[Unreleased]: https://github.com/gaamd95/Camilla-Studio/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/gaamd95/Camilla-Studio/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/gaamd95/Camilla-Studio/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/gaamd95/Camilla-Studio/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/gaamd95/Camilla-Studio/compare/v0.11.1...v0.12.0
