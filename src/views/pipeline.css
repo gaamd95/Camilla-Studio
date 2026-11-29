@@ -317,3 +317,31 @@
   border: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 3px; font-size: 12px;
 }
 .pl-paste-what { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; color: var(--text-dim); }
+
+/* Importa EQ da REW (issue #16) */
+.rew-backdrop { z-index: 70; }
+.rew-dialog:focus { outline: none; }
+.rew-dialog { width: min(640px, 100%); max-height: calc(100vh - 32px); overflow: auto; display: flex; flex-direction: column; }
+.rew-where { font-weight: 400; color: var(--text-dim); font-size: 14px; }
+.rew-drop {
+  display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px dashed var(--panel-edge); border-radius: 4px;
+}
+.rew-drop[data-over="true"] { border-color: var(--accent); background: rgba(119, 0, 255, 0.08); }
+.rew-file { cursor: pointer; }
+.rew-file-name { font-size: 12.5px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rew-text { width: 100%; min-height: 64px; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: 12px; resize: vertical; }
+.rew-summary { display: flex; align-items: center; gap: 12px; }
+.rew-summary > div { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.rew-summary span { color: var(--text-dim); }
+.rew-list { margin: 0; padding: 0 0 0 22px; max-height: 180px; overflow: auto; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.rew-list li { padding: 1px 0; }
+.rew-list li::marker { color: var(--text-dim); }
+.rew-list li > span { display: inline-block; width: 20%; padding-right: 8px; box-sizing: border-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.rew-list li > span:first-child { width: 34%; }
+.rew-list li[data-off="true"] { color: var(--text-dim); }
+.rew-list em { font-style: normal; font-size: 11px; color: var(--text-dim); border: 1px solid var(--panel-edge); padding: 0 4px; border-radius: 2px; }
+.rew-skipped { font-size: 12.5px; color: #ffb454; }
+.rew-skipped ul { margin: 4px 0 0; padding-left: 18px; font-family: ui-monospace, monospace; }
+.rew-target { border: 1px solid var(--panel-edge); border-radius: 4px; padding: 8px 10px; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.rew-target legend { font-size: 12px; color: var(--text-dim); padding: 0 4px; }
+.rew-options { display: flex; flex-direction: column; gap: 4px; }

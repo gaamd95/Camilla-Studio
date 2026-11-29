@@ -11,6 +11,17 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+
+- **Import EQ from REW** (#16). An "Import EQ" button on the EQ page, the Channels page and in the
+  block EQ window (Pipeline graph and list) reads the filter file saved by Room EQ Wizard: the
+  CamillaDSP YAML that REW writes, or its "filter settings" text. Pick the file, drop it or paste
+  it, check the preview (filter list and curve), then choose the outputs: the filters go into a new
+  named entity (e.g. "REW Out 1"), or into the existing one with the same name, adding to its
+  filters or replacing them. Inside a block EQ window they go into that block. Two exports with the
+  same filter names never clash, filters that are off in REW come in bypassed, REW's preamp can
+  come in as a gain, and lines that can't be imported are listed. One change, one Undo.
+
 ## [0.13.1] - 2026-11-29
 
 ### Fixed

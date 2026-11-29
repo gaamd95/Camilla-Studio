@@ -1,0 +1,108 @@
+filters:
+  filter_1:
+    type: BiquadCombo
+    parameters:
+      type: LinkwitzRileyHighpass
+      freq: 40.0
+      order: 4
+  filter_2:
+    type: Biquad
+    parameters:
+      type: Highshelf
+      freq: 192.9
+      gain: -14.61
+      q: 0.400
+  filter_3:
+    type: Biquad
+    parameters:
+      type: Peaking
+      freq: 3200.0
+      gain: -1.57
+      q: 1.200
+  filter_4:
+    type: Biquad
+    parameters:
+      type: Peaking
+      freq: 3717.3
+      gain: -9.29
+      q: 3.000
+  filter_5:
+    type: Biquad
+    parameters:
+      type: Peaking
+      freq: 6817.5
+      gain: -6.68
+      q: 3.000
+  filter_6:
+    type: Biquad
+    parameters:
+      type: Peaking
+      freq: 10311.4
+      gain: -3.67
+      q: 3.000
+  filter_7:
+    type: Biquad
+    parameters:
+      type: Peaking
+      freq: 60.8
+      gain: 8.00
+      q: 1.443
+  filter_8:
+    type: Biquad
+    parameters:
+      type: Peaking
+      freq: 99.8
+      gain: -5.75
+      q: 2.804
+  filter_9:
+    type: Biquad
+    parameters:
+      type: Peaking
+      freq: 246.4
+      gain: 2.15
+      q: 4.000
+  filter_10:
+    type: Biquad
+    parameters:
+      type: Peaking
+      freq: 300.0
+      gain: 1.66
+      q: 1.859
+  filter_11:
+    type: Biquad
+    parameters:
+      type: Peaking
+      freq: 740.9
+      gain: -4.00
+      q: 1.000
+  filter_12:
+    type: Biquad
+    parameters:
+      type: Peaking
+      freq: 1982.9
+      gain: 3.00
+      q: 1.000
+  filter_13:
+    type: Biquad
+    parameters:
+      type: Peaking
+      freq: 6014.0
+      gain: 1.39
+      q: 0.400
+pipeline:
+  - type: Filter
+    channel: 1
+    names:
+      - filter_1
+      - filter_2
+      - filter_3
+      - filter_4
+      - filter_5
+      - filter_6
+      - filter_7
+      - filter_8
+      - filter_9
+      - filter_10
+      - filter_11
+      - filter_12
+      - filter_13

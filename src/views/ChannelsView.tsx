@@ -10,6 +10,9 @@ import { addInputGain, inputChannelCount, inputGainOf, inputGainParams, inputMut
 import type { BlockModel, StripModel } from "../channels/model.ts";
 import { DelayEditor } from "../components/DelayEditor.tsx";
 import { GainEditor } from "../components/GainEditor.tsx";
+import { ImportEqDialog } from "../components/ImportEqDialog.tsx";
+import { notifyLocked } from "../components/EditLockToggle.tsx";
+import { useEditLock } from "../state/lock.ts";
 import { LabelEditor } from "../components/LabelEditor.tsx";
 import { MeterBank } from "../components/MeterBank.tsx";
 import { computeChannelChain, firKey, outputChannelCount } from "../eq/chain.ts";
@@ -532,6 +535,9 @@ export function ChannelsView() {
   const playback = useChannelLabels("playback");
   const capture = useChannelLabels("capture");
   const [selection, setSelection] = useState<Selection | null>(null);
+  const locked = useEditLock((s) => s.locked);
+  // importa EQ da REW (issue #16): sulle uscite del file o su quelle scelte
+  const [importing, setImporting] = useState(false);
 
   const strips = useMemo(() => {
     if (!config) return [];
@@ -556,6 +562,11 @@ export function ChannelsView() {
     <div className="channels-view">
       <div className="ch-toolbar">
         <Help>{t("Un canale per uscita: clicca un blocco per modificarlo.")}</Help>
+        {!locked && (
+          <button type="button" className="ghost-button" onClick={() => setImporting(true)} title={t("Importa i filtri EQ salvati da REW")}>
+            {t("Importa EQ")}
+          </button>
+        )}
         <LabelEditor side="playback" />
       </div>
       <div className="ch-console">
@@ -577,6 +588,7 @@ export function ChannelsView() {
         })}
       </div>
       {selectedStrip && selectedBlock && <EditorPanel strip={selectedStrip} block={selectedBlock} labels={playback} />}
+      {importing && <ImportEqDialog locked={locked} onLocked={notifyLocked} onClose={() => setImporting(false)} />}
     </div>
   );
 }

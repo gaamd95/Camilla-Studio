@@ -3,18 +3,18 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { EqEditor, NodeTable } from "../components/EqEditor.tsx";
+import { ImportEqDialog } from "../components/ImportEqDialog.tsx";
 import { eqChannelFor, MAIN_CHANNEL } from "../eq/plot.ts";
 import { filterState } from "../filters/usage.ts";
 import { deleteFilterEverywhere } from "../pipeline/edit.ts";
-import { addFilterToGroup } from "../pipeline/groups.ts";
+import { blockKeys, blockMembers, insertIntoBlock } from "../pipeline/block.ts";
 import { removeFromStep } from "../pipeline/pieces.ts";
-import { cutSet, isCutAt } from "../pipeline/splits.ts";
 import { filterCount } from "../pipeline/groupText.ts";
-import type { FilterCategory, GroupMember } from "../pipeline/groups.ts";
+import type { FilterCategory } from "../pipeline/groups.ts";
 import { applyStructural } from "../state/eq.ts";
 import { useChannelLabels } from "../state/labels.ts";
 import { useStudio } from "../state/store.ts";
-import type { CamillaConfig, Filter, FilterStep } from "../types/camilla.ts";
+import type { CamillaConfig, Filter } from "../types/camilla.ts";
 import type { FilterParameters } from "../eq/nodes.ts";
 import { t } from "../i18n/index.ts";
 
@@ -28,32 +28,32 @@ export interface GroupEqTarget {
   where: string;
   /** Uscita da mostrare per prima. */
   channel: number;
+  /**
+   * Insiemi di canali degli step del blocco (pipeline/block.ts); se mancano si leggono da
+   * start..end all'apertura. Per la pagina Canali: quelli dei filtri della striscia.
+   */
+  keys?: string[];
+  /** Insieme di canali preferito per i filtri nuovi (es. il solo canale della striscia). */
+  prefer?: string | null;
 }
 
-/**
- * Dove sono oggi i filtri del blocco, nell'ordine della pipeline. Il bypass di un filtro dal
- * dialogo divide lo step e sposta gli indici (issue #15): la fine segue i pezzi legati.
- */
-function membersOf(config: CamillaConfig, start: number, end: number, names: readonly string[]): GroupMember[] {
-  const wanted = new Set(names);
-  const out: GroupMember[] = [];
-  const cuts = cutSet(config);
-  let last = end;
-  while (isCutAt(config, cuts, last)) last++;
-  for (let s = start; s <= last; s++) {
-    const step = config.pipeline?.[s];
-    if (step?.type !== "Filter") continue;
-    (step as FilterStep).names.forEach((name, position) => {
-      if (wanted.has(name)) out.push({ step: s, position, name });
-    });
-  }
-  return out;
+/** Nome libero `PEQ_<n>`: i nomi `eq_<canali>_<n>` restano riservati all'EQ di Studio. */
+function freeName(config: CamillaConfig, base = "PEQ"): string {
+  const taken = { ...config.filters, ...config.processors };
+  let name = `${base}_1`;
+  for (let n = 2; name in taken; n++) name = `${base}_${n}`;
+  return name;
 }
 
 export function GroupEqDialog({ target, locked, onClose, onLocked }: { target: GroupEqTarget; locked: boolean; onClose: () => void; onLocked?: () => void }) {
   const config = useStudio((s) => s.config);
   const labels = useChannelLabels("playback");
   const [names, setNames] = useState<string[]>(target.names);
+  const [importing, setImporting] = useState(false);
+  // i filtri del blocco si ritrovano dai nomi e dagli insiemi di canali: il bypass di un filtro
+  // divide gli step e sposta gli indici mentre la finestra è aperta (issue #15)
+  const [keys] = useState(() => target.keys ?? (config ? blockKeys(config, target.start, target.end, target.names) : []));
+  const prefer = target.prefer !== undefined ? target.prefer : keys.length === 1 ? keys[0] : null;
   const [channel, setChannel] = useState(() => (config ? eqChannelFor(config, target.names[0] ?? "", target.channel) : target.channel));
 
   // i filtri eliminati o rinominati altrove escono dal blocco
@@ -66,28 +66,25 @@ export function GroupEqDialog({ target, locked, onClose, onLocked }: { target: G
     () => ({
       names: live,
       onAdd: (cfg: CamillaConfig, parameters: FilterParameters, type: "Biquad" | "BiquadCombo" = "Biquad") => {
-        const members = membersOf(cfg, target.start, target.end, live);
-        const added = addFilterToGroup(cfg, { key: "", category: target.category, members }, {
-          type,
-          description: null,
-          parameters,
-        } as unknown as Filter);
+        const name = freeName(cfg);
+        const withFilter = { ...cfg, filters: { ...cfg.filters, [name]: { type, description: null, parameters } as unknown as Filter } };
+        const added = insertIntoBlock(withFilter, blockMembers(cfg, keys, live), prefer, name);
         if (!added) return null;
-        applyStructural(added.config);
-        setNames((cur) => [...cur, added.name]);
-        return added.name;
+        applyStructural(added);
+        setNames((cur) => [...cur, name]);
+        return name;
       },
       onRemove: (cfg: CamillaConfig, name: string) => {
         // tolto dal blocco; se non è usato altrove sparisce anche la definizione
         let next = cfg;
-        for (const m of membersOf(cfg, target.start, target.end, [name]).reverse()) next = removeFromStep(next, m.step, name);
+        for (const m of blockMembers(cfg, keys, [name]).reverse()) next = removeFromStep(next, m.step, name);
         if (filterState(next, name) === "unused") next = deleteFilterEverywhere(next, name);
         applyStructural(next);
         setNames((cur) => cur.filter((n) => n !== name));
       },
       onRename: (from: string, to: string) => setNames((cur) => cur.map((n) => (n === from ? to : n))),
     }),
-    [live, target.start, target.end, target.category],
+    [live, keys, prefer],
   );
 
   return (
@@ -99,6 +96,11 @@ export function GroupEqDialog({ target, locked, onClose, onLocked }: { target: G
             {target.where} · {filterCount(live.length)}
           </span>
           <span className="gr-eq-spacer" />
+          {!locked && (
+            <button type="button" className="ghost-button" onClick={() => setImporting(true)} title={t("Importa i filtri EQ salvati da REW")}>
+              {t("Importa EQ")}
+            </button>
+          )}
           <button type="button" className="ghost-button" onClick={onClose} aria-label={t("Chiudi")}>
             ×
           </button>
@@ -123,6 +125,15 @@ export function GroupEqDialog({ target, locked, onClose, onLocked }: { target: G
           />
         </div>
       </div>
+      {importing && (
+        <ImportEqDialog
+          block={{ keys, prefer, names: live, where: target.where }}
+          locked={locked}
+          onLocked={onLocked}
+          onClose={() => setImporting(false)}
+          onDone={(r) => setNames((cur) => [...cur.filter((n) => !r.removed.includes(n)), ...r.names])}
+        />
+      )}
     </div>
   );
 }
