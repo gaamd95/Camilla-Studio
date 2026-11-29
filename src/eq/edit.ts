@@ -5,7 +5,8 @@ import { isParked, readMarker, unparkFilter } from "../filters/bypass.ts";
 import type { CamillaConfig, Filter, FilterStep, PipelineStep } from "../types/camilla.ts";
 import type { FilterParameters } from "./nodes.ts";
 import { t } from "../i18n/index.ts";
-import { cutBetween, cutKey, cutSet, isCutAt, readCuts, withCuts } from "../pipeline/splits.ts";
+import { rejoinPieces } from "../pipeline/pieces.ts";
+import { cutBetween, cutSet, isCutAt, readCuts, withCuts } from "../pipeline/splits.ts";
 import { normalizeChannels, stepsUsing } from "../pipeline/steps.ts";
 import type { Cut } from "../pipeline/splits.ts";
 
@@ -177,14 +178,6 @@ export function bypassState(config: CamillaConfig, name: string): BypassState {
   return steps.every((i) => pipeline[i].bypassed) ? "bypassed" : "active";
 }
 
-/** Valore di `bypassed` per due pezzi accesi riuniti: quello che avevano prima della divisione. */
-function joinedOff(a: FilterStep["bypassed"], b: FilterStep["bypassed"]): FilterStep["bypassed"] | undefined {
-  if (a === true || b === true) return true;
-  if (a === false || b === false) return false;
-  if (a === undefined || b === undefined) return undefined;
-  return null;
-}
-
 /**
  * Bypass nativo di un solo filtro (issue #11): ogni step che lo usa con un bypass diverso si
  * divide in `[prima] [filtro] [dopo]`, stessi canali e stesso nome, e solo il pezzo del filtro
@@ -217,27 +210,7 @@ function splitBypass(config: CamillaConfig, name: string, bypassed: boolean): Ca
     }
     pipeline.push(...pieces);
   }
-  const known = new Set(cuts.map(cutKey));
-  const merged: PipelineStep[] = [];
-  for (const step of pipeline) {
-    const prev = merged[merged.length - 1];
-    const cut = cutBetween(prev, step);
-    if (
-      cut &&
-      known.has(cutKey(cut)) &&
-      prev?.type === "Filter" &&
-      step.type === "Filter" &&
-      Boolean(prev.bypassed) === Boolean(step.bypassed)
-    ) {
-      const off = joinedOff(prev.bypassed, step.bypassed);
-      const joined: FilterStep = { ...prev, names: [...prev.names, ...step.names], bypassed: off ?? null };
-      if (off === undefined) delete joined.bypassed;
-      merged[merged.length - 1] = joined;
-    } else {
-      merged.push(step);
-    }
-  }
-  return withCuts({ ...config, pipeline: merged }, cuts);
+  return rejoinPieces({ ...config, pipeline }, cuts);
 }
 
 /** Mette o toglie il bypass a un nodo; null se per quel filtro non è possibile. */

@@ -601,6 +601,13 @@ function NodePanel({ node, ctx, onClose }: { node: GraphNode; ctx: Ctx; onClose:
 // Pannello di un blocco raggruppato
 // ---------------------------------------------------------------------------
 
+/** I filtri del gruppo che suonano: quelli in bypass non entrano nella curva (tutti, se lo sono tutti). */
+function activeNames(group: GraphGroup): string[] {
+  if (group.bypassed || group.bypassedNames.length === 0) return group.names;
+  const off = new Set(group.bypassedNames);
+  return group.names.filter((n) => !off.has(n));
+}
+
 function GroupPanel({ group, ctx, onClose, onOpenEq }: { group: GraphGroup; ctx: Ctx; onClose: () => void; onOpenEq: () => void }) {
   const { graph, config } = ctx;
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
@@ -627,10 +634,11 @@ function GroupPanel({ group, ctx, onClose, onOpenEq }: { group: GraphGroup; ctx:
       <ol className="gr-group-list">
         {group.members.map((id) => {
           const m = byId.get(id);
+          const off = m?.bypassed === true;
           return (
-            <li key={id}>
+            <li key={id} data-bypassed={off}>
               <b>{m?.filter}</b>
-              <span>{m ? blockDetail(config, m) : ""}</span>
+              <span>{off ? t("in bypass") : m ? blockDetail(config, m) : ""}</span>
             </li>
           );
         })}
@@ -2455,9 +2463,14 @@ export function PipelineGraphView() {
                       </span>
                       <span className="gr-node-label">{groupTitle(config, group.category, group.names)}</span>
                       {EQ_CATEGORIES.has(group.category) && <span className="gr-group-count">{filterCount(group.members.length)}</span>}
+                      {!group.bypassed && group.bypassedNames.length > 0 && (
+                        <span className="gr-group-off" title={t("In bypass: {names}", { names: group.bypassedNames.join(", ") })}>
+                          {t("{n} in bypass", { n: group.bypassedNames.length })}
+                        </span>
+                      )}
                     </span>
                     {EQ_CATEGORIES.has(group.category) ? (
-                      <MiniCurve config={config} names={group.names} width={size.w - 28} height={28} dim={group.bypassed} />
+                      <MiniCurve config={config} names={activeNames(group)} width={size.w - 28} height={28} dim={group.bypassed} />
                     ) : (
                       (() => {
                         const solo = soloMemberOf(graph, config, n);

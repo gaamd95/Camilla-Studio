@@ -11,6 +11,19 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Bypassing filters inside an entity no longer breaks it apart** (#15). Bypassing one filter
+  (or several, even every other one) used to split the entity into loose blocks in the Pipeline
+  graph and into separate cards in the list. Now the entity stays one block and one card. The
+  block shows how many of its filters are bypassed (for example "7 filters · 3 bypassed"), and its
+  curve leaves them out. The block panel marks each bypassed filter. In the list, a card with
+  bypassed pieces keeps its editable name, has no "Merge" button (merging would change the sound),
+  and its Bypass button turns off the whole entity in one step.
+  A filter added to such an entity is always created active, even next to a bypassed filter.
+  Removing a bypassed filter no longer leaves an empty step behind. Changing the channels of the
+  card keeps the entity together.
+
 ## [0.13.0] - 2026-11-28
 
 ### Added

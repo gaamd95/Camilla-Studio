@@ -26,7 +26,10 @@ export interface GraphGroup {
   names: string[];
   /** Canali che il gruppo elabora (porta i → canale). */
   channels: number[];
+  /** Tutti i filtri del gruppo sono in bypass. */
   bypassed: boolean;
+  /** I filtri del gruppo in bypass: in un'entità divisa possono essere solo alcuni (issue #15). */
+  bypassedNames: string[];
 }
 
 export interface CollapsedGraph {
@@ -43,6 +46,22 @@ export const isGroupId = (id: string): boolean => id.startsWith(GROUP_PREFIX);
 const SINGLE_BLOCK: ReadonlySet<FilterCategory> = new Set(["eq", "crossover", "dyn", "fir"]);
 
 /**
+ * Entità di un nodo del grafo: i pezzi di uno step diviso dal bypass di un filtro (issue #11)
+ * sono una sola entità, `e:<primo step>`.
+ */
+function entityResolver(config: CamillaConfig): (e: string | undefined) => string | undefined {
+  const spanOf = new Map<number, number[]>();
+  return (e) => {
+    const m = e ? /^e:(\d+)$/.exec(e) : null;
+    if (!m) return e;
+    const step = Number(m[1]);
+    if (!spanOf.has(step)) spanOf.set(step, entitySpan(config, step));
+    const span = spanOf.get(step)!;
+    return span.length > 0 ? entityId(span[0]) : e;
+  };
+}
+
+/**
  * Raggruppa le catene di blocchi filtro. Un blocco segue il precedente quando
  * ogni porta d'uscita del primo va, da sola, alla stessa porta del secondo e il
  * secondo non riceve altro: è il caso degli step consecutivi sugli stessi canali.
@@ -50,6 +69,7 @@ const SINGLE_BLOCK: ReadonlySet<FilterCategory> = new Set(["eq", "crossover", "d
  */
 export function collapseGraph(graph: Graph, config: CamillaConfig, separated: ReadonlySet<string> = new Set()): CollapsedGraph {
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const entityOf = entityResolver(config);
   const outgoing = new Map<string, Cable[]>();
   const incoming = new Map<string, Cable[]>();
   for (const c of graph.cables) {
@@ -73,7 +93,11 @@ export function collapseGraph(graph: Graph, config: CamillaConfig, separated: Re
     if (!target || blockPorts(target) !== ports) return null;
     const targetCat = categoryOf(target);
     if (!targetCat || groupKind(targetCat) !== groupKind(cat)) return null;
-    if ((target.bypassed === true) !== (n.bypassed === true)) return null;
+    // bypass diverso: restano insieme solo i pezzi della stessa entità divisa (issue #15)
+    if ((target.bypassed === true) !== (n.bypassed === true)) {
+      const entity = entityOf(n.entity);
+      if (entity === undefined || entity !== entityOf(target.entity)) return null;
+    }
     const seen = new Set<number>();
     for (const c of out) {
       if (c.to.node !== target.id || c.to.port !== c.from.port || seen.has(c.from.port)) return null;
@@ -114,7 +138,8 @@ export function collapseGraph(graph: Graph, config: CamillaConfig, separated: Re
       members,
       names: members.map((m) => byId.get(m)!.filter!),
       channels,
-      bypassed: n.bypassed === true,
+      bypassed: members.every((m) => byId.get(m)!.bypassed === true),
+      bypassedNames: members.filter((m) => byId.get(m)!.bypassed === true).map((m) => byId.get(m)!.filter!),
     });
     for (const m of members) memberOf.set(m, id);
   }
@@ -166,16 +191,7 @@ export interface EntityFrame {
  */
 export function entityFrames(graph: Graph, view: Graph, config: CamillaConfig): EntityFrame[] {
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
-  // i pezzi di un'entità divisa dal bypass di un filtro (issue #11) sono una sola entità: `e:<primo step>`
-  const spanOf = new Map<number, number[]>();
-  const entityOf = (e: string | undefined): string | undefined => {
-    const m = e ? /^e:(\d+)$/.exec(e) : null;
-    if (!m) return e;
-    const step = Number(m[1]);
-    if (!spanOf.has(step)) spanOf.set(step, entitySpan(config, step));
-    const span = spanOf.get(step)!;
-    return span.length > 0 ? entityId(span[0]) : e;
-  };
+  const entityOf = entityResolver(config);
   const blocksOf = new Map<string, GraphNode[]>();
   for (const n of graph.nodes) {
     const entity = entityOf(n.entity);

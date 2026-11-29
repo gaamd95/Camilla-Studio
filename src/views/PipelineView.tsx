@@ -60,7 +60,18 @@ import type { FilterGroup, FilterRun, PipelineUnit } from "../pipeline/groups.ts
 import { regroupFilters, separateFilters, setGroupingEnabled, useGroups, useSeparatedFilters } from "../state/groups.ts";
 import { useEditLock } from "../state/lock.ts";
 import { filterState, unusedFilters } from "../filters/usage.ts";
-import { mergeAllRuns, mergeSteps, mergeableRuns, setStepName, stepName } from "../pipeline/entities.ts";
+import {
+  applyEntityEdits,
+  canMergeSteps,
+  entityBypassed,
+  isSplitEntity,
+  mergeAllRuns,
+  mergeSteps,
+  mergeableRuns,
+  setStepName,
+  stepName,
+} from "../pipeline/entities.ts";
+import { insertIntoStep } from "../pipeline/pieces.ts";
 import { nodeColor } from "../eq/plot.ts";
 import "./pipeline.css";
 import { t } from "../i18n/index.ts";
@@ -417,7 +428,7 @@ function PasteBar({ config, step, chLabel }: { config: CamillaConfig; step: numb
     const tag = ch === null ? "Copy" : channelTag(chLabel(ch), ch);
     const copy = uniqueName({ ...config.filters, ...config.processors }, copyName(name, tag));
     const withCopy = { ...config, filters: { ...config.filters, [copy]: structuredClone(config.filters![name]) } };
-    applyStructural(addFilterToStep(withCopy, step, copy));
+    applyStructural(insertIntoStep(withCopy, step, copy));
   };
   return (
     <div className="pl-paste">
@@ -429,7 +440,7 @@ function PasteBar({ config, step, chLabel }: { config: CamillaConfig; step: numb
         className="ghost-button"
         disabled={has}
         title={has ? t("Il filtro è già in questa entità") : t("Stesso filtro: cambiarlo cambia tutte le entità che lo usano")}
-        onClick={() => applyStructural(addFilterToStep(config, step, name))}
+        onClick={() => applyStructural(insertIntoStep(config, step, name))}
       >
         {t("Collegato")}
       </button>
@@ -462,7 +473,7 @@ function AddFilter({ config, step }: { config: CamillaConfig; step: number }) {
         aria-label={t("Filtro da aggiungere")}
         onChange={(e) => {
           const name = e.currentTarget.value;
-          if (name) applyStructural(addFilterToStep(config, step, name));
+          if (name) applyStructural(insertIntoStep(config, step, name));
           setAdding(false);
         }}
       >
@@ -688,6 +699,10 @@ interface GroupItemProps {
 function GroupItem({ config, run, group, where, outLabel, editing, setEditing, onOrphaned, onOpenEq }: GroupItemProps) {
   const [open, setOpen] = useState(false);
   const names = group.members.map((m) => m.name);
+  // filtri in bypass (pezzi di un'entità divisa, issue #15): fuori dalla curva, tutti se lo sono tutti
+  const off = group.members.filter((m) => config.pipeline?.[m.step]?.bypassed === true).map((m) => m.name);
+  const allOff = off.length === names.length;
+  const playing = allOff ? names : names.filter((n) => !off.includes(n));
   const isEq = EQ_CATEGORIES.has(group.category);
   const freqs = group.category === "crossover" ? crossoverFreqs(config, names) : [];
   const summary = isEq ? freqs.map((f) => `${f} Hz`).join(" · ") : groupSummary(config, group.members.map((m) => m.name));
@@ -704,10 +719,11 @@ function GroupItem({ config, run, group, where, outLabel, editing, setEditing, o
             <b>{groupTitle(config, group.category, group.members.map((m) => m.name))}</b>
             <small>
               {filterCount(names.length)}
+              {!allOff && off.length > 0 && ` · ${t("{n} in bypass", { n: off.length })}`}
               {summary && ` · ${summary}`}
             </small>
           </span>
-          {isEq && <MiniCurve config={config} names={names} dim={run.bypassed} />}
+          {isEq && <MiniCurve config={config} names={playing} dim={allOff} />}
           <span className="pl-group-caret" aria-hidden="true">
             {open ? "▴" : "▾"}
           </span>
@@ -766,21 +782,37 @@ interface RunBlockProps extends BlockFrameProps {
 /** Step Filter consecutivi sugli stessi canali, con i filtri raggruppati per categoria. */
 function RunBlock({ config, run, channelCount, chLabel, outLabel, separated, onDelete, onOrphaned, onOpenEq, ...frame }: RunBlockProps) {
   const [editing, setEditing] = useState<string | null>(null);
+  // un'entità divisa in pezzi dal bypass di qualche filtro (issue #15): si comporta come uno step solo
+  const split = isSplitEntity(config, run.start, run.end);
+  const entityEdit = (edits: { name?: string; channels?: number[] | null; bypassed?: boolean }) =>
+    applyEntityEdits(config, run.start, {
+      name: edits.name ?? stepName(config.pipeline?.[run.start]),
+      channels: edits.channels !== undefined ? edits.channels : run.channels,
+      bypassed: edits.bypassed ?? entityBypassed(config, run.start),
+    });
   const channelBadge = useChannelBadge(run.channels, channelCount, chLabel, (value) =>
-    applyStructural(setRangeChannels(config, run.start, run.end, value)),
+    applyStructural(split ? entityEdit({ channels: value }) : setRangeChannels(config, run.start, run.end, value)),
   );
   const where = run.channels === null ? t("tutti") : run.channels.map((c) => chLabel(c)).join(", ");
   const steps = run.end - run.start + 1;
   const descriptions = [
     ...new Set(Array.from({ length: steps }, (_, k) => stepName(config.pipeline?.[run.start + k])).filter((d) => d !== "")),
   ];
+  // spegne (o riaccende) tutta la corsa; con dei pezzi in bypass, filtro per filtro
+  const toggleBypass = () => {
+    if (split) return entityEdit({ bypassed: !run.bypassed });
+    if (!run.mixed) return setRangeBypass(config, run.start, run.end, !run.bypassed);
+    let next = config;
+    for (const g of run.groups) for (const m of g.members) next = setNodeBypass(next, m.name, true) ?? next;
+    return next;
+  };
   // un solo step = un'entità vera: nome modificabile; più step = vecchio stile, da unire
   const nameField =
-    steps === 1 ? (
+    steps === 1 || split ? (
       <EntityName
         value={descriptions[0] ?? ""}
         placeholder={t("Entità senza nome")}
-        onCommit={(name) => applyStructural(setStepName(config, run.start, name))}
+        onCommit={(name) => applyStructural(split ? entityEdit({ name }) : setStepName(config, run.start, name))}
       />
     ) : (
       <span className="pl-kind" title={t("{n} step separati sugli stessi canali, mostrati insieme", { n: steps })}>
@@ -788,7 +820,7 @@ function RunBlock({ config, run, channelCount, chLabel, outLabel, separated, onD
       </span>
     );
   const mergeButton =
-    steps > 1 ? (
+    steps > 1 && canMergeSteps(config, run.start, run.end) ? (
       <button
         type="button"
         className="pl-mini pl-merge"
@@ -807,7 +839,7 @@ function RunBlock({ config, run, channelCount, chLabel, outLabel, separated, onD
       badge={channelBadge.badge}
       headExtra={mergeButton}
       bypassed={run.bypassed}
-      onBypass={() => applyStructural(setRangeBypass(config, run.start, run.end, !run.bypassed))}
+      onBypass={() => applyStructural(toggleBypass())}
       onDelete={() => onDelete(run.start, run.end)}
       deleteLabel={steps > 1 ? t("Elimina gli step {a}–{b}", { a: run.start + 1, b: run.end + 1 }) : t("Elimina lo step {n}", { n: run.start + 1 })}
       dropStep={run.end}

@@ -94,10 +94,20 @@ export function mergeSteps(config: CamillaConfig, start: number, end: number, na
   return { ...config, pipeline: [...pipeline.slice(0, start), merged, ...pipeline.slice(end + 1)] };
 }
 
-/** Le corse di più step Filter che si possono unire (le stesse dei blocchi raggruppati). */
+/**
+ * Le corse di più step Filter che si possono unire (le stesse dei blocchi raggruppati). Una corsa
+ * con dei pezzi in bypass (issue #15) no: unirla cambierebbe il suono.
+ */
 export function mergeableRuns(config: CamillaConfig): Array<{ start: number; end: number }> {
-  return groupPipeline(config)
-    .flatMap((u) => (u.kind === "run" && u.run.end > u.run.start ? [{ start: u.run.start, end: u.run.end }] : []));
+  return groupPipeline(config).flatMap((u) =>
+    u.kind === "run" && u.run.end > u.run.start && canMergeSteps(config, u.run.start, u.run.end) ? [{ start: u.run.start, end: u.run.end }] : [],
+  );
+}
+
+/** La corsa da `start` a `end` è un'entità sola, divisa in pezzi dal bypass di qualche filtro. */
+export function isSplitEntity(config: CamillaConfig, start: number, end: number): boolean {
+  const span = entitySpan(config, start);
+  return end > start && span.length === end - start + 1 && span[0] === start;
 }
 
 /** Unisce tutte le corse unibili in una sola nuova config (un solo Annulla). */

@@ -175,6 +175,8 @@ const en: Record<string, string> = {
   "Apri l'EQ del blocco: grafico e tabella": "Open the block EQ: graph and table",
   "Apri EQ del blocco": "Open block EQ",
   "Mostra questi filtri uno per uno": "Show these filters one by one",
+  "{n} in bypass": "{n} bypassed",
+  "In bypass: {names}": "Bypassed: {names}",
   "Separa": "Ungroup",
   "Elimina gli step {a}–{b}": "Delete steps {a}–{b}",
   "Rimetti nel blocco": "Put back in the block",

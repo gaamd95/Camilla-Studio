@@ -5,8 +5,10 @@ import { useEffect, useMemo, useState } from "react";
 import { EqEditor, NodeTable } from "../components/EqEditor.tsx";
 import { eqChannelFor, MAIN_CHANNEL } from "../eq/plot.ts";
 import { filterState } from "../filters/usage.ts";
-import { deleteFilterEverywhere, removeFilterFromStep } from "../pipeline/edit.ts";
+import { deleteFilterEverywhere } from "../pipeline/edit.ts";
 import { addFilterToGroup } from "../pipeline/groups.ts";
+import { removeFromStep } from "../pipeline/pieces.ts";
+import { cutSet, isCutAt } from "../pipeline/splits.ts";
 import { filterCount } from "../pipeline/groupText.ts";
 import type { FilterCategory, GroupMember } from "../pipeline/groups.ts";
 import { applyStructural } from "../state/eq.ts";
@@ -28,11 +30,17 @@ export interface GroupEqTarget {
   channel: number;
 }
 
-/** Dove sono oggi i filtri del blocco, nell'ordine della pipeline. */
+/**
+ * Dove sono oggi i filtri del blocco, nell'ordine della pipeline. Il bypass di un filtro dal
+ * dialogo divide lo step e sposta gli indici (issue #15): la fine segue i pezzi legati.
+ */
 function membersOf(config: CamillaConfig, start: number, end: number, names: readonly string[]): GroupMember[] {
   const wanted = new Set(names);
   const out: GroupMember[] = [];
-  for (let s = start; s <= end; s++) {
+  const cuts = cutSet(config);
+  let last = end;
+  while (isCutAt(config, cuts, last)) last++;
+  for (let s = start; s <= last; s++) {
     const step = config.pipeline?.[s];
     if (step?.type !== "Filter") continue;
     (step as FilterStep).names.forEach((name, position) => {
@@ -72,7 +80,7 @@ export function GroupEqDialog({ target, locked, onClose, onLocked }: { target: G
       onRemove: (cfg: CamillaConfig, name: string) => {
         // tolto dal blocco; se non è usato altrove sparisce anche la definizione
         let next = cfg;
-        for (const m of membersOf(cfg, target.start, target.end, [name]).reverse()) next = removeFilterFromStep(next, m.step, name);
+        for (const m of membersOf(cfg, target.start, target.end, [name]).reverse()) next = removeFromStep(next, m.step, name);
         if (filterState(next, name) === "unused") next = deleteFilterEverywhere(next, name);
         applyStructural(next);
         setNames((cur) => cur.filter((n) => n !== name));

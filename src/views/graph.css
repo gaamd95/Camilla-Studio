@@ -521,15 +521,19 @@
 .gr-group-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .gr-group-glyph { color: var(--cat); font-size: 14px; line-height: 1; flex: none; }
 .gr-group-count { margin-left: auto; font-size: 10.5px; color: var(--text-dim); white-space: nowrap; }
+.gr-group-off { margin-left: auto; font-size: 10.5px; color: var(--text-faint); white-space: nowrap; }
+.gr-group-count ~ .gr-group-off { margin-left: 0; }
 .gr-group-summary { overflow: hidden; text-overflow: ellipsis; }
 .gr-node[data-kind="group"] .mini-curve { display: block; width: 100%; }
 .gr-group-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .gr-group-list li { display: flex; justify-content: space-between; gap: 10px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 3px; font-size: 12px; }
 .gr-group-list li span { color: var(--text-dim); font-family: var(--mono); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gr-group-list li[data-bypassed="true"] b { color: var(--text-faint); text-decoration: line-through; }
 
 /* zoom basso: solo icona, nome e curva, testo più grande */
 .gr-canvas[data-lod="low"] .gr-node-detail,
-.gr-canvas[data-lod="low"] .gr-group-count { display: none; }
+.gr-canvas[data-lod="low"] .gr-group-count,
+.gr-canvas[data-lod="low"] .gr-group-off { display: none; }
 .gr-canvas[data-lod="low"] .gr-node-label { font-size: 18px; }
 .gr-canvas[data-lod="low"] .gr-group-glyph { font-size: 20px; }
 
