@@ -63,6 +63,50 @@ xml_escape() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>
 # systemd: quote for ExecStart/WorkingDirectory ("..." with \ and " escaped, % doubled).
 sd_quote() { printf '"%s"' "$(printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/%/%%/g')"; }
 
+# macOS: the small app that starts Node, so that macOS can ask for the Microphone permission
+# (see scripts/macos-launcher.c). Sets LAUNCHER, empty if it cannot be built.
+# Built again only when its source changes: a new build has to ask for the permission again.
+LAUNCHER=
+build_launcher() {
+  src=$ROOT/scripts/macos-launcher.c
+  app="$HOME/Library/Application Support/Camilla Studio/Camilla Studio.app"
+  bin="$app/Contents/MacOS/camilla-studio"
+  if [ "$DRY" = 1 ]; then t "[SIMULAZIONE] creerei $app" "[DRY RUN] would build $app"; LAUNCHER=$bin; return 0; fi
+  if [ -x "$bin" ] && cmp -s "$src" "$app/Contents/Resources/macos-launcher.c"; then LAUNCHER=$bin; return 0; fi
+  # without the command line tools, cc would only open a window that offers to install them
+  xcode-select -p >/dev/null 2>&1 || return 1
+  new="$app.new"
+  rm -rf "$new"
+  mkdir -p "$new/Contents/MacOS" "$new/Contents/Resources/en.lproj" "$new/Contents/Resources/it.lproj" || return 1
+  cp "$src" "$new/Contents/Resources/macos-launcher.c" || return 1
+  cat > "$new/Contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>$LABEL</string>
+  <key>CFBundleName</key><string>Camilla Studio</string>
+  <key>CFBundleDisplayName</key><string>Camilla Studio</string>
+  <key>CFBundleExecutable</key><string>camilla-studio</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>LSUIElement</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>CamillaDSP needs it to receive audio from its capture device, including virtual ones such as BlackHole.</string>
+</dict>
+</plist>
+EOF
+  echo '"NSMicrophoneUsageDescription" = "CamillaDSP needs it to receive audio from its capture device, including virtual ones such as BlackHole.";' > "$new/Contents/Resources/en.lproj/InfoPlist.strings"
+  echo '"NSMicrophoneUsageDescription" = "Serve a CamillaDSP per ricevere l’audio dal dispositivo di cattura, anche virtuale come BlackHole.";' > "$new/Contents/Resources/it.lproj/InfoPlist.strings"
+  if cc -O2 -Wall -o "$new/Contents/MacOS/camilla-studio" "$src" && codesign --force --sign - "$new"; then
+    rm -rf "$app"
+    mv "$new" "$app" && LAUNCHER=$bin && return 0
+  fi
+  rm -rf "$new"
+  return 1
+}
+
 case "$(uname -s)" in
   Linux)
     command -v systemctl >/dev/null 2>&1 || die \
@@ -116,6 +160,12 @@ EOF
     DEST=$HOME/Library/LaunchAgents/$LABEL.plist
     LOG=$ROOT/data/studio.log
     run mkdir -p "$ROOT/data"
+    build_launcher || t \
+      "ATTENZIONE: non riesco a creare l'app che chiede il permesso Microfono: CamillaDSP potrebbe ricevere solo silenzio. Installa gli strumenti da riga di comando (xcode-select --install) e rilancia questo script." \
+      "WARNING: could not build the app that asks for the Microphone permission: CamillaDSP may only receive silence. Install the command line tools (xcode-select --install) and run this script again."
+    LAUNCHER_ARG=
+    [ -z "$LAUNCHER" ] || LAUNCHER_ARG="
+    <string>$(xml_escape "$LAUNCHER")</string>"
     write_file "$DEST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -124,7 +174,7 @@ EOF
 <dict>
   <key>Label</key><string>$LABEL</string>
   <key>ProgramArguments</key>
-  <array>
+  <array>$LAUNCHER_ARG
     <string>$(xml_escape "$NODE")</string>
     <string>server/index.ts</string>
   </array>
@@ -138,9 +188,16 @@ EOF
 EOF
     if [ "$NOW" = 1 ]; then
       run launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+      # bootout returns before Studio has quit: until then bootstrap fails with "5: Input/output error"
+      if [ "$DRY" = 0 ]; then
+        i=0
+        while [ "$i" -lt 60 ] && launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; do sleep 0.5; i=$((i + 1)); done
+      fi
       run launchctl bootstrap "gui/$(id -u)" "$DEST"
     fi
     t "Avvio automatico attivato: $DEST" "Autostart enabled: $DEST"
+    [ -z "$LAUNCHER" ] || t "  Se macOS chiede l'accesso al microfono per Camilla Studio, consentilo: senza, CamillaDSP riceve solo silenzio." \
+      "  If macOS asks for microphone access for Camilla Studio, allow it: without it CamillaDSP only receives silence."
     [ "$NOW" = 1 ] || t "Camilla Studio partirà da solo al prossimo accesso." "Camilla Studio will start by itself at your next login."
     ;;
   *)

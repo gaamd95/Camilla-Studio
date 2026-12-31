@@ -166,6 +166,9 @@ Options: `--dry-run`, `--unattended` (`--yes` accepts the download), `--dir`, `-
 - Autostart: `sh scripts/install-autostart.sh` (a systemd user service on Linux, a LaunchAgent on
   macOS); add `--boot` on a headless Raspberry Pi to start at boot without logging in.
   Remove it with `sh scripts/uninstall-autostart.sh`
+- macOS: CamillaDSP needs the Microphone permission even to capture from a virtual device such as
+  BlackHole. With the autostart, allow it when macOS asks for "Camilla Studio" (this needs the command
+  line tools: `xcode-select --install`)
 - System volume sync: Linux with PipeWire or PulseAudio (`pactl`). Not available yet on macOS or
   on Linux without a sound server
 - The notification area icon is Windows only

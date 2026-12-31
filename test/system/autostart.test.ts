@@ -1,5 +1,6 @@
-import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -119,7 +120,17 @@ describe.skipIf(process.platform === "win32")("install-autostart.sh / uninstall-
       chmodSync(path.join(bin, name), 0o755);
     };
     fake("uname", `echo ${system}`);
-    for (const cmd of ["systemctl", "loginctl", "launchctl"]) fake(cmd, `echo "${cmd} $*" >> "$HOME/calls"`);
+    for (const cmd of ["systemctl", "loginctl"]) fake(cmd, `echo "${cmd} $*" >> "$HOME/calls"`);
+    // come quello vero: dopo bootout il servizio resta caricato ancora un po' (qui: per due "print")
+    fake(
+      "launchctl",
+      `echo "launchctl $*" >> "$HOME/calls"
+case "$1" in
+  bootout) echo 2 > "$HOME/closing" ;;
+  print) n=$(cat "$HOME/closing" 2>/dev/null || echo 0); [ "$n" -gt 0 ] || exit 113; echo $((n - 1)) > "$HOME/closing" ;;
+  bootstrap) [ "$(cat "$HOME/closing" 2>/dev/null || echo 0)" = 0 ] || { echo "Bootstrap failed: 5: Input/output error" >&2; exit 5; } ;;
+esac`,
+    );
     const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, LANG: "C", LC_ALL: "", XDG_CONFIG_HOME: "" };
     const run = (script: string, ...args: string[]) =>
       execFileSync("sh", [path.join(ROOT, "scripts", script), ...args], { env, encoding: "utf8" });
@@ -159,6 +170,12 @@ describe.skipIf(process.platform === "win32")("install-autostart.sh / uninstall-
     expect(calls()).toEqual([]);
   });
 
+  it("macOS --now: aspetta che il servizio precedente sia chiuso prima di ricaricarlo", () => {
+    const { run, calls } = sandbox("Darwin");
+    run("install-autostart.sh", "--now");
+    expect(calls().map((c) => c.split(" ")[1])).toEqual(["bootout", "print", "print", "print", "bootstrap"]);
+  });
+
   it("macOS: plist valido; --now lo carica con launchctl", () => {
     const { home, run, calls } = sandbox("Darwin");
     run("install-autostart.sh", "--now");
@@ -167,5 +184,33 @@ describe.skipIf(process.platform === "win32")("install-autostart.sh / uninstall-
     expect(plist).toContain(`<key>WorkingDirectory</key><string>${ROOT}</string>`);
     expect(plist).toContain("<key>SuccessfulExit</key><false/>");
     expect(calls().at(-1)).toMatch(/^launchctl bootstrap gui\/\d+ .+io\.github\.camilla-studio\.plist$/);
+  });
+
+  // Il launcher vero si compila solo su un Mac con gli strumenti da riga di comando.
+  const canBuild = process.platform === "darwin" && spawnSync("xcode-select", ["-p"]).status === 0;
+  it.skipIf(!canBuild)("macOS: l'app che chiede il microfono avvia Node, inoltra SIGTERM e ne riporta il codice", async () => {
+    const { home, run } = sandbox("Darwin");
+    run("install-autostart.sh");
+    const app = path.join(home, "Library", "Application Support", "Camilla Studio", "Camilla Studio.app");
+    const bin = path.join(app, "Contents", "MacOS", "camilla-studio");
+    const plist = path.join(home, "Library", "LaunchAgents", "io.github.camilla-studio.plist");
+    const text = readFileSync(plist, "utf8");
+    expect(text.indexOf(`<string>${bin}</string>`)).toBeGreaterThan(0);
+    expect(text.indexOf(`<string>${bin}</string>`)).toBeLessThan(text.indexOf("<string>server/index.ts</string>"));
+    expect(readFileSync(path.join(app, "Contents", "Info.plist"), "utf8")).toContain("NSMicrophoneUsageDescription");
+    expect(spawnSync("codesign", ["--verify", "--strict", app]).status).toBe(0);
+
+    expect(spawnSync(bin, [process.execPath, "-e", "process.exit(75)"]).status).toBe(75);
+    const child = spawn(bin, [process.execPath, "-e", 'process.on("SIGTERM", () => process.exit(7)); setInterval(() => {}, 1000); console.log("ready")']);
+    await once(child.stdout, "data");
+    child.kill("SIGTERM");
+    expect((await once(child, "exit"))[0]).toBe(7);
+
+    // non si ricompila se il sorgente è lo stesso: il permesso già dato resta valido
+    const before = statSync(bin).mtimeMs;
+    run("install-autostart.sh");
+    expect(statSync(bin).mtimeMs).toBe(before);
+    run("uninstall-autostart.sh");
+    expect(existsSync(app)).toBe(false);
   });
 });

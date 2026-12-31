@@ -43,6 +43,8 @@ case "$(uname -s)" in
     DEST=$HOME/Library/LaunchAgents/$LABEL.plist
     if [ -f "$DEST" ]; then
       run rm -f "$DEST"
+      # the app that started Studio (scripts/macos-launcher.c); one that is running keeps working
+      run rm -rf "$HOME/Library/Application Support/Camilla Studio/Camilla Studio.app"
       t "Avvio automatico disattivato: eliminato $DEST" "Autostart disabled: deleted $DEST"
     else
       t "Avvio automatico non attivo: $DEST non esiste" "Autostart not enabled: $DEST does not exist"
