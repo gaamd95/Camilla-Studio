@@ -1,5 +1,6 @@
-import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -183,5 +184,33 @@ esac`,
     expect(plist).toContain(`<key>WorkingDirectory</key><string>${ROOT}</string>`);
     expect(plist).toContain("<key>SuccessfulExit</key><false/>");
     expect(calls().at(-1)).toMatch(/^launchctl bootstrap gui\/\d+ .+io\.github\.camilla-studio\.plist$/);
+  });
+
+  // Il launcher vero si compila solo su un Mac con gli strumenti da riga di comando.
+  const canBuild = process.platform === "darwin" && spawnSync("xcode-select", ["-p"]).status === 0;
+  it.skipIf(!canBuild)("macOS: l'app che chiede il microfono avvia Node, inoltra SIGTERM e ne riporta il codice", async () => {
+    const { home, run } = sandbox("Darwin");
+    run("install-autostart.sh");
+    const app = path.join(home, "Library", "Application Support", "Camilla Studio", "Camilla Studio.app");
+    const bin = path.join(app, "Contents", "MacOS", "camilla-studio");
+    const plist = path.join(home, "Library", "LaunchAgents", "io.github.camilla-studio.plist");
+    const text = readFileSync(plist, "utf8");
+    expect(text.indexOf(`<string>${bin}</string>`)).toBeGreaterThan(0);
+    expect(text.indexOf(`<string>${bin}</string>`)).toBeLessThan(text.indexOf("<string>server/index.ts</string>"));
+    expect(readFileSync(path.join(app, "Contents", "Info.plist"), "utf8")).toContain("NSMicrophoneUsageDescription");
+    expect(spawnSync("codesign", ["--verify", "--strict", app]).status).toBe(0);
+
+    expect(spawnSync(bin, [process.execPath, "-e", "process.exit(75)"]).status).toBe(75);
+    const child = spawn(bin, [process.execPath, "-e", 'process.on("SIGTERM", () => process.exit(7)); setInterval(() => {}, 1000); console.log("ready")']);
+    await once(child.stdout, "data");
+    child.kill("SIGTERM");
+    expect((await once(child, "exit"))[0]).toBe(7);
+
+    // non si ricompila se il sorgente è lo stesso: il permesso già dato resta valido
+    const before = statSync(bin).mtimeMs;
+    run("install-autostart.sh");
+    expect(statSync(bin).mtimeMs).toBe(before);
+    run("uninstall-autostart.sh");
+    expect(existsSync(app)).toBe(false);
   });
 });

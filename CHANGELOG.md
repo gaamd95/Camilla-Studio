@@ -13,6 +13,10 @@ above it. The section text becomes the GitHub release notes.
 
 ### Fixed
 
+- **macOS: with the autostart on, CamillaDSP only recorded silence.** macOS denied the Microphone
+  permission without asking, because the Node.js from nodejs.org is not allowed to request it. The
+  autostart now starts Studio through a small "Camilla Studio" app that can: allow the request the
+  first time. It needs the command line tools (`xcode-select --install`).
 - **macOS: turning on the autostart again could leave Studio stopped.** With Studio already running
   as a service, `install-autostart.sh --now` failed with "Bootstrap failed: 5: Input/output error":
   it now waits for the old one to quit.
