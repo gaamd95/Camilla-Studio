@@ -3,8 +3,8 @@ import { t, withLang } from "../i18n/index.ts";
 
 export interface VolumeSyncStatus {
   available: boolean;
-  /** Origine del volume di sistema: Windows o Linux (PipeWire/PulseAudio tramite pactl). */
-  backend: "windows" | "pulse" | null;
+  /** Origine del volume di sistema: Windows, Linux (PipeWire/PulseAudio tramite pactl) o macOS (CoreAudio). */
+  backend: "windows" | "pulse" | "coreaudio" | null;
   enabled: boolean;
   db_min: number;
   db_max: number;
@@ -21,6 +21,11 @@ export interface VolumeSyncStatus {
   camilla_connected: boolean;
   last_sent: { db: number | null; muted: boolean | null; at: number } | null;
   error: string | null;
+}
+
+/** Nome del sistema da cui arriva il volume (è un nome proprio: non si traduce). */
+export function volumeSystemName(backend: VolumeSyncStatus["backend"] | undefined): string {
+  return backend === "pulse" ? "Linux" : backend === "coreaudio" ? "macOS" : "Windows";
 }
 
 /** Motivo per cui il CamillaDSP gestito si è chiuso, riconosciuto dal suo log (server/services/startupError.ts). */

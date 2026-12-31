@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { remoteApi, systemApi } from "../api/system.ts";
+import { remoteApi, systemApi, volumeSystemName } from "../api/system.ts";
 import { StartupErrorBox } from "../components/StartupErrorBanner.tsx";
 import type { CamillaProcessState, LogTail, RemoteAccessStatus, RemoteMode, SelfUpdateStatus, SelfUpdateStep, SystemStatus } from "../api/system.ts";
 import { useEditLock } from "../state/lock.ts";
@@ -246,7 +246,7 @@ function VolumeTab({ status, onStatus }: PanelProps) {
         <header className="panel-head">
           <h2>{t("Volume di sistema")}</h2>
         </header>
-        <p className="panel-note">{t("Non disponibile su questo sistema: serve Windows, oppure Linux con PipeWire o PulseAudio (comando pactl). Il volume si regola dai fader.")}</p>
+        <p className="panel-note">{t("Non disponibile su questo sistema: serve Windows, Linux con PipeWire o PulseAudio (comando pactl), oppure macOS con gli strumenti da riga di comando (xcode-select --install). Il volume si regola dai fader.")}</p>
       </section>
     );
   }
@@ -368,7 +368,7 @@ function VolumeTab({ status, onStatus }: PanelProps) {
         <table className="sys-scale">
           <thead>
             <tr>
-              <th>{sync.backend === "pulse" ? "Linux" : "Windows"}</th>
+              <th>{volumeSystemName(sync.backend)}</th>
               <th>CamillaDSP</th>
             </tr>
           </thead>

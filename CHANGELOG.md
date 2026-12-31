@@ -11,6 +11,13 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+
+- **System volume sync on macOS.** The Mac's volume keys and mute can move CamillaDSP's Main fader, and
+  the other way round, as on Windows and Linux. It needs the command line tools
+  (`xcode-select --install`) and is off by default: BlackHole already applies the Mac volume to the
+  audio that goes through it.
+
 ### Fixed
 
 - **macOS: with the autostart on, CamillaDSP only recorded silence.** macOS denied the Microphone

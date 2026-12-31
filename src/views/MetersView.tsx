@@ -13,7 +13,7 @@ import { NowPlayingBar } from "../components/NowPlaying.tsx";
 import { FADER_MAX_DB, FADER_MIN_DB } from "../components/FaderStrip.tsx";
 import { PhoneListen, usePhoneLayout } from "./PhoneListen.tsx";
 import { useEffect, useState } from "react";
-import { systemApi } from "../api/system.ts";
+import { systemApi, volumeSystemName } from "../api/system.ts";
 import type { VolumeSyncStatus } from "../api/system.ts";
 
 /** Stato della sincronizzazione con il volume di sistema, riletto ogni pochi secondi. */
@@ -41,7 +41,7 @@ function useVolumeSync(): VolumeSyncStatus | null {
 }
 
 /** Nome del sistema da cui arriva il volume, per l'etichetta accanto al fader. */
-const osName = (sync: VolumeSyncStatus | null) => (sync?.backend === "pulse" ? "Linux" : "Windows");
+const osName = (sync: VolumeSyncStatus | null) => volumeSystemName(sync?.backend);
 
 const swallow = () => {
   // l'errore è già visibile: il valore riletto torna quello di prima

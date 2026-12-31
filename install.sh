@@ -806,7 +806,8 @@ generate_config() { # $1 target
 
 # ---------------------------------------------------------------- 5. studio.yml
 studio_yml_text() {
-  # Volume sync needs Windows, or Linux with pactl (PipeWire / PulseAudio).
+  # Volume sync: Linux with pactl (PipeWire / PulseAudio). Off on macOS, where BlackHole already
+  # applies the Mac volume to the audio: with the sync on too, the two would add up.
   local sync=false
   [ "$OS" = linux ] && command -v pactl >/dev/null 2>&1 && sync=true
   D=$INSTALL_DIR CFG=$CONFIG_PATH PORT=$CAMILLA_PORT SYNC=$sync awk '

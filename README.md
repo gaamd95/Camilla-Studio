@@ -57,7 +57,7 @@ All changes are in the [changelog](CHANGELOG.md).
 - **Config**: save, duplicate, download and switch configs; automatic backups before every overwrite;
   upload FIR coefficient files.
 - **System**: Studio can start CamillaDSP hidden and restart it if it stops; two-way sync with the
-  system volume (Windows, Linux with PipeWire/PulseAudio) with a mute-at-startup safety; remote access
+  system volume (Windows, macOS, Linux with PipeWire/PulseAudio) with a mute-at-startup safety; remote access
   from phones and tablets with a PIN, an allow-list and a QR code; edit lock; autostart; update check.
 - **Phone and tablet layouts**: not a shrunk desktop page, but views designed for touch.
 - English and Italian interface.
@@ -169,8 +169,9 @@ Options: `--dry-run`, `--unattended` (`--yes` accepts the download), `--dir`, `-
 - macOS: CamillaDSP needs the Microphone permission even to capture from a virtual device such as
   BlackHole. With the autostart, allow it when macOS asks for "Camilla Studio" (this needs the command
   line tools: `xcode-select --install`)
-- System volume sync: Linux with PipeWire or PulseAudio (`pactl`). Not available yet on macOS or
-  on Linux without a sound server
+- System volume sync: Linux with PipeWire or PulseAudio (`pactl`), macOS with the command line tools.
+  On macOS it is off until you turn it on in System: BlackHole already lowers the audio that goes
+  through it with the Mac volume, so the two would add up. Not available on Linux without a sound server
 - The notification area icon is Windows only
 
 ## Manual install

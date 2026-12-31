@@ -21,7 +21,7 @@ const en: Record<string, string> = {
   "{s} s": "{s} s",
   "Togli mute": "Unmute",
   "Volume di sistema": "system volume",
-  "Non disponibile su questo sistema: serve Windows, oppure Linux con PipeWire o PulseAudio (comando pactl). Il volume si regola dai fader.": "Not available on this system: it needs Windows, or Linux with PipeWire or PulseAudio (the pactl command). Set the volume with the faders.",
+  "Non disponibile su questo sistema: serve Windows, Linux con PipeWire o PulseAudio (comando pactl), oppure macOS con gli strumenti da riga di comando (xcode-select --install). Il volume si regola dai fader.": "Not available on this system: it needs Windows, Linux with PipeWire or PulseAudio (the pactl command), or macOS with the command line tools (xcode-select --install). Set the volume with the faders.",
   "Sincronizzazione": "Sync",
   "segue il volume del PC sul fader {target}": "follows the PC volume on fader {target}",
   "Sincronizzazione attiva": "Sync on",

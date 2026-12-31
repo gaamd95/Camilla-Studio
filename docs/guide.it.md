@@ -216,7 +216,7 @@ La pagina ha cinque schede (l'ultima aperta viene ricordata su ogni dispositivo)
 | Avvio | Opzioni di avvio di Studio (avvio automatico, CamillaDSP gestito) |
 | Preferenze | Lingua (inglese o italiano, di base quella del browser) e pagina iniziale, per questo browser |
 
-- **Volume di sistema** (Windows, Linux con PipeWire/PulseAudio): il volume generale della scheda
+- **Volume di sistema** (Windows, macOS, Linux con PipeWire/PulseAudio): il volume generale della scheda
   audio predefinita comanda il fader scelto in `studio.yml` (`target`). La scala è lineare: 0% =
   silenzio, appena sopra 0% = `db_min`, 100% = `db_max` (predefiniti −60 / 0 dB; limiti da −80 a +10).
 - **Bidirezionale** (acceso di base): muovere il fader Main in Studio cambia anche volume e mute del

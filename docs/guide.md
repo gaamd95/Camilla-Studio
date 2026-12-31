@@ -210,7 +210,7 @@ The page has five tabs (the last one opened is remembered on each device):
 | Startup | Studio startup options (autostart, managed CamillaDSP) |
 | Preferences | Language (English or Italian, browser language by default) and start page, for this browser |
 
-- **System volume** (Windows, Linux with PipeWire/PulseAudio): the master volume of the default
+- **System volume** (Windows, macOS, Linux with PipeWire/PulseAudio): the master volume of the default
   sound card drives the fader chosen in `studio.yml` (`target`). The scale is linear: 0% = silence,
   just above 0% = `db_min`, 100% = `db_max` (default −60 / 0 dB; limits −80 to +10).
 - **Two-way** (on by default): moving the Main fader in Studio also changes the system volume and mute
