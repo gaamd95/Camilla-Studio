@@ -77,8 +77,9 @@ export const EN: Record<string, string> = {
   '"enabled" deve essere true o false': '"enabled" must be true or false',
   '"mute_until_synced" deve essere true o false': '"mute_until_synced" must be true or false',
   '"bidirectional" deve essere true o false': '"bidirectional" must be true or false',
-  "La sincronizzazione del volume non è disponibile su questo sistema: serve Windows, oppure Linux con PipeWire o PulseAudio (comando pactl)":
-    "Volume sync is not available on this system: it needs Windows, or Linux with PipeWire or PulseAudio (the pactl command)",
+  "La sincronizzazione del volume non è disponibile su questo sistema: serve Windows, Linux con PipeWire o PulseAudio (comando pactl), oppure macOS con gli strumenti da riga di comando (xcode-select --install)":
+    "Volume sync is not available on this system: it needs Windows, Linux with PipeWire or PulseAudio (the pactl command), or macOS with the command line tools (xcode-select --install)",
+  "L'uscita predefinita del Mac manca o non ha un volume regolabile": "The Mac has no default output, or its volume cannot be adjusted",
   "Nessuna uscita audio predefinita in PipeWire/PulseAudio": "No default audio output in PipeWire/PulseAudio",
   "Comando pactl non trovato: installa pulseaudio-utils (o il pacchetto che fornisce pactl)":
     "pactl command not found: install pulseaudio-utils (or the package that provides pactl)",

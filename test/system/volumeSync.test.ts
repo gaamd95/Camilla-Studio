@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,6 +7,7 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { StateStore } from "../../server/services/stateStore.ts";
+import { buildMacReader, hasMacVolume } from "../../server/services/macVolume.ts";
 import { DEFAULT_VOLUME_SYNC } from "../../server/services/systemSettings.ts";
 import {
   SILENCE_DB,
@@ -261,7 +263,7 @@ describe("VolumeSync", () => {
   });
 
   it("Linux senza pactl (o altri sistemi): non disponibile", () => {
-    for (const s of [make({ platform: "linux", hasPulse: () => false }), make({ platform: "darwin" })]) {
+    for (const s of [make({ platform: "linux", hasPulse: () => false }), make({ platform: "darwin", hasMac: () => false })]) {
       s.start();
       s.watch();
       expect(s.status()).toMatchObject({ available: false, backend: null, enabled: false });
@@ -285,6 +287,36 @@ describe("VolumeSync", () => {
     await waitFor(() => s.status().error !== null);
     expect(s.status().error).toMatch(/PipeWire\/PulseAudio/);
   });
+
+  it("macOS: disponibile con lo stesso protocollo; uscita senza volume = errore, il fader non si tocca", async () => {
+    const s = make({ platform: "darwin", hasMac: () => true });
+    expect(s.status()).toMatchObject({ available: true, backend: "coreaudio" });
+    s.start();
+    await waitFor(() => readers.length === 1);
+    readers[0].emitReading(0.5, false, "BlackHole2ch_UID");
+    await waitFor(() => camilla.received.length === 2);
+    expect(camilla.received).toEqual([{ SetVolume: -30 }, { SetMute: false }]);
+    readers[0].stdout.write('{"scalar":null,"muted":null,"device":null,"error":"no_device"}\n');
+    await waitFor(() => s.status().error !== null);
+    expect(s.status().error).toMatch(/uscita predefinita del Mac/);
+    expect(camilla.received).toHaveLength(2);
+  });
+
+  // Si compila e parte davvero; il volume del Mac non viene cambiato. Sulla CI può mancare un'uscita audio.
+  it.runIf(process.platform === "darwin" && hasMacVolume())(
+    "lettore macOS vero: si compila, scrive una lettura valida e si chiude con stdin",
+    async () => {
+      const exe = buildMacReader(dir);
+      expect(buildMacReader(dir)).toBe(exe);
+      const child = spawn(exe, [], { stdio: ["pipe", "pipe", "inherit"] });
+      const line = await new Promise<string>((resolve) => child.stdout.once("data", (d: Buffer) => resolve(d.toString())));
+      expect(parseReading(line)).not.toBeNull();
+      const exit = new Promise((resolve) => child.once("exit", resolve));
+      child.stdin.end();
+      expect(await exit).toBe(0);
+    },
+    30_000,
+  );
 
   // Solo su un PC Windows vero: le macchine della CI non hanno una scheda audio.
   it.runIf(process.platform === "win32" && !process.env.CI)(

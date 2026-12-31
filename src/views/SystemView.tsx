@@ -246,7 +246,7 @@ function VolumeTab({ status, onStatus }: PanelProps) {
         <header className="panel-head">
           <h2>{t("Volume di sistema")}</h2>
         </header>
-        <p className="panel-note">{t("Non disponibile su questo sistema: serve Windows, oppure Linux con PipeWire o PulseAudio (comando pactl). Il volume si regola dai fader.")}</p>
+        <p className="panel-note">{t("Non disponibile su questo sistema: serve Windows, Linux con PipeWire o PulseAudio (comando pactl), oppure macOS con gli strumenti da riga di comando (xcode-select --install). Il volume si regola dai fader.")}</p>
       </section>
     );
   }

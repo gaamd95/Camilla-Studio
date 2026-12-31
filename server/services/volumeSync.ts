@@ -3,6 +3,7 @@ import type { ChildProcess } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
+import { hasMacVolume, spawnMacReader } from "./macVolume.ts";
 import { hasPactl } from "./pulseVolume.ts";
 import type { StateStore } from "./stateStore.ts";
 import { VOLUME_TARGETS, rangeError } from "./systemSettings.ts";
@@ -15,8 +16,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const READER_SCRIPT = path.join(HERE, "volumeReader.ps1");
 const PULSE_READER = path.join(HERE, "volumeReaderPulse.ts");
 
-/** Da dove arriva il volume di sistema: Windows (PowerShell) o Linux (PulseAudio/PipeWire con pactl). */
-export type VolumeBackend = "windows" | "pulse";
+/** Da dove arriva il volume di sistema: Windows (PowerShell), Linux (PulseAudio/PipeWire con pactl) o macOS (CoreAudio). */
+export type VolumeBackend = "windows" | "pulse" | "coreaudio";
 
 /**
  * Mappa lo scalare di Windows (0…1, già percettivo) sui dB di CamillaDSP in modo
@@ -102,7 +103,7 @@ export type ReaderState = "stopped" | "running" | "restarting";
 export type SafetyState = "off" | "muted-waiting" | "synced" | "timeout" | "manual";
 
 export interface VolumeSyncStatus {
-  /** false se il sistema non ha un volume leggibile (né Windows né pactl su Linux): la funzione non esiste. */
+  /** false se il sistema non ha un volume leggibile (né Windows, né pactl su Linux, né CoreAudio su macOS): la funzione non esiste. */
   available: boolean;
   /** Origine del volume di sistema; null se non disponibile. */
   backend: VolumeBackend | null;
@@ -168,6 +169,8 @@ export interface VolumeSyncOptions {
   spawnReader?: () => ChildProcess;
   /** Linux: pactl è presente? (sostituibile nei test; predefinito: lo prova davvero) */
   hasPulse?: () => boolean;
+  /** macOS: il lettore c'è o si può compilare? (sostituibile nei test) */
+  hasMac?: () => boolean;
   log?: VolumeSyncLogger;
   timings?: Partial<VolumeSyncTimings>;
 }
@@ -259,11 +262,17 @@ export class VolumeSync {
   constructor(options: VolumeSyncOptions) {
     const platform = options.platform ?? process.platform;
     this.backend =
-      platform === "win32" ? "windows" : platform === "linux" && (options.hasPulse ?? hasPactl)() ? "pulse" : null;
+      platform === "win32"
+        ? "windows"
+        : platform === "linux" && (options.hasPulse ?? hasPactl)()
+          ? "pulse"
+          : platform === "darwin" && (options.hasMac ?? hasMacVolume)()
+            ? "coreaudio"
+            : null;
     this.available = this.backend !== null;
     this.camillaUrl = options.camillaUrl;
     this.state = options.state;
-    this.spawnReader = options.spawnReader ?? (this.backend === "pulse" ? spawnPulseReader : spawnPowerShellReader);
+    this.spawnReader = options.spawnReader ?? (this.backend === "pulse" ? spawnPulseReader : this.backend === "coreaudio" ? spawnMacReader : spawnPowerShellReader);
     this.log = options.log ?? { info: () => {}, warn: () => {} };
     this.timings = { ...DEFAULT_TIMINGS, ...options.timings };
     this.readerDelay = this.timings.restartMinMs;
@@ -404,7 +413,7 @@ export class VolumeSync {
     }
     if (patch.enabled && !this.available) {
       throw new VolumeSyncError(
-        "La sincronizzazione del volume non è disponibile su questo sistema: serve Windows, oppure Linux con PipeWire o PulseAudio (comando pactl)",
+        "La sincronizzazione del volume non è disponibile su questo sistema: serve Windows, Linux con PipeWire o PulseAudio (comando pactl), oppure macOS con gli strumenti da riga di comando (xcode-select --install)",
       );
     }
     const dbMin = patch.db_min ?? this.dbMin;
@@ -505,6 +514,7 @@ export class VolumeSync {
 
   private describeReaderError(error: string): string {
     if (error === "no_device") {
+      if (this.backend === "coreaudio") return "L'uscita predefinita del Mac manca o non ha un volume regolabile";
       return this.backend === "pulse"
         ? "Nessuna uscita audio predefinita in PipeWire/PulseAudio"
         : "Nessun dispositivo di uscita predefinito in Windows";

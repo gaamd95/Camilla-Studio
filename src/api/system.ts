@@ -3,8 +3,8 @@ import { t, withLang } from "../i18n/index.ts";
 
 export interface VolumeSyncStatus {
   available: boolean;
-  /** Origine del volume di sistema: Windows o Linux (PipeWire/PulseAudio tramite pactl). */
-  backend: "windows" | "pulse" | null;
+  /** Origine del volume di sistema: Windows, Linux (PipeWire/PulseAudio tramite pactl) o macOS (CoreAudio). */
+  backend: "windows" | "pulse" | "coreaudio" | null;
   enabled: boolean;
   db_min: number;
   db_max: number;
