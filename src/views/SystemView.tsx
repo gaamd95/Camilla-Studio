@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { remoteApi, systemApi } from "../api/system.ts";
+import { remoteApi, systemApi, volumeSystemName } from "../api/system.ts";
 import { StartupErrorBox } from "../components/StartupErrorBanner.tsx";
 import type { CamillaProcessState, LogTail, RemoteAccessStatus, RemoteMode, SelfUpdateStatus, SelfUpdateStep, SystemStatus } from "../api/system.ts";
 import { useEditLock } from "../state/lock.ts";
@@ -368,7 +368,7 @@ function VolumeTab({ status, onStatus }: PanelProps) {
         <table className="sys-scale">
           <thead>
             <tr>
-              <th>{sync.backend === "pulse" ? "Linux" : "Windows"}</th>
+              <th>{volumeSystemName(sync.backend)}</th>
               <th>CamillaDSP</th>
             </tr>
           </thead>

@@ -23,6 +23,11 @@ export interface VolumeSyncStatus {
   error: string | null;
 }
 
+/** Nome del sistema da cui arriva il volume (è un nome proprio: non si traduce). */
+export function volumeSystemName(backend: VolumeSyncStatus["backend"] | undefined): string {
+  return backend === "pulse" ? "Linux" : backend === "coreaudio" ? "macOS" : "Windows";
+}
+
 /** Motivo per cui il CamillaDSP gestito si è chiuso, riconosciuto dal suo log (server/services/startupError.ts). */
 export type StartupErrorKind = "device" | "device_format" | "coeff_file" | "config_missing" | "config_invalid" | "port_in_use" | "unknown";
 
