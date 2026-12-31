@@ -138,6 +138,11 @@ EOF
 EOF
     if [ "$NOW" = 1 ]; then
       run launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+      # bootout returns before Studio has quit: until then bootstrap fails with "5: Input/output error"
+      if [ "$DRY" = 0 ]; then
+        i=0
+        while [ "$i" -lt 60 ] && launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; do sleep 0.5; i=$((i + 1)); done
+      fi
       run launchctl bootstrap "gui/$(id -u)" "$DEST"
     fi
     t "Avvio automatico attivato: $DEST" "Autostart enabled: $DEST"

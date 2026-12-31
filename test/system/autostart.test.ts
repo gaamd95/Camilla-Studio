@@ -119,7 +119,17 @@ describe.skipIf(process.platform === "win32")("install-autostart.sh / uninstall-
       chmodSync(path.join(bin, name), 0o755);
     };
     fake("uname", `echo ${system}`);
-    for (const cmd of ["systemctl", "loginctl", "launchctl"]) fake(cmd, `echo "${cmd} $*" >> "$HOME/calls"`);
+    for (const cmd of ["systemctl", "loginctl"]) fake(cmd, `echo "${cmd} $*" >> "$HOME/calls"`);
+    // come quello vero: dopo bootout il servizio resta caricato ancora un po' (qui: per due "print")
+    fake(
+      "launchctl",
+      `echo "launchctl $*" >> "$HOME/calls"
+case "$1" in
+  bootout) echo 2 > "$HOME/closing" ;;
+  print) n=$(cat "$HOME/closing" 2>/dev/null || echo 0); [ "$n" -gt 0 ] || exit 113; echo $((n - 1)) > "$HOME/closing" ;;
+  bootstrap) [ "$(cat "$HOME/closing" 2>/dev/null || echo 0)" = 0 ] || { echo "Bootstrap failed: 5: Input/output error" >&2; exit 5; } ;;
+esac`,
+    );
     const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, LANG: "C", LC_ALL: "", XDG_CONFIG_HOME: "" };
     const run = (script: string, ...args: string[]) =>
       execFileSync("sh", [path.join(ROOT, "scripts", script), ...args], { env, encoding: "utf8" });
@@ -157,6 +167,12 @@ describe.skipIf(process.platform === "win32")("install-autostart.sh / uninstall-
     expect(out).toContain("[Service]");
     expect(existsSync(path.join(home, ".config"))).toBe(false);
     expect(calls()).toEqual([]);
+  });
+
+  it("macOS --now: aspetta che il servizio precedente sia chiuso prima di ricaricarlo", () => {
+    const { run, calls } = sandbox("Darwin");
+    run("install-autostart.sh", "--now");
+    expect(calls().map((c) => c.split(" ")[1])).toEqual(["bootout", "print", "print", "print", "bootstrap"]);
   });
 
   it("macOS: plist valido; --now lo carica con launchctl", () => {

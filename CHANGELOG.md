@@ -11,6 +11,12 @@ above it. The section text becomes the GitHub release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- **macOS: turning on the autostart again could leave Studio stopped.** With Studio already running
+  as a service, `install-autostart.sh --now` failed with "Bootstrap failed: 5: Input/output error":
+  it now waits for the old one to quit.
+
 ## [0.14.0] - 2026-11-29
 
 ### Added
